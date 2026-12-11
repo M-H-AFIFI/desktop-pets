@@ -56,7 +56,7 @@ jobs:
         shell: pwsh
         run: ./tools/install-test.ps1 -Setup (Get-ChildItem dist/*-setup.exe | Select-Object -First 1).FullName
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-pets-${{ github.sha }}
           path: |
