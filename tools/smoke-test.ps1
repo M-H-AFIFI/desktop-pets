@@ -56,13 +56,26 @@ $rows = @()
 $rows += Sample "Idle, two pets out (20 s after start)"
 Shot "pets"
 
-# what Claude Code sends when you submit a prompt
-'{"session_id":"smoke","hook_event_name":"UserPromptSubmit"}' | & $Exe hook claude UserPromptSubmit
+# Runs the hook the way Claude Code does: JSON on a pipe, which is then closed.
+function Hook($event) {
+    $si = New-Object System.Diagnostics.ProcessStartInfo
+    $si.FileName = (Resolve-Path $Exe).Path
+    $si.Arguments = "hook claude $event"
+    $si.UseShellExecute = $false
+    $si.RedirectStandardInput = $true
+    $si.RedirectStandardOutput = $true
+    $p = [System.Diagnostics.Process]::Start($si)
+    $p.StandardInput.Write("{`"session_id`":`"smoke`",`"hook_event_name`":`"$event`"}")
+    $p.StandardInput.Close()
+    if (-not $p.WaitForExit(5000)) { $p.Kill(); throw "hook $event didn't exit" }
+}
+
+Hook "UserPromptSubmit"
 Start-Sleep -Seconds 8
 $rows += Sample "Claude Code working"
 Shot "working"
 
-'{"session_id":"smoke","hook_event_name":"Stop"}' | & $Exe hook claude Stop
+Hook "Stop"
 Start-Sleep -Seconds 5
 
 # a second copy asks the running one to show Settings, then exits
@@ -72,7 +85,7 @@ $rows += Sample "Settings window open"
 Shot "settings"
 
 Start-Sleep -Seconds 30
-$rows += Sample "Idle again (a minute in)"
+$rows += Sample "A minute later, Settings still open"
 
 Stop-Process -Id $script:proc.Id
 $rows | Format-Table -AutoSize | Out-String | Write-Host

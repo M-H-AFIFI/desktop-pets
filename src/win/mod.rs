@@ -37,7 +37,7 @@ pub fn run() {
 /// tells the running app what the tool is up to. Always exits quietly.
 pub fn hook(tool: &str, event: &str) {
     let Some(tool) = Tool::from_key(tool) else { return };
-    let payload = util::read_piped_stdin(256 * 1024);
+    let payload = util::read_piped_stdin(256 * 1024, std::time::Duration::from_millis(1500));
     if let Some(reply) = hooks::hook_reply(tool, event) {
         util::print(reply);
     }

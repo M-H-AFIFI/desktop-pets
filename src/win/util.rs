@@ -186,7 +186,7 @@ pub fn print(text: &str) {
 
 /// Reads hook input from stdin, but only if something was actually piped in.
 /// Reading an interactive console would block forever.
-pub fn read_piped_stdin(limit: usize) -> String {
+pub fn read_piped_stdin(limit: usize, wait: std::time::Duration) -> String {
     unsafe {
         let h = GetStdHandle(STD_INPUT_HANDLE);
         if h.is_null() || h == INVALID_HANDLE_VALUE {
@@ -196,16 +196,24 @@ pub fn read_piped_stdin(limit: usize) -> String {
         if kind != FILE_TYPE_PIPE && kind != FILE_TYPE_DISK {
             return String::new();
         }
-        let mut data = Vec::new();
-        let mut buf = [0u8; 4096];
-        while data.len() < limit {
-            let mut n = 0u32;
-            if ReadFile(h, buf.as_mut_ptr(), buf.len() as u32, &mut n, null_mut()) == 0 || n == 0 {
-                break;
+        // Read on a side thread so a caller that never closes the pipe can't
+        // leave the hook hanging. Whatever arrived in time is enough.
+        let handle = h as usize;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut data = Vec::new();
+            let mut buf = [0u8; 4096];
+            while data.len() < limit {
+                let mut n = 0u32;
+                if ReadFile(handle as HANDLE, buf.as_mut_ptr(), buf.len() as u32, &mut n, null_mut()) == 0 || n == 0 {
+                    break;
+                }
+                data.extend_from_slice(&buf[..n as usize]);
             }
-            data.extend_from_slice(&buf[..n as usize]);
-        }
-        data.truncate(limit);
+            data.truncate(limit);
+            let _ = tx.send(data);
+        });
+        let data = rx.recv_timeout(wait).unwrap_or_default();
         String::from_utf8_lossy(&data).into_owned()
     }
 }
