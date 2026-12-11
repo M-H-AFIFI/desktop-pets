@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::activity::Tool;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Theme {
     System,
@@ -25,10 +27,9 @@ impl Theme {
 pub struct Config {
     /// Pets shown on the taskbar, in order.
     pub pets: Vec<String>,
-    /// Pet that works along with Claude Code; empty means none.
-    pub claude_pet: String,
-    /// Pet that works along with Antigravity; empty means none.
-    pub antigravity_pet: String,
+    /// The pet that works along with each coding tool, in `Tool::ALL` order;
+    /// empty means none.
+    pub tool_pets: [String; Tool::ALL.len()],
     /// Sprite pixels to screen pixels, before Windows display scaling.
     pub size: u32,
     pub theme: Theme,
@@ -40,6 +41,17 @@ pub struct Config {
     pub check_updates: bool,
 }
 
+/// Who works along with each tool until you choose.
+pub fn default_tool_pet(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Claude => "bolt",
+        Tool::Codex => "pip",
+        Tool::Antigravity => "ember",
+        Tool::OpenCode => "fig",
+        Tool::Hermes => "nori",
+    }
+}
+
 pub const SIZE_MIN: u32 = 2;
 pub const SIZE_MAX: u32 = 6;
 pub const BREAK_CHOICES: [u32; 4] = [0, 30, 45, 60];
@@ -48,8 +60,7 @@ impl Default for Config {
     fn default() -> Config {
         Config {
             pets: vec!["mochi".into(), "bolt".into()],
-            claude_pet: "bolt".into(),
-            antigravity_pet: "ember".into(),
+            tool_pets: Tool::ALL.map(|t| default_tool_pet(t).to_string()),
             size: 3,
             theme: Theme::System,
             hide_in_fullscreen: true,
@@ -107,11 +118,10 @@ impl Config {
             }
             c.pets = list;
         }
-        if let Some(v) = map.get("claude").and_then(|v| pet(v)) {
-            c.claude_pet = v;
-        }
-        if let Some(v) = map.get("antigravity").and_then(|v| pet(v)) {
-            c.antigravity_pet = v;
+        for tool in Tool::ALL {
+            if let Some(v) = map.get(tool.key()).and_then(|v| pet(v)) {
+                c.tool_pets[tool.index()] = v;
+            }
         }
         if let Some(v) = map.get("size").and_then(|v| v.parse::<u32>().ok()) {
             c.size = v.clamp(SIZE_MIN, SIZE_MAX);
@@ -138,6 +148,10 @@ impl Config {
         c
     }
 
+    pub fn tool_pet(&self, tool: Tool) -> &str {
+        &self.tool_pets[tool.index()]
+    }
+
     pub fn to_text(&self) -> String {
         let pet = |p: &str| if p.is_empty() { "none".to_string() } else { p.to_string() };
         format!(
@@ -145,16 +159,16 @@ impl Config {
              # or use Settings from the tray icon.\n\
              #\n\
              # pets               which pets are out, comma separated:\n\
-             #                    mochi, ember, bolt, pip, biscuit, nori, moss\n\
-             # claude             pet that works while Claude Code works (or none)\n\
-             # antigravity        pet that works while Antigravity works (or none)\n\
+             #                    mochi, ember, bolt, pip, biscuit, nori, moss,\n\
+             #                    clover, bao, fig, pebble, bramble\n\
+             # claude, codex, antigravity, opencode, hermes\n\
+             #                    pet that works while that coding tool works (or none)\n\
              # size               {SIZE_MIN} to {SIZE_MAX}\n\
              # theme              system, light or dark\n\
              # break_reminder     minutes between break reminders, 0 to turn off\n\
              # click_through      true lets every click go to the window below\n\n\
              pets = {}\n\
-             claude = {}\n\
-             antigravity = {}\n\
+             {}\
              size = {}\n\
              theme = {}\n\
              hide_in_fullscreen = {}\n\
@@ -162,8 +176,7 @@ impl Config {
              click_through = {}\n\
              check_for_updates = {}\n",
             self.pets.join(", "),
-            pet(&self.claude_pet),
-            pet(&self.antigravity_pet),
+            Tool::ALL.iter().map(|t| format!("{} = {}\n", t.key(), pet(&self.tool_pets[t.index()]))).collect::<String>(),
             self.size,
             self.theme.key(),
             self.hide_in_fullscreen,
@@ -219,8 +232,7 @@ mod tests {
     fn round_trip() {
         let c = Config {
             pets: vec!["pip".into(), "mochi".into()],
-            claude_pet: "pip".into(),
-            antigravity_pet: String::new(),
+            tool_pets: ["pip".into(), String::new(), "mochi".into(), "bolt".into(), String::new()],
             size: 5,
             theme: Theme::Dark,
             hide_in_fullscreen: false,
@@ -239,8 +251,9 @@ mod tests {
         assert_eq!(c.theme, Theme::System);
         assert!(!c.ghost);
         assert_eq!(Config::parse("", &KNOWN), Config::default());
-        assert_eq!(Config::parse("claude = none", &KNOWN).claude_pet, "");
-        assert_eq!(Config::parse("claude = ghostly", &KNOWN).claude_pet, "bolt");
+        assert_eq!(Config::parse("claude = none", &KNOWN).tool_pet(Tool::Claude), "");
+        assert_eq!(Config::parse("claude = ghostly", &KNOWN).tool_pet(Tool::Claude), "bolt");
+        assert_eq!(Config::parse("hermes = pip", &KNOWN).tool_pet(Tool::Hermes), "pip");
     }
 
     #[test]

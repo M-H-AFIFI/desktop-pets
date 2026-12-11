@@ -1,5 +1,5 @@
-//! Keeps track of what Claude Code and Antigravity are doing, based on the
-//! hook events they send us. Each tool can have several sessions open at once
+//! Keeps track of what the coding tools (Claude Code, Codex, Antigravity,
+//! OpenCode and Hermes Agent) are doing, based on the hook events they send us. Each tool can have several sessions open at once
 //! (two terminals, two editor windows), so state is kept per session and then
 //! folded into one answer per tool.
 
@@ -18,30 +18,48 @@ pub enum ToolState {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Tool {
     Claude,
+    Codex,
     Antigravity,
+    OpenCode,
+    Hermes,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 2] = [Tool::Claude, Tool::Antigravity];
+    /// In the order they're listed in the menu and in Settings.
+    pub const ALL: [Tool; 5] = [Tool::Claude, Tool::Codex, Tool::Antigravity, Tool::OpenCode, Tool::Hermes];
+
+    /// Position in `ALL`, handy for per-tool arrays.
+    pub fn index(self) -> usize {
+        self as usize
+    }
 
     pub fn key(self) -> &'static str {
         match self {
             Tool::Claude => "claude",
+            Tool::Codex => "codex",
             Tool::Antigravity => "antigravity",
+            Tool::OpenCode => "opencode",
+            Tool::Hermes => "hermes",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Tool::Claude => "Claude Code",
+            Tool::Codex => "Codex",
             Tool::Antigravity => "Antigravity",
+            Tool::OpenCode => "OpenCode",
+            Tool::Hermes => "Hermes Agent",
         }
     }
 
     pub fn from_key(s: &str) -> Option<Tool> {
         match s.to_ascii_lowercase().as_str() {
             "claude" | "claude-code" | "claudecode" => Some(Tool::Claude),
+            "codex" | "codex-cli" | "openai-codex" => Some(Tool::Codex),
             "antigravity" | "gravity" | "agy" => Some(Tool::Antigravity),
+            "opencode" | "open-code" => Some(Tool::OpenCode),
+            "hermes" | "hermes-agent" => Some(Tool::Hermes),
             _ => None,
         }
     }
@@ -74,10 +92,33 @@ pub fn event_state(tool: Tool, event: &str, payload: &str) -> Option<ToolState> 
             "stopfailure" | "interrupt" | "sessionend" | "sessionstart" => ToolState::Idle,
             _ => return None,
         },
+        Tool::Codex => match e.as_str() {
+            "userpromptsubmit" | "pretooluse" | "posttooluse" | "subagentstart" => ToolState::Busy,
+            "permissionrequest" => ToolState::Waiting,
+            "stop" => ToolState::Done,
+            "interrupt" | "sessionstart" | "sessionend" => ToolState::Idle,
+            _ => return None,
+        },
         Tool::Antigravity => match e.as_str() {
             "preinvocation" | "pretooluse" | "posttooluse" => ToolState::Busy,
             "stop" => ToolState::Done,
             "sessionstart" | "sessionend" => ToolState::Idle,
+            _ => return None,
+        },
+        // Sent by our OpenCode plugin, which passes OpenCode's own event names
+        // through. session.busy is our name for a session.status of busy.
+        Tool::OpenCode => match e.as_str() {
+            "session.busy" | "permission.replied" => ToolState::Busy,
+            "permission.asked" => ToolState::Waiting,
+            "session.idle" => ToolState::Done,
+            "session.error" | "session.deleted" => ToolState::Idle,
+            _ => return None,
+        },
+        Tool::Hermes => match e.as_str() {
+            "pre_llm_call" | "pre_tool_call" | "post_tool_call" => ToolState::Busy,
+            "pre_approval_request" => ToolState::Waiting,
+            "post_llm_call" => ToolState::Done,
+            "on_session_end" => ToolState::Idle,
             _ => return None,
         },
     };
@@ -165,6 +206,44 @@ mod tests {
         assert_eq!(event_state(a, "PreInvocation", ""), Some(ToolState::Busy));
         assert_eq!(event_state(a, "PostToolUse", ""), Some(ToolState::Busy));
         assert_eq!(event_state(a, "Stop", ""), Some(ToolState::Done));
+    }
+
+    #[test]
+    fn codex_events() {
+        let c = Tool::Codex;
+        assert_eq!(event_state(c, "UserPromptSubmit", ""), Some(ToolState::Busy));
+        assert_eq!(event_state(c, "PermissionRequest", ""), Some(ToolState::Waiting));
+        assert_eq!(event_state(c, "Stop", ""), Some(ToolState::Done));
+        assert_eq!(event_state(c, "Interrupt", ""), Some(ToolState::Idle));
+        assert_eq!(event_state(c, "PreCompact", ""), None);
+    }
+
+    #[test]
+    fn opencode_events() {
+        let o = Tool::OpenCode;
+        assert_eq!(event_state(o, "session.busy", ""), Some(ToolState::Busy));
+        assert_eq!(event_state(o, "permission.asked", ""), Some(ToolState::Waiting));
+        assert_eq!(event_state(o, "permission.replied", ""), Some(ToolState::Busy));
+        assert_eq!(event_state(o, "session.idle", ""), Some(ToolState::Done));
+        assert_eq!(event_state(o, "session.deleted", ""), Some(ToolState::Idle));
+    }
+
+    #[test]
+    fn hermes_events() {
+        let h = Tool::Hermes;
+        assert_eq!(event_state(h, "pre_llm_call", ""), Some(ToolState::Busy));
+        assert_eq!(event_state(h, "pre_tool_call", ""), Some(ToolState::Busy));
+        assert_eq!(event_state(h, "pre_approval_request", ""), Some(ToolState::Waiting));
+        assert_eq!(event_state(h, "post_llm_call", ""), Some(ToolState::Done));
+        assert_eq!(event_state(h, "on_session_end", ""), Some(ToolState::Idle));
+    }
+
+    #[test]
+    fn tool_keys_round_trip() {
+        for (i, t) in Tool::ALL.into_iter().enumerate() {
+            assert_eq!(t.index(), i);
+            assert_eq!(Tool::from_key(t.key()), Some(t));
+        }
     }
 
     #[test]

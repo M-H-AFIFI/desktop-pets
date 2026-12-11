@@ -44,13 +44,14 @@ const TOOL_PET_LINGER: f32 = 20.0;
 
 // menu command ids
 const CMD_PET: usize = 1000;
-const CMD_CLAUDE: usize = 1100;
-const CMD_ANTIGRAVITY: usize = 1200;
-const CMD_TREAT: usize = 1300;
-const CMD_PAUSE: usize = 1301;
-const CMD_SETTINGS: usize = 1302;
-const CMD_UPDATE: usize = 1303;
-const CMD_QUIT: usize = 1304;
+/// Each coding tool gets a block of 100 ids: the base is "Nobody", then one per pet.
+const CMD_TOOL: usize = 1100;
+const CMD_TOOL_STEP: usize = 100;
+const CMD_TREAT: usize = 2000;
+const CMD_PAUSE: usize = 2001;
+const CMD_SETTINGS: usize = 2002;
+const CMD_UPDATE: usize = 2003;
+const CMD_QUIT: usize = 2004;
 
 #[derive(Clone, PartialEq)]
 pub enum UpdateState {
@@ -307,10 +308,7 @@ impl App {
 
     /// Which pet each coding tool is paired with.
     fn tool_pet(&self, tool: Tool) -> &str {
-        match tool {
-            Tool::Claude => &self.cfg.claude_pet,
-            Tool::Antigravity => &self.cfg.antigravity_pet,
-        }
+        self.cfg.tool_pet(tool)
     }
 
     fn tool_state_for(&self, id: &str, now: f64) -> ToolState {
@@ -677,10 +675,7 @@ impl App {
     }
 
     pub fn set_tool_pet(&mut self, tool: Tool, id: &str) {
-        match tool {
-            Tool::Claude => self.cfg.claude_pet = id.to_string(),
-            Tool::Antigravity => self.cfg.antigravity_pet = id.to_string(),
-        }
+        self.cfg.tool_pets[tool.index()] = id.to_string();
         self.save_config();
         self.sync_pets();
     }
@@ -767,15 +762,18 @@ pub fn show_menu() {
         }
         AppendMenuW(menu, MF_POPUP, pets as usize, wide("Pets").as_ptr());
 
-        for (tool, base) in [(Tool::Claude, CMD_CLAUDE), (Tool::Antigravity, CMD_ANTIGRAVITY)] {
+        let buddies = CreatePopupMenu();
+        for tool in Tool::ALL {
+            let base = CMD_TOOL + tool.index() * CMD_TOOL_STEP;
             let sub = CreatePopupMenu();
             let current = a.tool_pet(tool).to_string();
             append(sub, MF_STRING | if current.is_empty() { MF_CHECKED } else { 0 }, base, "Nobody");
-            for (i, s) in a.sheets.iter().enumerate() {
+            for (i, s) in a.sheets.iter().enumerate().take(CMD_TOOL_STEP - 1) {
                 append(sub, MF_STRING | if current == s.id { MF_CHECKED } else { 0 }, base + 1 + i, &s.name);
             }
-            AppendMenuW(menu, MF_POPUP, sub as usize, wide(&format!("{} buddy", tool.label())).as_ptr());
+            AppendMenuW(buddies, MF_POPUP, sub as usize, wide(tool.label()).as_ptr());
         }
+        AppendMenuW(menu, MF_POPUP, buddies as usize, wide("Coding buddies").as_ptr());
 
         append(menu, MF_SEPARATOR, 0, "");
         append(menu, MF_STRING, CMD_TREAT, "Give everyone a treat");
@@ -812,13 +810,13 @@ pub fn show_menu() {
             let id = a.sheets[c - CMD_PET].id.clone();
             a.toggle_pet(&id);
         }
-        c if (CMD_CLAUDE..=CMD_CLAUDE + a.sheets.len()).contains(&c) => {
-            let id = if c == CMD_CLAUDE { String::new() } else { a.sheets[c - CMD_CLAUDE - 1].id.clone() };
-            a.set_tool_pet(Tool::Claude, &id);
-        }
-        c if (CMD_ANTIGRAVITY..=CMD_ANTIGRAVITY + a.sheets.len()).contains(&c) => {
-            let id = if c == CMD_ANTIGRAVITY { String::new() } else { a.sheets[c - CMD_ANTIGRAVITY - 1].id.clone() };
-            a.set_tool_pet(Tool::Antigravity, &id);
+        c if (CMD_TOOL..CMD_TOOL + Tool::ALL.len() * CMD_TOOL_STEP).contains(&c) => {
+            let tool = Tool::ALL[(c - CMD_TOOL) / CMD_TOOL_STEP];
+            let slot = (c - CMD_TOOL) % CMD_TOOL_STEP;
+            let id = if slot == 0 { Some(String::new()) } else { a.sheets.get(slot - 1).map(|s| s.id.clone()) };
+            if let Some(id) = id {
+                a.set_tool_pet(tool, &id);
+            }
         }
         _ => {}
     }

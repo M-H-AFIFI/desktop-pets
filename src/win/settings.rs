@@ -33,8 +33,11 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 enum Tab {
     Pets,
     General,
+    Coding,
     About,
 }
+
+const TABS: [Tab; 4] = [Tab::Pets, Tab::General, Tab::Coding, Tab::About];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Hit {
@@ -339,14 +342,14 @@ fn draw(s: &mut Settings, a: &App) {
     ui.left(MARGIN + 50.0, 20.0, 300.0, 28.0, "Desktop Pets", Font::Title, pal.text);
     ui.left(MARGIN + 50.0, 46.0, 300.0, 20.0, "Little friends for your taskbar", Font::Small, pal.subtext);
 
-    let tabs = [Tab::Pets, Tab::General, Tab::About];
-    let sel = tabs.iter().position(|&x| x == s.tab).unwrap_or(0);
-    let seg = (W - 2.0 * MARGIN - 8.0) / 3.0;
-    ui.segmented(MARGIN, 84.0, seg, &["Pets", "General", "About"], sel, &tabs.map(Hit::Tab), true);
+    let sel = TABS.iter().position(|&x| x == s.tab).unwrap_or(0);
+    let seg = (W - 2.0 * MARGIN - 8.0) / TABS.len() as f32;
+    ui.segmented(MARGIN, 84.0, seg, &["Pets", "General", "Coding", "About"], sel, &TABS.map(Hit::Tab), true);
 
     match s.tab {
         Tab::Pets => draw_pets(&mut ui, a, t),
-        Tab::General => draw_general(&mut ui, a, s.copied),
+        Tab::General => draw_general(&mut ui, a),
+        Tab::Coding => draw_coding(&mut ui, a, s.copied),
         Tab::About => draw_about(&mut ui, a, t),
     }
 
@@ -434,7 +437,7 @@ fn row_label(ui: &mut Ui, y: f32, h: f32, label: &str) {
     ui.left(MARGIN + 20.0, y, 280.0, h, label, Font::Body, c);
 }
 
-fn draw_general(ui: &mut Ui, a: &App, copied: Option<(Tool, Instant)>) {
+fn draw_general(ui: &mut Ui, a: &App) {
     let pal = ui.pal;
     let x = MARGIN;
     let w = W - 2.0 * MARGIN;
@@ -497,42 +500,46 @@ fn draw_general(ui: &mut Ui, a: &App, copied: Option<(Tool, Instant)>) {
         &BREAK_CHOICES.map(Hit::Break),
         false,
     );
-    y += row;
+}
 
-    // coding buddies
-    y += 18.0;
+fn draw_coding(ui: &mut Ui, a: &App, copied: Option<(Tool, Instant)>) {
+    let pal = ui.pal;
+    let x = MARGIN;
+    let w = W - 2.0 * MARGIN;
+    let right = x + w - 20.0;
+    let mut y = 140.0;
     ui.left(x + 4.0, y, 300.0, 22.0, "Coding buddies", Font::Heading, pal.text);
-    ui.left(x + 4.0, y + 22.0, w, 20.0, "A pet that gets to work when your coding tool does.", Font::Small, pal.subtext);
+    ui.left(x + 4.0, y + 22.0, w, 20.0, "Pick a pet for each coding tool. It gets to work when the tool does.", Font::Small, pal.subtext);
     y += 50.0;
-    let brow = 56.0;
-    ui.card(x, y, w, brow * 2.0);
+    let brow = 72.0;
+    ui.card(x, y, w, brow * Tool::ALL.len() as f32);
     for (n, tool) in Tool::ALL.into_iter().enumerate() {
         let ry = y + brow * n as f32;
         if n > 0 {
             ui.divider(x + 20.0, ry, w - 40.0);
         }
-        row_label(ui, ry, brow, tool.label());
-        let bw = 150.0;
-        let is_copied = matches!(copied, Some((t, at)) if t == tool && at.elapsed().as_secs_f32() < 2.0);
-        ui.button(right - bw, ry + 12.0, bw, if is_copied { "Copied" } else { "Copy hook setup" }, Hit::CopyHooks(tool), false);
+        ui.left(x + 20.0, ry + 12.0, 300.0, 24.0, tool.label(), Font::Body, pal.text);
+        ui.left(x + 20.0, ry + 36.0, 320.0, 20.0, hooks::setup_hint(tool), Font::Small, pal.subtext);
 
-        let id = match tool {
-            Tool::Claude => &a.cfg.claude_pet,
-            Tool::Antigravity => &a.cfg.antigravity_pet,
-        };
+        let bw = 150.0;
+        let by = ry + 20.0;
+        let is_copied = matches!(copied, Some((t, at)) if t == tool && at.elapsed().as_secs_f32() < 2.0);
+        ui.button(right - bw, by, bw, if is_copied { "Copied" } else { "Copy setup" }, Hit::CopyHooks(tool), false);
+
+        let id = a.cfg.tool_pet(tool);
         let name = a.sheet_index(id).map_or("Nobody", |i| a.sheets[i].name.as_str());
         let px = right - bw - 16.0 - 150.0;
-        ui.button(px, ry + 12.0, 32.0, "‹", Hit::ToolPrev(tool), false);
-        ui.center(px + 32.0, ry + 12.0, 86.0, 32.0, name, Font::Body, pal.text);
-        ui.button(px + 118.0, ry + 12.0, 32.0, "›", Hit::ToolNext(tool), false);
+        ui.button(px, by, 32.0, "‹", Hit::ToolPrev(tool), false);
+        ui.center(px + 32.0, by, 86.0, 32.0, name, Font::Body, pal.text);
+        ui.button(px + 118.0, by, 32.0, "›", Hit::ToolNext(tool), false);
     }
-    y += brow * 2.0 + 10.0;
+    y += brow * Tool::ALL.len() as f32 + 10.0;
     ui.text(
         x + 4.0,
         y,
         w - 8.0,
         36.0,
-        "Paste the Claude Code setup into ~/.claude/settings.json and the Antigravity setup into ~/.gemini/config/hooks.json.",
+        "Copy setup puts the text on your clipboard. Paste it where the line under each tool says, then restart that tool.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
@@ -647,19 +654,13 @@ fn act(a: &mut App, hit: Hit) {
         }
         Hit::ToolPrev(tool) | Hit::ToolNext(tool) => {
             let step = if matches!(hit, Hit::ToolNext(_)) { 1 } else { -1 };
-            let current = match tool {
-                Tool::Claude => a.cfg.claude_pet.clone(),
-                Tool::Antigravity => a.cfg.antigravity_pet.clone(),
-            };
+            let current = a.cfg.tool_pet(tool).to_string();
             let next = cycle(a, &current, step);
             a.set_tool_pet(tool, &next);
         }
         Hit::CopyHooks(tool) => {
             let exe = util::exe_path();
-            let text = match tool {
-                Tool::Claude => hooks::claude_settings(&exe),
-                Tool::Antigravity => hooks::antigravity_hooks(&util::short_path(&exe)),
-            };
+            let text = hooks::setup(tool, &exe, &util::short_path(&exe));
             if let Some(s) = &mut a.settings {
                 if util::copy_text(s.hwnd, &text) {
                     s.copied = Some((tool, Instant::now()));
@@ -697,7 +698,7 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         WM_ERASEBKGND => 1,
         WM_TIMER => {
             let s = a.settings.as_ref().unwrap();
-            if s.tab != Tab::General || s.copied.is_some() {
+            if !matches!(s.tab, Tab::General | Tab::Coding) || s.copied.is_some() {
                 InvalidateRect(hwnd, null(), 0);
             }
             0
@@ -769,14 +770,14 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         }
         WM_KEYDOWN => {
             let s = a.settings.as_mut().unwrap();
-            let order = [Tab::Pets, Tab::General, Tab::About];
-            let i = order.iter().position(|&t| t == s.tab).unwrap_or(0);
+            let n = TABS.len();
+            let i = TABS.iter().position(|&t| t == s.tab).unwrap_or(0);
             match wp as u16 {
                 VK_ESCAPE => {
                     PostMessageW(hwnd, WM_CLOSE, 0, 0);
                 }
-                VK_LEFT => s.tab = order[(i + 2) % 3],
-                VK_RIGHT | VK_TAB => s.tab = order[(i + 1) % 3],
+                VK_LEFT => s.tab = TABS[(i + n - 1) % n],
+                VK_RIGHT | VK_TAB => s.tab = TABS[(i + 1) % n],
                 _ => return DefWindowProcW(hwnd, msg, wp, lp),
             }
             InvalidateRect(hwnd, null(), 0);

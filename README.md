@@ -36,7 +36,7 @@ Personality isn't just the bio. Each pet has its own walking speed, energy, slee
 - **Live on the taskbar.** Pets walk along the top edge of the taskbar on whichever monitor they're on, and follow it when you resize the taskbar or change monitors. If your taskbar is on the side or top, or set to auto-hide, they walk along the bottom of the screen instead. The pixel art stays crisp at any display scale.
 - **Idle like real pets.** They blink, yawn, stretch, flick their tails, wander off, and curl up to sleep with little *z*s. Movement has squash and stretch so it feels soft rather than stiff.
 - **Notice you.** Move the mouse near a pet and it looks up; some come over, Pip hides. Click a pet to pet it and you'll get hearts. Drag one anywhere and drop it, even onto another monitor.
-- **Work when you work.** Connect Claude Code or Antigravity and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done.
+- **Work when you work.** Connect Claude Code, Codex, Antigravity, OpenCode or Hermes Agent and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done.
 - **Get sleepy at night.** Late in the evening they nap more and move less.
 - **Say hello.** Two pets that bump into each other on the same taskbar stop to greet.
 
@@ -94,7 +94,10 @@ Settings live in `%APPDATA%\desktop-pets\config.ini`. It's plain text with comme
 ```ini
 pets = mochi, bolt
 claude = bolt
-antigravity = none
+codex = pip
+antigravity = ember
+opencode = fig
+hermes = none
 size = 3
 theme = system
 hide_in_fullscreen = true
@@ -107,7 +110,7 @@ check_for_updates = true
 
 Desktop Pets listens for hook events from your coding tools. The tool runs `desktop-pets.exe hook …` on each event; that tiny process passes a one-line message to the running app and exits. Nothing is sent anywhere else, and if the app isn't running the hook does nothing.
 
-Open **Settings → General → Coding buddies**, pick a pet for each tool and press **Copy hook setup**. Or print both snippets from a terminal:
+Open **Settings → Coding**, pick a pet for each tool and press **Copy setup**. The line under each tool says where the text goes. Or print every snippet from a terminal:
 
 ```powershell
 desktop-pets.exe hooks
@@ -117,9 +120,21 @@ desktop-pets.exe hooks
 
 Paste the snippet into `~/.claude/settings.json` (merge it with any `hooks` you already have). It registers async hooks for prompt submit, tool use, permission prompts and stop, so your pet starts working when Claude does, asks for attention when Claude is waiting on you, and relaxes when it's finished. The hooks run asynchronously, so they never slow Claude down.
 
+### Codex
+
+Add the snippet to `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`). Codex only runs hooks you've trusted, so open `/hooks` once in the Codex CLI, or Settings → Hooks in the Codex app, and trust them. The hooks run async: the pet works through prompts and tool calls, asks for attention on permission requests, and celebrates when Codex stops.
+
 ### Antigravity
 
 Save the snippet as `~/.gemini/config/hooks.json`. It does the same for Antigravity's agent: busy while it plans and calls tools, done when it stops.
+
+### OpenCode
+
+OpenCode uses plugins rather than command hooks, so the setup is a small JavaScript file. Save it as `~/.config/opencode/plugins/desktop-pets.js` and restart OpenCode. It listens for session and permission events and calls `desktop-pets.exe hook opencode …` the same way the other tools do. The one file works with OpenCode 2 and with OpenCode 1.18.29 or newer.
+
+### Hermes Agent
+
+Add the `hooks:` block to `~/.hermes/config.yaml` (merge it with any hooks you already have). The first time each hook runs, Hermes asks whether to allow it; say yes once and it remembers. The pet works through model and tool calls, asks for attention on approval requests, and celebrates when a turn finishes.
 
 If you move the `.exe`, copy the setup again so the path in the hooks is right.
 

@@ -50,11 +50,9 @@ pub fn hook(tool: &str, event: &str) {
 /// `desktop-pets hooks`: prints the snippets to paste into each tool's config.
 pub fn print_hooks() {
     let exe = util::exe_path();
-    let text = format!(
-        "Claude Code: add this to ~/.claude/settings.json\n\n{}\n\nAntigravity: save this as ~/.gemini/config/hooks.json\n\n{}\n",
-        hooks::claude_settings(&exe),
-        hooks::antigravity_hooks(&util::short_path(&exe))
-    );
+    let short = util::short_path(&exe);
+    let text: String =
+        Tool::ALL.iter().map(|&t| format!("{}: {}\n\n{}\n\n", t.label(), hooks::setup_hint(t), hooks::setup(t, &exe, &short))).collect();
     util::print(&text);
 }
 

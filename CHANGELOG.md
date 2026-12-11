@@ -16,13 +16,13 @@ The first release.
 - Pets walk along the top of the Windows taskbar on any monitor, at any display scale. With a side, top or auto-hide taskbar they walk along the bottom of the screen.
 - Idle life: blinking, yawning, stretching, tail flicks, wandering, napping with little *z*s, and squash and stretch on every move.
 - Cursor reactions, petting with hearts, and drag and drop anywhere, including onto another monitor.
-- Claude Code and Antigravity integration through hooks. The pet you choose for each tool works at a tiny laptop while the tool is busy, asks for attention when it's waiting on you, and celebrates when it's done.
-- Settings window with Pets, General and About pages, in light and dark themes that can follow Windows.
+- Coding buddies for Claude Code, Codex, Antigravity, OpenCode and Hermes Agent, through each tool's hooks or plugins. The pet you choose for each tool works at a tiny laptop while the tool is busy, asks for attention when it's waiting on you, and celebrates when it's done.
+- Settings window with Pets, General, Coding and About pages, in light and dark themes that can follow Windows.
 - Tray icon and menu for choosing pets and coding buddies, giving treats, pausing and quitting.
 - Happiness meter, treats, sleepier pets at night, greetings between pets, an optional break reminder, hiding during fullscreen apps, a click-through mode, five sizes and a "Start with Windows" switch.
 - Update check against GitHub Releases at start-up, with a "click to update" prompt in the tray and in Settings. It can be turned off.
 - Plain-text config at `%APPDATA%\desktop-pets\config.ini`.
-- `desktop-pets.exe hooks` prints ready-to-paste hook setup for both tools.
+- `desktop-pets.exe hooks` prints ready-to-paste setup for every coding tool.
 
 ### Notes
 
