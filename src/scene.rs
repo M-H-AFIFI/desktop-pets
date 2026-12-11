@@ -20,20 +20,74 @@ pub enum Scene {
     Code,
 }
 
-const BROWSERS: [&str; 12] =
-    ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "librewolf", "waterfox", "chromium", "floorp"];
+const BROWSERS: &[&str] = &[
+    "chrome",
+    "msedge",
+    "firefox",
+    "brave",
+    "opera",
+    "vivaldi",
+    "arc",
+    "zen",
+    "librewolf",
+    "waterfox",
+    "chromium",
+    "floorp",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium-browser",
+    "firefox-esr",
+    "firefox-bin",
+    "microsoft-edge",
+    "brave-browser",
+    "google chrome",
+    "microsoft edge",
+    "brave browser",
+    "safari",
+];
 
 // Checked in this order against a browser tab's title, so YouTube Music
 // counts as music before plain YouTube counts as a video.
-const MUSIC_SITES: [&str; 8] = ["youtube music", "spotify", "soundcloud", "deezer", "apple music", "anghami", "tidal", "bandcamp"];
-const VIDEO_SITES: [&str; 12] =
-    ["youtube", "netflix", "twitch", "prime video", "disney+", "hulu", "shahid", "crunchyroll", "vimeo", "watch it", "osn+", "dailymotion"];
-const CHAT_SITES: [&str; 7] = ["discord", "whatsapp", "telegram", "messenger", "slack", "microsoft teams", "google chat"];
-const GAME_SITES: [&str; 3] = ["poki", "crazygames", "chess.com"];
+const MUSIC_SITES: &[&str] = &["youtube music", "spotify", "soundcloud", "deezer", "apple music", "anghami", "tidal", "bandcamp"];
+const VIDEO_SITES: &[&str] = &[
+    "youtube",
+    "netflix",
+    "twitch",
+    "prime video",
+    "disney+",
+    "hulu",
+    "shahid",
+    "crunchyroll",
+    "vimeo",
+    "watch it",
+    "osn+",
+    "dailymotion",
+];
+const CHAT_SITES: &[&str] = &["discord", "whatsapp", "telegram", "messenger", "slack", "microsoft teams", "google chat"];
+const GAME_SITES: &[&str] = &["poki", "crazygames", "chess.com"];
 
-const MUSIC_APPS: [&str; 11] =
-    ["spotify", "phosphor", "applemusic", "itunes", "foobar2000", "aimp", "musicbee", "deezer", "tidal", "anghami", "winamp"];
-const VIDEO_APPS: [&str; 13] = [
+const MUSIC_APPS: &[&str] = &[
+    "spotify",
+    "phosphor",
+    "applemusic",
+    "itunes",
+    "foobar2000",
+    "aimp",
+    "musicbee",
+    "deezer",
+    "tidal",
+    "anghami",
+    "winamp",
+    "music",
+    "rhythmbox",
+    "lollypop",
+    "elisa",
+    "amarok",
+    "clementine",
+    "strawberry",
+    "audacious",
+];
+const VIDEO_APPS: &[&str] = &[
     "vlc",
     "mpc-hc",
     "mpc-hc64",
@@ -47,8 +101,16 @@ const VIDEO_APPS: [&str; 13] = [
     "video.ui",
     "microsoft.media.player",
     "stremio",
+    "tv",
+    "quicktime player",
+    "iina",
+    "celluloid",
+    "totem",
+    "smplayer",
+    "haruna",
+    "mplayer",
 ];
-const CHAT_APPS: [&str; 15] = [
+const CHAT_APPS: &[&str] = &[
     "discord",
     "discordptb",
     "discordcanary",
@@ -64,8 +126,12 @@ const CHAT_APPS: [&str; 15] = [
     "skype",
     "viber",
     "messenger",
+    "zoom.us",
+    "microsoft teams",
+    "signal-desktop",
+    "whatsapp-for-linux",
 ];
-const CODE_APPS: [&str; 22] = [
+const CODE_APPS: &[&str] = &[
     "code",
     "code - insiders",
     "cursor",
@@ -88,10 +154,23 @@ const CODE_APPS: [&str; 22] = [
     "alacritty",
     "matlab",
     "nvim-qt",
+    "visual studio code",
+    "terminal",
+    "iterm2",
+    "ghostty",
+    "gnome-terminal-server",
+    "konsole",
+    "kitty",
+    "xterm",
+    "tilix",
+    "xfce4-terminal",
+    "sublime text",
+    "warp",
 ];
-const GAME_APPS: [&str; 6] = ["robloxplayerbeta", "minecraft.windows", "minecraftlauncher", "javaw", "osu!", "terraria"];
+const GAME_APPS: &[&str] =
+    &["robloxplayerbeta", "minecraft.windows", "minecraftlauncher", "javaw", "osu!", "terraria", "minecraft", "steam_osx"];
 // Games installed by a store live in one of these folders.
-const GAME_FOLDERS: [&str; 8] = [
+const GAME_FOLDERS: &[&str] = &[
     "\\steamapps\\common\\",
     "\\epic games\\",
     "\\riot games\\",
@@ -116,16 +195,17 @@ fn any_in(text: &str, words: &[&str]) -> bool {
 pub fn classify(path: &str, title: &str) -> Scene {
     let exe = exe_name(path);
     let title = title.to_lowercase();
-    let folder = path.to_lowercase();
+    // Linux and macOS paths use /, the folder list uses \
+    let folder = path.to_lowercase().replace('/', "\\");
 
     if BROWSERS.contains(&exe.as_str()) {
-        return if any_in(&title, &MUSIC_SITES) {
+        return if any_in(&title, MUSIC_SITES) {
             Scene::Music
-        } else if any_in(&title, &VIDEO_SITES) {
+        } else if any_in(&title, VIDEO_SITES) {
             Scene::Video
-        } else if any_in(&title, &CHAT_SITES) {
+        } else if any_in(&title, CHAT_SITES) {
             Scene::Chat
-        } else if any_in(&title, &GAME_SITES) {
+        } else if any_in(&title, GAME_SITES) {
             Scene::Game
         } else {
             Scene::None
@@ -147,7 +227,7 @@ pub fn classify(path: &str, title: &str) -> Scene {
     if exe == "javaw" {
         return if title.contains("minecraft") { Scene::Game } else { Scene::None };
     }
-    if GAME_APPS.contains(&exe.as_str()) || any_in(&folder, &GAME_FOLDERS) {
+    if GAME_APPS.contains(&exe.as_str()) || any_in(&folder, GAME_FOLDERS) {
         return Scene::Game;
     }
     Scene::None
@@ -156,6 +236,17 @@ pub fn classify(path: &str, title: &str) -> Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_and_mac_apps() {
+        assert_eq!(classify("/opt/google/chrome/chrome", "Lofi beats - YouTube - Google Chrome"), Scene::Video);
+        assert_eq!(classify("/usr/lib/firefox/firefox", "Discord | Friends"), Scene::Chat);
+        assert_eq!(classify("/home/me/.local/share/Steam/steamapps/common/Celeste/Celeste", "Celeste"), Scene::Game);
+        assert_eq!(classify("/usr/libexec/gnome-terminal-server", "~"), Scene::Code);
+        assert_eq!(classify("/Applications/Discord.app/Discord", ""), Scene::Chat);
+        assert_eq!(classify("/System/Applications/Music.app/Music", ""), Scene::Music);
+        assert_eq!(classify("/Applications/Safari.app/Safari", ""), Scene::None);
+    }
 
     #[test]
     fn videos_in_a_browser() {

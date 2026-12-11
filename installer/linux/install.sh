@@ -1,0 +1,35 @@
+#!/bin/sh
+# Installs Desktop Pets for you alone: no sudo, nothing outside your home.
+#   ./install.sh            install or update
+#   ./install.sh --remove   uninstall (your pets' settings stay)
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+bin="$HOME/.local/bin"
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
+autostart="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/desktop-pets.desktop"
+
+if [ "${1:-}" = "--remove" ]; then
+    pkill -x desktop-pets 2>/dev/null || true
+    rm -f "$bin/desktop-pets" "$apps/desktop-pets.desktop" "$icons/desktop-pets.png" "$autostart"
+    echo "Desktop Pets is gone. Your settings are still in ${XDG_CONFIG_HOME:-$HOME/.config}/desktop-pets if you come back."
+    exit 0
+fi
+
+mkdir -p "$bin" "$apps" "$icons"
+# a running copy is stopped first, so the new one can take its place
+pkill -x desktop-pets 2>/dev/null || true
+install -m 755 "$here/desktop-pets" "$bin/desktop-pets"
+install -m 644 "$here/desktop-pets.png" "$icons/desktop-pets.png"
+sed "s|@EXEC@|$bin/desktop-pets|" "$here/desktop-pets.desktop" > "$apps/desktop-pets.desktop"
+chmod 644 "$apps/desktop-pets.desktop"
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" >/dev/null 2>&1 || true
+
+echo "Desktop Pets is installed. Find it in your apps, or run: $bin/desktop-pets"
+printf "Start it now? [Y/n] "
+read -r answer || answer=n
+case "$answer" in
+    n|N|no|No) ;;
+    *) nohup "$bin/desktop-pets" >/dev/null 2>&1 & ;;
+esac

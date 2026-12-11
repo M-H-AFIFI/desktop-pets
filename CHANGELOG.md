@@ -8,10 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.3.0] - 2026-12-11
 
-Pets that join in with what you're doing, five new friends, a voice for every pet, and lots more to do.
+Desktop Pets comes to Linux and macOS, pets join in with what you're doing, five new friends, a voice for every pet, and lots more to do.
 
 ### Added
 
+- Desktop Pets for Linux and macOS. On Linux, unpack the download and run `./install.sh`; it installs for your user only, with no sudo. On macOS, open **Desktop Pets.app** (Apple Silicon and Intel, macOS 11 or later). The pets live on your panel or Dock, and everything is set from the paw icon in the tray or menu bar. Settings are in the tray menu, the pets don't dance to music yet, and updates open the release page instead of installing themselves.
 - Pets join in with your apps. Put on a YouTube video and a pet sits down to watch with a bowl of popcorn, laughing and jumping at the good bits. Open Discord or another chat app and it chats along with little speech bubbles. Start a game and it plays along, cheering when it wins a round. Open a code editor and it gets typing on its laptop. It's off until you turn it on, either on the What's new page or under Settings → Activities, and you can switch it off again any time. When it's on, only the name and title of the app in front are looked at, on your computer, and nothing is kept or sent anywhere. When it's off, Desktop Pets doesn't look at other windows at all.
 - Kai, a young ninja turtle in a red mask. He practises flips and kicks, and tucks into his shell for a nap.
 - Rio, a bright red parrot with blue and yellow wings. He bobs his head, flaps about and squawks.

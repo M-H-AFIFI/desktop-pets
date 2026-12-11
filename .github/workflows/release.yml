@@ -1,8 +1,8 @@
 name: Release
 
 # Either push a vX.Y.Z tag, or publish a release for a new vX.Y.Z tag on
-# GitHub's Releases page. Both end with the setup, the exe and their
-# checksums on the release.
+# GitHub's Releases page. Both end with the Windows setup and exe, the
+# Linux and macOS downloads, and their checksums on the release.
 # Running it by hand rebuilds the files of a release that already exists.
 on:
   push:
@@ -23,8 +23,47 @@ env:
   TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
 
 jobs:
+  linux:
+    name: Linux build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Test
+        run: cargo test --release --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Package
+        run: sh tools/package-linux.sh "$TAG" target/release/desktop-pets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+
+  macos:
+    name: macOS build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Test
+        run: cargo test --release --locked
+      - name: Build the app
+        run: sh tools/package-macos.sh "$TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.zip
+
   release:
     name: Build and publish
+    needs: [linux, macos]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,13 +98,20 @@ jobs:
         shell: pwsh
         run: ./tools/install-test.ps1 -Setup "dist/desktop-pets-$env:TAG-setup.exe"
 
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Package
         shell: pwsh
         run: |
           $setup = "desktop-pets-$env:TAG-setup.exe"
           $name = "desktop-pets-$env:TAG-windows-x64.exe"
+          $linux = "desktop-pets-$env:TAG-linux-x64.tar.gz"
+          $mac = "desktop-pets-$env:TAG-macos.zip"
           Copy-Item target/release/desktop-pets.exe "dist/$name"
-          foreach ($f in @($setup, $name)) {
+          foreach ($f in @($setup, $name, $linux, $mac)) {
               $hash = (Get-FileHash "dist/$f" -Algorithm SHA256).Hash.ToLower()
               "$hash  $f" | Set-Content -Encoding ascii -NoNewline "dist/$f.sha256"
           }
@@ -73,6 +119,10 @@ jobs:
           "SETUP_HASH=$((Get-FileHash "dist/$setup" -Algorithm SHA256).Hash.ToLower())" | Add-Content $env:GITHUB_ENV
           "NAME=$name" | Add-Content $env:GITHUB_ENV
           "HASH=$((Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower())" | Add-Content $env:GITHUB_ENV
+          "LINUX=$linux" | Add-Content $env:GITHUB_ENV
+          "LINUX_HASH=$((Get-FileHash "dist/$linux" -Algorithm SHA256).Hash.ToLower())" | Add-Content $env:GITHUB_ENV
+          "MAC=$mac" | Add-Content $env:GITHUB_ENV
+          "MAC_HASH=$((Get-FileHash "dist/$mac" -Algorithm SHA256).Hash.ToLower())" | Add-Content $env:GITHUB_ENV
 
       - name: Release notes
         shell: pwsh
@@ -105,6 +155,22 @@ jobs:
 
           Neither file is code-signed yet, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**. You can check the download against the SHA-256 below first.
 
+          ## Linux
+
+          1. Download **$env:LINUX** and unpack it.
+          2. In the folder, run ``./install.sh``. It installs for your user only, into ``~/.local``, with no sudo.
+          3. Open Desktop Pets from your apps. Everything is set from the paw icon in the tray.
+
+          It needs an X11 session or XWayland. On GNOME the tray icon needs the AppIndicator extension. ``./install.sh --remove`` uninstalls it.
+
+          ## macOS
+
+          1. Download **$env:MAC** and open it to get **Desktop Pets.app**. It runs on Apple Silicon and Intel Macs, macOS 11 or later.
+          2. Move it to Applications.
+          3. The app isn't notarized by Apple yet, so the first time, right-click it and choose **Open**, then **Open** again.
+
+          Everything is set from the paw icon in the menu bar.
+
           ## Memory
 
           Measured on the GitHub Windows runner while building this release:
@@ -116,6 +182,8 @@ jobs:
           ``````
           $env:SETUP_HASH  $env:SETUP
           $env:HASH  $env:NAME
+          $env:LINUX_HASH  $env:LINUX
+          $env:MAC_HASH  $env:MAC
           ``````
           "@
           $notes | Set-Content -Encoding utf8 notes.md
@@ -126,7 +194,8 @@ jobs:
         shell: pwsh
         run: |
           if ("${{ github.event_name }}" -ne "push") {
-              gh release upload "$env:TAG" "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" --clobber
+              gh release upload "$env:TAG" "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" `
+                "dist/$env:LINUX" "dist/$env:LINUX.sha256" "dist/$env:MAC" "dist/$env:MAC.sha256" --clobber
               gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md
           } else {
               # A release published on the Releases page also pushes its tag,
@@ -138,6 +207,7 @@ jobs:
               }
               gh release create "$env:TAG" `
                 "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" `
+                "dist/$env:LINUX" "dist/$env:LINUX.sha256" "dist/$env:MAC" "dist/$env:MAC.sha256" `
                 --title "Desktop Pets $env:TAG" `
                 --notes-file notes.md `
                 --verify-tag

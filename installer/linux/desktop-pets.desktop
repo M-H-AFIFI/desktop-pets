@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Pets
+Comment=Small pixel pets that live on your taskbar
+Exec="@EXEC@"
+Icon=desktop-pets
+Terminal=false
+Categories=Amusement;
+StartupNotify=false

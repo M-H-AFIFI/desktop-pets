@@ -64,3 +64,97 @@ jobs:
             dist/*-setup.exe
             smoke/
           retention-days: 14
+
+  linux:
+    name: Linux build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      - name: Clippy
+        run: cargo clippy --all-targets --release -- -D warnings
+
+      - name: Tests
+        run: cargo test --release
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Runs on a desktop
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb >/dev/null
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_RUNTIME_DIR="$RUNNER_TEMP/run"
+          mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+          # still running after 10 seconds means it started and kept going
+          set +e
+          xvfb-run -a -s "-screen 0 1280x800x24" timeout 10 ./target/release/desktop-pets
+          code=$?
+          set -e
+          test "$code" -eq 124
+          test -f "$XDG_CONFIG_HOME/desktop-pets/config.ini"
+
+      - name: Package
+        run: sh tools/package-linux.sh dev target/release/desktop-pets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-pets-linux-${{ github.sha }}
+          path: dist/*.tar.gz
+          retention-days: 14
+
+  macos:
+    name: macOS build and test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      - name: Clippy
+        run: cargo clippy --all-targets --release -- -D warnings
+
+      - name: Tests
+        run: cargo test --release
+
+      - name: Build the app
+        run: sh tools/package-macos.sh dev
+
+      - name: Runs on a desktop
+        run: |
+          ./target/aarch64-apple-darwin/release/desktop-pets &
+          pid=$!
+          sleep 10
+          # still running after 10 seconds means it started and kept going
+          kill -0 "$pid"
+          kill "$pid"
+          test -f "$HOME/Library/Application Support/Desktop Pets/config.ini"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-pets-macos-${{ github.sha }}
+          path: dist/*.zip
+          retention-days: 14

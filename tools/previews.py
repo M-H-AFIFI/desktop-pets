@@ -2,7 +2,7 @@
 
     python tools/previews.py
 
-Needs Pillow. Writes docs/pets/<id>.gif, docs/banner.png and assets/app.ico.
+Needs Pillow. Writes docs/pets/<id>.gif, docs/banner.png, assets/app.ico and assets/app.png.
 The app itself never runs this; it's only for keeping the pictures in step
 with the sprites.
 """
@@ -152,6 +152,8 @@ def icon():
     out = os.path.join(ROOT, "assets", "app.ico")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     big.save(out, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    # Linux and macOS take a plain picture
+    big.save(os.path.join(ROOT, "assets", "app.png"))
     return out
 
 

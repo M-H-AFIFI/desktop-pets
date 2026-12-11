@@ -5,20 +5,20 @@
 <h1 align="center">Desktop Pets</h1>
 
 <p align="center">
-  Small pixel pets that live on top of your Windows taskbar.<br>
+  Small pixel pets that live on top of your taskbar, on Windows, Linux and macOS.<br>
   They nap, wander, dance to your music, keep you company, and get to work when your coding tools do.
 </p>
 
 <p align="center">
   <a href="https://github.com/M-H-AFIFI/desktop-pets/releases/latest"><img src="https://img.shields.io/github/v/release/M-H-AFIFI/desktop-pets?label=download" alt="Latest release"></a>
   <a href="https://github.com/M-H-AFIFI/desktop-pets/actions/workflows/ci.yml"><img src="https://github.com/M-H-AFIFI/desktop-pets/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-4f6bed" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-4f6bed" alt="Windows, Linux and macOS">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
 </p>
 
 ---
 
-Desktop Pets is a single small `.exe` written in Rust against the plain Win32 API. There's no browser engine, no runtime to install and nothing running in the background except the pets themselves. Each pet is its own tiny see-through window, so clicks on the empty space around a pet go straight through to whatever is behind it.
+Desktop Pets is a single small program written in Rust, straight against each system's own windowing: Win32 on Windows, X11 on Linux and AppKit on macOS. There's no browser engine, no runtime to install and nothing running in the background except the pets themselves. Each pet is its own tiny see-through window, so clicks on the empty space around a pet go straight through to whatever is behind it.
 
 ## Meet the pets
 
@@ -100,6 +100,31 @@ To uninstall, open **Settings → Apps → Installed apps** in Windows, find Des
 
 **Portable copy.** Each release also has `desktop-pets-vX.Y.Z-windows-x64.exe`, a single file that runs without installing. Put it somewhere it can stay and double-click it. If you choose **Update now** in a portable copy, it installs Desktop Pets the usual way and opens the installed copy, so you can delete the portable `.exe` afterwards. To remove it, quit from the tray menu, turn off "Start with Windows" if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
 
+### Linux
+
+1. Download `desktop-pets-vX.Y.Z-linux-x64.tar.gz` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest) and unpack it.
+2. In the unpacked folder, run `./install.sh`. It installs for your user only, into `~/.local`, with no `sudo`.
+3. Open Desktop Pets from your apps. Everything is set from the paw icon in the tray: pets, size, sounds, activities and starting at login.
+
+It needs an X11 session or XWayland, which nearly every desktop has. On GNOME the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension. To uninstall, run `./install.sh --remove`; your settings stay in `~/.config/desktop-pets`.
+
+### macOS
+
+1. Download `desktop-pets-vX.Y.Z-macos.zip` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest) and open it to get **Desktop Pets.app**. It runs on Apple Silicon and Intel Macs with macOS 11 or later.
+2. Move it to Applications.
+3. The app isn't notarized by Apple yet, so the first time, right-click it, choose **Open**, then **Open** again.
+
+Everything is set from the paw icon in the menu bar. To uninstall, quit it from that menu and move the app to the Bin; your settings are in `~/Library/Application Support/Desktop Pets`.
+
+### What's different on Linux and macOS
+
+The pets, their animations, voices, games, coding buddies and joining in with your apps all work the same. A few things are Windows-only for now:
+
+- Settings live in the tray menu instead of a Settings window.
+- The pets don't dance to music.
+- Updates aren't installed for you: when one is out, the tray menu takes you to the release page.
+- On macOS, the app knows which app is in front but not its window titles, so a YouTube tab looks like any other browser tab.
+
 **Coming from 1.1.0?** 1.1.0 can't install updates by itself, so run the latest setup once. If you were using the portable `.exe`, you can delete it afterwards, and copy the coding buddy setup again from Settings → Coding so the hooks point to the installed copy.
 
 ## Using it
@@ -166,7 +191,7 @@ If you move the `.exe`, or switch from the portable copy to the installed one, c
 
 ## Building from source
 
-You need [Rust](https://rustup.rs) 1.80 or newer.
+You need [Rust](https://rustup.rs) 1.80 or newer, or 1.87 on Linux. The same commands work on Linux and macOS, where the program is `target/release/desktop-pets`.
 
 ```powershell
 git clone https://github.com/M-H-AFIFI/desktop-pets
@@ -175,7 +200,7 @@ cargo build --release
 .\target\release\desktop-pets.exe
 ```
 
-`cargo test` runs on any OS; the pet behaviour, sprite parser, config, hook parsing and version logic don't depend on Windows. You can also cross-compile from Linux with `rustup target add x86_64-pc-windows-gnu` and the MinGW toolchain.
+`cargo test` runs on any OS. `sh tools/package-linux.sh` and `sh tools/package-macos.sh` build the Linux and macOS downloads. You can also cross-compile from Linux with `rustup target add x86_64-pc-windows-gnu` and the MinGW toolchain.
 
 ### How it's put together
 
@@ -187,19 +212,20 @@ cargo build --release
 | `src/activity.rs`, `src/hooks.rs` | Coding tool events and the hook snippets |
 | `src/music.rs` | Finds the beat in the speaker level so the pets can dance |
 | `src/win/` | Everything Windows: pet windows, tray, Settings, update check |
+| `src/desk/` | Linux (`x11.rs`) and macOS (`mac.rs`): pet windows, tray menu, update check |
 | `tools/previews.py` | Renders the GIFs above and the app icon from the `.pet` files |
 
 Want to draw a new pet? Copy one of the `.pet` files, change the palette and frames, add it to the list in `src/sprite.rs`, and run `python tools/previews.py` to see it. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Releases
 
-Desktop Pets uses [semantic versioning](https://semver.org). Every release is built from a tag by GitHub Actions, with the `.exe` and its SHA-256 attached. See [CHANGELOG.md](CHANGELOG.md) for what changed and [RELEASING.md](RELEASING.md) for how a release is cut.
+Desktop Pets uses [semantic versioning](https://semver.org). Every release is built from a tag by GitHub Actions, with the Windows setup and `.exe`, the Linux and macOS downloads, and their SHA-256 checksums attached. See [CHANGELOG.md](CHANGELOG.md) for what changed and [RELEASING.md](RELEASING.md) for how a release is cut.
 
 ## Privacy
 
 The only network request the app ever makes is the update check: one HTTPS request to `api.github.com` for the latest release of this repository, which you can switch off. No analytics, no accounts, no telemetry.
 
-Dancing works from how loud your speakers are, the same number the Windows volume mixer shows. The app never hears or records what's playing, and nothing about it leaves your computer. Turn off "Dance to music and videos" and it stops checking altogether.
+On Windows, dancing works from how loud your speakers are, the same number the Windows volume mixer shows. The app never hears or records what's playing, and nothing about it leaves your computer. Turn off "Dance to music and videos" and it stops checking altogether.
 
 Joining in with your apps is off until you turn it on. When it's on, every two seconds the app reads the name and window title of the app in front, decides on your computer whether it looks like a video, a chat app, a game or a code editor, and forgets it straight away. Nothing is saved or sent anywhere. When it's off, the app doesn't look at other windows at all.
 
