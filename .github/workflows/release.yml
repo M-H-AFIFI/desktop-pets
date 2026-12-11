@@ -28,6 +28,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The app looks for files named after the tag, so a tag without the
+      # "v" or with another version would publish a release it can't use.
+      - name: Tag is vX.Y.Z and matches Cargo.toml
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::Tags start with v, like v$ver. Delete the $TAG release and tag, then publish v$ver."; exit 1 ;;
+          esac
+          if [ "${TAG#v}" != "$ver" ]; then
+            echo "::error::Tag $TAG doesn't match Cargo.toml version $ver."
+            exit 1
+          fi
       - name: Toolchain
         run: |
           rustup toolchain install stable --profile minimal

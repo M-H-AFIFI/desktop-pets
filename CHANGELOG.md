@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.3.0] - 2026-12-11
 
-Desktop Pets comes to Linux and macOS, pets join in with what you're doing, five new friends, a voice for every pet, and lots more to do.
+Desktop Pets comes to Linux and macOS, pets join in with what you're doing, six new friends, a voice for every pet, and lots more to do.
 
 ### Added
 
@@ -19,7 +19,8 @@ Desktop Pets comes to Linux and macOS, pets join in with what you're doing, five
 - Gummy, a wobbly raspberry jelly bear with a huge grin who squishes flat when she dances.
 - Toast, a slice of toast with a pat of butter on top. The butter pops up when Toast gets excited.
 - Nimbus, a little rain cloud who drizzles as it walks and flashes a tiny bolt of lightning when it's surprised.
-- A voice for every pet. Each one now sounds like itself: Mochi purrs, Pip goes ooo, Rio squawks, Gummy wobbles, Toast crunches and Nimbus whooshes.
+- Zib, a tiny green space blob with one big eye and an antenna that glows while it's awake. It throws its arms up at anything new and talks in spacey warbles.
+- A voice for every pet. Each one now sounds like itself: Mochi purrs, Pip goes ooo, Rio squawks, Gummy wobbles, Toast crunches, Nimbus whooshes and Zib warbles.
 - The tray icon comes alive. It copies your first pet, walking when it walks and dancing when it dances, and falls asleep while the pets are paused or hidden.
 - Quiet games of their own: blowing soap bubbles and hopping up to pop them, catching snowflakes on their tongues in winter, and wishing on a shooting star at night. Wave the cursor over a bubble to pop it.
 - Tricks. Double-click a pet and it does a little trick: a spin, a big jump with stars, a wiggle, or a crouch and a twirl.
@@ -40,7 +41,7 @@ Desktop Pets comes to Linux and macOS, pets join in with what you're doing, five
 - The Activities page lays its switches out in two columns, so they all fit without scrolling.
 - The What's new page shows the new pets and lets you turn on joining in with your apps right there.
 - Settings looks softer: cards sit on gentle shadows, pet cards lift when you point at them and your chosen pets are tinted in the accent colour, and the header shows which version you have.
-- The Pets page fits all 20 pets on one screen.
+- The Pets page fits all 21 pets on one screen, six to a row.
 
 ## [1.2.0] - 2026-12-11
 

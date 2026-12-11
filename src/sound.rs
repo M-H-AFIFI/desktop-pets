@@ -96,6 +96,8 @@ pub enum Voice {
     Crunch,
     /// A soft, windy whoosh that sinks.
     Whoosh,
+    /// A wavy, spacey warble that slides up into the note.
+    Warble,
 }
 
 #[derive(Clone, Copy)]
@@ -127,7 +129,7 @@ struct Shape {
 }
 
 impl Voice {
-    pub const ALL: [Voice; 21] = [
+    pub const ALL: [Voice; 22] = [
         Voice::Plain,
         Voice::Purr,
         Voice::Meow,
@@ -149,6 +151,7 @@ impl Voice {
         Voice::Wobble,
         Voice::Crunch,
         Voice::Whoosh,
+        Voice::Warble,
     ];
 
     /// The name used in pet files, as in `voice purr`.
@@ -175,6 +178,7 @@ impl Voice {
             Voice::Wobble => "wobble",
             Voice::Crunch => "crunch",
             Voice::Whoosh => "whoosh",
+            Voice::Warble => "warble",
         }
     }
 
@@ -206,6 +210,7 @@ impl Voice {
             Voice::Wobble => Shape { pitch: 1.0, timbre: Timbre::Sine, vib: (11.0, 0.09), trem: (11.0, 0.2), ..base },
             Voice::Crunch => Shape { pitch: 0.9, timbre: Timbre::Square, trem: (46.0, 0.5), breath: (0.3, 0.15), ..base },
             Voice::Whoosh => Shape { pitch: 0.85, timbre: Timbre::Hollow, breath: (0.4, 0.95), bend: -0.3, ..base },
+            Voice::Warble => Shape { pitch: 1.3, timbre: Timbre::Hollow, vib: (17.0, 0.13), bend: -0.35, ..base },
         }
     }
 }

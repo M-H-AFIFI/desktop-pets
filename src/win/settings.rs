@@ -433,7 +433,9 @@ fn draw(s: &mut Settings, a: &App) {
 
 fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
     let top = 140.0;
-    let cols = 5;
+    // a sixth column keeps more than twenty pets on one screen
+    let six = a.sheets.len() > 20;
+    let cols = if six { 6 } else { 5 };
     let rows = a.sheets.len().div_ceil(cols);
     // past three rows the cards get shorter so every pet still fits
     let compact = rows > 3;
@@ -445,7 +447,10 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
         if compact { (58.0, 58.0, 78.0, 18.0, 99.0, 111.0) } else { (66.0, 70.0, 92.0, 32.0, 128.0, 146.0) };
     let bio_flags =
         if compact { DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS } else { DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS };
-    let pad = 14.0;
+    // narrower cards get a little less padding and smaller hearts, so the
+    // switch still has room of its own on the right
+    let pad = if six { 10.0 } else { 14.0 };
+    let (heart_scale, heart_step) = if six { (1.5, 10.5) } else { (2.0, 14.0) };
     let pal = ui.pal;
     let heart = a.fx.anim("heart");
     for (i, sheet) in a.sheets.iter().enumerate() {
@@ -486,10 +491,11 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
             .or_else(|| a.saved.happiness.get(&sheet.id).copied())
             .unwrap_or(70.0);
         let full = (happy / 20.0).round() as usize;
-        let hh = heart.frames[0].h as f32 * 2.0;
+        let hh = heart.frames[0].h as f32 * heart_scale;
         for hi in 0..5 {
             let alpha = if hi < full { 1.0 } else { 0.22 };
-            ui.sprite(&heart.frames[0], &a.fx.palette, x + pad + 7.0 + hi as f32 * 14.0, mid + hh / 2.0, 2.0, alpha);
+            let hx = x + pad + heart_step / 2.0 + hi as f32 * heart_step;
+            ui.sprite(&heart.frames[0], &a.fx.palette, hx, mid + hh / 2.0, heart_scale, alpha);
         }
         ui.switch(x + cw - pad - 34.0, mid - 10.0, 34.0, 20.0, on, Hit::Pet(i));
     }
@@ -731,7 +737,7 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
     y += ch + 14.0;
 
     let rows = [
-        ("star", "Five new friends", "Kai the ninja turtle, Rio the parrot, Gummy, Toast and Nimbus are on the Pets page."),
+        ("star", "Six new friends", "Kai the ninja turtle, Rio the parrot, Gummy, Toast, Nimbus and Zib are on the Pets page."),
         ("note", "A voice for every pet", "Each pet sounds like itself. Turn sounds on or down under General."),
         ("question", "Hide and peek", "Pets duck behind the taskbar, pop up somewhere else and jump at clicks nearby."),
         ("heart", "Tricks and games", "Double-click a pet for a trick, toss it to watch it bounce, or press Play time."),
