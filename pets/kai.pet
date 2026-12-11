@@ -1,6 +1,7 @@
 # Kai, a young ninja turtle.
 name = Kai
 bio = A young ninja turtle in a red mask. Practises flips and kicks, and tucks into his shell for a nap.
+voice = gruff
 speed = 22
 energy = 0.65
 sleepiness = 0.35

@@ -1,6 +1,7 @@
 # Bao, a round panda.
 name = Bao
 bio = Mellow and always snacking. Waddles slowly, nibbles bamboo and naps right after.
+voice = mumble
 speed = 16
 energy = 0.2
 sleepiness = 0.75

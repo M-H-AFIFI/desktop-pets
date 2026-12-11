@@ -1,6 +1,7 @@
 # Clover, a fluffy bunny.
 name = Clover
 bio = Jumpy and a bit timid. Hops everywhere and flops its ears while it thinks.
+voice = squeak
 speed = 30
 energy = 0.6
 sleepiness = 0.4

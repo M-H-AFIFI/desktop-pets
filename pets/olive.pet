@@ -1,6 +1,7 @@
 # Olive, a little owl.
 name = Olive
 bio = Wise and a little sleepy. Naps often, looks around with big round eyes and flaps her wings when she's happy.
+voice = hoot
 speed = 22
 energy = 0.35
 sleepiness = 0.7

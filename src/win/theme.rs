@@ -18,6 +18,8 @@ pub struct Palette {
     pub accent: u32,
     pub accent_text: u32,
     pub track: u32,
+    /// drawn in a few soft layers under cards
+    pub shadow: u32,
 }
 
 const LIGHT: Palette = Palette {
@@ -30,6 +32,7 @@ const LIGHT: Palette = Palette {
     accent: 0xFFFF8A65,
     accent_text: 0xFFFFFFFF,
     track: 0xFFD9D3CC,
+    shadow: 0x0C5A4632,
 };
 
 const DARK: Palette = Palette {
@@ -42,6 +45,7 @@ const DARK: Palette = Palette {
     accent: 0xFFFF9E7A,
     accent_text: 0xFF1D1B22,
     track: 0xFF3E3A48,
+    shadow: 0x26000000,
 };
 
 pub fn resolve(theme: Theme) -> bool {

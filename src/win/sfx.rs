@@ -6,7 +6,7 @@ use std::ptr::null;
 
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
-use crate::sound::Sound;
+use crate::sound::{Sound, Voice};
 
 /// Sounds closer together than this would just sound like noise.
 const GAP: f64 = 0.12;
@@ -30,7 +30,7 @@ impl Player {
 
     /// Plays `sound` unless something more important is still playing.
     /// `now` is the app's clock in seconds.
-    pub fn play(&mut self, now: f64, sound: Sound, pitch: f32, volume: f32, seed: u64) {
+    pub fn play(&mut self, now: f64, sound: Sound, voice: Voice, pitch: f32, volume: f32, seed: u64) {
         if volume <= 0.0 {
             return;
         }
@@ -42,7 +42,7 @@ impl Player {
             return;
         }
         self.stop();
-        let samples = sound.samples(pitch, seed);
+        let samples = sound.samples(voice, pitch, seed);
         self.wav = crate::sound::to_wav(&samples, volume);
         let ok = unsafe { PlaySoundW(self.wav.as_ptr() as *const u16, 0 as _, SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
         if ok != 0 {

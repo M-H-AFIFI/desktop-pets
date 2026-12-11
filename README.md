@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="All sixteen pets, from Mochi to Kai, sitting on a taskbar" width="760">
+  <img src="docs/banner.png" alt="All twenty pets, from Mochi to Nimbus, sitting on a taskbar" width="760">
 </p>
 
 <h1 align="center">Desktop Pets</h1>
@@ -29,7 +29,8 @@ Desktop Pets is a single small `.exe` written in Rust against the plain Win32 AP
 | <img src="docs/pets/bolt.gif" width="230" alt="Bolt"><br>**Bolt** the robot<br><sub>Tidy and diligent. Patrols the taskbar at a steady pace and loves watching code scroll by.</sub> | <img src="docs/pets/clover.gif" width="230" alt="Clover"><br>**Clover** the bunny<br><sub>Jumpy and a bit timid. Hops everywhere and flops its ears while it thinks.</sub> | <img src="docs/pets/bao.gif" width="230" alt="Bao"><br>**Bao** the panda<br><sub>Mellow and always snacking. Waddles slowly, nibbles bamboo and naps right after.</sub> |
 | <img src="docs/pets/fig.gif" width="230" alt="Fig"><br>**Fig** the fox<br><sub>Clever and a little sneaky. Darts after your cursor, then pretends it wasn't watching.</sub> | <img src="docs/pets/pebble.gif" width="230" alt="Pebble"><br>**Pebble** the hamster<br><sub>Busy and bouncy. Scurries in quick bursts and stuffs its cheeks with seeds.</sub> | <img src="docs/pets/bramble.gif" width="230" alt="Bramble"><br>**Bramble** the hedgehog<br><sub>Shy but sweet. Backs away when your cursor gets close and blushes behind its spines.</sub> |
 | <img src="docs/pets/sesame.gif" width="230" alt="Sesame"><br>**Sesame** the black cat<br><sub>Sleek and a little mysterious. Watches everything with golden eyes, then demands cuddles.</sub> | <img src="docs/pets/olive.gif" width="230" alt="Olive"><br>**Olive** the owl<br><sub>Wise and a little sleepy. Naps often, looks around with big round eyes and flaps her wings when she's happy.</sub> | <img src="docs/pets/lumi.gif" width="230" alt="Lumi"><br>**Lumi** the axolotl<br><sub>Cheerful and easygoing. Smiles at everything, wiggles her frilly gills and paddles along at her own pace.</sub> |
-| <img src="docs/pets/kai.gif" width="230" alt="Kai"><br>**Kai** the ninja turtle<br><sub>A young ninja in a red mask. Practises flips and kicks, and tucks into his shell for a nap.</sub> | | |
+| <img src="docs/pets/kai.gif" width="230" alt="Kai"><br>**Kai** the ninja turtle<br><sub>A young ninja in a red mask. Practises flips and kicks, and tucks into his shell for a nap.</sub> | <img src="docs/pets/rio.gif" width="230" alt="Rio"><br>**Rio** the parrot<br><sub>Loud and proud. Bobs his head, flaps about and squawks at anything that moves.</sub> | <img src="docs/pets/gummy.gif" width="230" alt="Gummy"><br>**Gummy** the jelly bear<br><sub>Wobbly and always grinning. Squishes flat when she dances and bounces back up.</sub> |
+| <img src="docs/pets/toast.gif" width="230" alt="Toast"><br>**Toast** the slice of toast<br><sub>Warm and a bit crunchy. The pat of butter on top pops up whenever Toast gets excited.</sub> | <img src="docs/pets/nimbus.gif" width="230" alt="Nimbus"><br>**Nimbus** the rain cloud<br><sub>Drifty and dreamy. Drizzles as it goes and flashes a tiny bolt of lightning when surprised.</sub> | |
 
 Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss and Clover hop, Ember can't sit still, Bramble backs away from the cursor).
 
@@ -39,10 +40,12 @@ Personality isn't just the bio. Each pet has its own walking speed, energy, slee
 - **Idle like real pets.** They blink, yawn, stretch, flick their tails, wander off, and curl up to sleep with little *z*s. Movement has squash and stretch so it feels soft rather than stiff.
 - **Notice you.** Move the mouse near a pet and it looks up; some come over, Pip hides. Click a pet to pet it and you'll get hearts. Drag one anywhere and drop it, even onto another monitor.
 - **Work when you work.** Connect Claude Code, Codex, Antigravity, OpenCode or Hermes Agent and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done.
+- **Join in with your apps.** Turn this on and the pets join in with what you're doing: they watch YouTube with a bowl of popcorn, chat along in Discord with little speech bubbles, cheer while you play a game and type on a tiny laptop while you code. It's off until you switch it on.
 - **Dance to your music.** Play a song or a video and the pets start bopping along, hopping on the beat and sending up little music notes. When the sound stops, they go back to what they were doing.
 - **Play with you.** Wiggle the cursor near a pet and it crouches, wiggles and pounces. Double-click a pet for a trick, click it a few times quickly to tickle it, or toss it and watch it bounce.
 - **Play on their own.** They bounce a ball on their heads, chase butterflies, get the zoomies, sneeze, and stretch after a nap. Two pets that meet sometimes play tag.
 - **Play with the taskbar.** Pets duck down behind the taskbar and pop up somewhere else, jump when you click the taskbar near them, and look up when an app flashes for your attention. Turn on Ring the hour and a pet rings a little bell on every hour.
+- **Have quiet games of their own.** They blow soap bubbles and hop up to pop them, catch snowflakes in winter and wish on a shooting star at night. Wave the cursor over a bubble to pop it.
 - **Keep you company.** Step away from the computer and the pets curl up for a nap. Come back and they wake up and run over to say hi. After a long stretch of work, one of them throws you a little celebration.
 - **Get sleepy at night.** Late in the evening they nap more and move less.
 - **Say hello.** Two pets that bump into each other on the same taskbar stop to greet.
@@ -60,7 +63,8 @@ All of these are in **Settings** (left-click the tray icon) and cost next to not
 - **Ghost mode.** Lets every click pass through the pets, for when you want them around but out of the way.
 - **Size.** Five sizes, from tiny to chunky.
 - **Light and dark themes.** Follows Windows, or pick one. The tray menu and title bar follow along.
-- **Pet sounds.** Little sounds as the pets go about their day: a whistle when they fall, a bump when they land, a cheer when your coding tool is done. Switch them off, or pick quiet, medium or loud, under Settings → General.
+- **Pet sounds.** Every pet has a voice of its own: Mochi purrs, Rio squawks, Toast crunches and Nimbus whooshes. There are little sounds as they go about their day too: a whistle when they fall, a bump when they land, a cheer when your coding tool is done. Switch them off, or pick quiet, medium or loud, under Settings → General.
+- **A living tray icon.** The tray icon copies your first pet, walking when it walks and dancing when it dances, and falls asleep while the pets are paused or hidden.
 - **Start with Windows.** One switch; it only writes a single value under your user's `Run` key.
 - **Updates.** Once at start-up (and once a day) the app asks GitHub whether there's a newer release. If there is, choose **Update now** in the tray notice, the tray menu or Settings → About. The app downloads the new installer, checks it against the release's SHA-256 checksum, closes, updates and opens again, keeping your pets and settings. You can turn the check off.
 
@@ -196,6 +200,8 @@ Desktop Pets uses [semantic versioning](https://semver.org). Every release is bu
 The only network request the app ever makes is the update check: one HTTPS request to `api.github.com` for the latest release of this repository, which you can switch off. No analytics, no accounts, no telemetry.
 
 Dancing works from how loud your speakers are, the same number the Windows volume mixer shows. The app never hears or records what's playing, and nothing about it leaves your computer. Turn off "Dance to music and videos" and it stops checking altogether.
+
+Joining in with your apps is off until you turn it on. When it's on, every two seconds the app reads the name and window title of the app in front, decides on your computer whether it looks like a video, a chat app, a game or a code editor, and forgets it straight away. Nothing is saved or sent anywhere. When it's off, the app doesn't look at other windows at all.
 
 ## License
 

@@ -262,8 +262,19 @@ impl Ui<'_> {
         self.c.round_rect_stroke(x * k, y * k, w * k, h * k, r * k, t * k, color);
     }
 
+    /// A soft shadow under a card, `lift` px tall: a few faint layers, each
+    /// a little wider and lower than the last.
+    fn shadow(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, lift: f32) {
+        let c = self.pal.shadow;
+        for i in 1..=3 {
+            let s = i as f32 * lift / 3.0;
+            self.rrect(x - s / 2.0, y + s, w + s, h, r + s / 2.0, c);
+        }
+    }
+
     fn card(&mut self, x: f32, y: f32, w: f32, h: f32) {
         let (surface, border) = (self.pal.surface, self.pal.border);
+        self.shadow(x, y, w, h, 12.0, 3.0);
         self.rrect(x, y, w, h, 12.0, surface);
         self.stroke(x, y, w, h, 12.0, 1.0, border);
     }
@@ -373,6 +384,17 @@ fn draw(s: &mut Settings, a: &App) {
 
     // header
     let mochi = &a.sheets[a.sheet_index("mochi").unwrap_or(0)];
+    // a warm glow for the mascot to stand in, breathing slowly
+    let glow = 0.5 + 0.5 * (t * 1.3).sin();
+    let k = ui.k;
+    ui.c.circle((MARGIN + 20.0) * k, 44.0 * k, (24.0 + glow * 2.0) * k, (pal.accent & 0x00FF_FFFF) | 0x1E00_0000);
+    ui.c.ellipse((MARGIN + 20.0) * k, 62.0 * k, 15.0 * k, 3.0 * k, pal.shadow | 0x1000_0000);
+    let version = format!("Version {}", env!("CARGO_PKG_VERSION"));
+    let pill_w = 122.0;
+    ui.rrect(W - MARGIN - pill_w, 30.0, pill_w, 26.0, 13.0, pal.surface);
+    ui.stroke(W - MARGIN - pill_w, 30.0, pill_w, 26.0, 13.0, 1.0, pal.border);
+    ui.c.circle((W - MARGIN - pill_w + 14.0) * k, 43.0 * k, 3.5 * k, 0xFF5CC98A);
+    ui.left(W - MARGIN - pill_w + 24.0, 30.0, pill_w - 28.0, 26.0, &version, Font::Small, pal.subtext);
     ui.sprite(frame(mochi.anim("idle"), t), &mochi.palette, MARGIN + 20.0, 62.0, 2.0, 1.0);
     ui.left(MARGIN + 50.0, 20.0, 300.0, 28.0, "Desktop Pets", Font::Title, pal.text);
     ui.left(MARGIN + 50.0, 46.0, 300.0, 20.0, "Little friends for your taskbar", Font::Small, pal.subtext);
@@ -431,12 +453,19 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
         let y = top + (i / cols) as f32 * (ch + gap);
         let on = a.cfg.pets.contains(&sheet.id);
         let hover = ui.hit(x, y, cw, ch, Hit::Pet(i));
-        ui.rrect(x, y, cw, ch, 14.0, if hover { pal.surface_hover } else { pal.surface });
+        // a hovered card rises a little off the page
+        let y = if hover { y - 2.0 } else { y };
+        ui.shadow(x, y, cw, ch, 14.0, if hover { 6.0 } else { 3.0 });
+        let fill = if hover { pal.surface_hover } else { pal.surface };
+        // chosen pets get a warm wash of the accent colour
+        ui.rrect(x, y, cw, ch, 14.0, if on { mix(fill, pal.accent, 0.07) } else { fill });
         if on {
             ui.stroke(x, y, cw, ch, 14.0, 2.0, pal.accent);
         } else {
             ui.stroke(x, y, cw, ch, 14.0, 1.0, pal.border);
         }
+        let k = ui.k;
+        ui.c.ellipse((x + cw / 2.0) * k, (y + feet - 1.0) * k, 20.0 * k, 2.5 * k, pal.shadow | 0x1000_0000);
         // chosen pets look around, the rest nap until you pick them
         let (anim, alpha) = if on { ("idle", 1.0) } else { ("sleep", 0.75) };
         // stagger the animations so the cards don't move in lockstep
@@ -617,7 +646,9 @@ fn draw_activities(ui: &mut Ui, a: &App) {
     y += 50.0;
     // two columns, read across: each switch sits at the right of its own cell
     let rows = Behavior::ALL.len().div_ceil(2);
-    let row = 66.0;
+    // a little tighter once there are seven rows, so the note still fits
+    let row = if rows > 6 { 60.0 } else { 66.0 };
+    let lift = 66.0 - row;
     let col = w / 2.0;
     ui.card(x, y, w, row * rows as f32);
     for r in 1..rows {
@@ -634,9 +665,9 @@ fn draw_activities(ui: &mut Ui, a: &App) {
         let cx = x + col * (n % 2) as f32;
         let ry = y + row * (n / 2) as f32;
         let tw = col - 20.0 - 40.0 - 36.0;
-        ui.left(cx + 20.0, ry + 10.0, tw, 22.0, b.title(), Font::Body, pal.text);
-        ui.text(cx + 20.0, ry + 32.0, tw, 32.0, b.about(), Font::Small, pal.subtext, DT_LEFT | DT_WORDBREAK);
-        ui.toggle(cx + col - 20.0 - 40.0, ry + 22.0, a.cfg.does(b), Hit::Does(b));
+        ui.left(cx + 20.0, ry + 10.0 - lift / 2.0, tw, 22.0, b.title(), Font::Body, pal.text);
+        ui.text(cx + 20.0, ry + 32.0 - lift, tw, 32.0, b.about(), Font::Small, pal.subtext, DT_LEFT | DT_WORDBREAK);
+        ui.toggle(cx + col - 20.0 - 40.0, ry + 22.0 - lift / 2.0, a.cfg.does(b), Hit::Does(b));
     }
     y += row * rows as f32 + 12.0;
     ui.text(
@@ -644,7 +675,7 @@ fn draw_activities(ui: &mut Ui, a: &App) {
         y,
         w - 8.0,
         36.0,
-        "Dancing only looks at how loud your speakers are, like the volume meter does. Nothing is recorded or saved.",
+        "Dancing only looks at how loud your speakers are, like the volume meter does. Joining in stays off until you turn it on, and then only looks at the name and title of the app you're using. Nothing is recorded, saved or sent anywhere.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
@@ -662,52 +693,50 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
         y + 28.0,
         w,
         20.0,
-        "Your pets have a lot more to do, with you, with each other and with the taskbar.",
+        "Five new friends, a voice for every pet, and pets that can join in with what you're doing.",
         Font::Small,
         pal.subtext,
     );
     y += 62.0;
 
-    // a pet playing ball, with a butterfly going past
+    // joining in with your apps: off until it's switched on here or in Activities
     let ch = 150.0;
     ui.card(x, y, w, ch);
     let k = ui.k;
     let (mx, my) = (x + 100.0, y + ch / 2.0);
     ui.c.circle(mx * k, my * k, 62.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
     if let Some(sheet) = a.sheets.iter().find(|s| a.cfg.pets.contains(&s.id)).or(a.sheets.first()) {
-        ui.sprite(frame(sheet.anim("happy"), t), &sheet.palette, mx, my + 38.0, 3.0, 1.0);
+        ui.sprite(frame(sheet.anim("idle"), t), &sheet.palette, mx - 14.0, my + 38.0, 3.0, 1.0);
     }
-    let bounce = (t * 3.2).sin().abs();
-    ui.sprite(frame(a.fx.anim("ball"), t), &a.fx.palette, mx + 2.0, my - 22.0 - bounce * 16.0, 3.0, 1.0);
-    ui.sprite(
-        frame(a.fx.anim("butterfly"), t),
-        &a.fx.palette,
-        mx + 44.0 + (t * 1.3).sin() * 6.0,
-        my - 30.0 + (t * 2.1).sin() * 5.0,
-        3.0,
-        1.0,
-    );
+    ui.sprite(frame(a.fx.anim("popcorn"), t), &a.fx.palette, mx + 34.0, my + 38.0, 3.0, 1.0);
+    let hop = (t * 2.6).sin().abs();
+    ui.sprite(frame(a.fx.anim("kernel"), t), &a.fx.palette, mx + 30.0, my - 4.0 - hop * 12.0, 3.0, 1.0);
+    let on = a.cfg.does(Behavior::Apps);
     let tx = x + 190.0;
-    ui.left(tx, y + 22.0, w - 210.0, 24.0, "Your pets want to play", Font::Heading, pal.text);
+    ui.left(tx, y + 20.0, w - 210.0, 24.0, "Join in with your apps", Font::Heading, pal.text);
     ui.text(
         tx,
-        y + 48.0,
+        y + 46.0,
         w - 220.0,
         40.0,
-        "Double-click a pet for a trick, tickle it with quick clicks, or toss it and watch it bounce. They play ball, chase butterflies and play tag.",
-        Font::Body,
+        "Pets watch videos with you, chat along in Discord and cheer while you play. It only reads the name of the app in front, right on your PC. Nothing is kept or sent.",
+        Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
     );
-    ui.button(tx, y + 98.0, 140.0, "Play time", Hit::PlayNow, true);
+    let label = if on { "Turn it off" } else { "Turn it on" };
+    ui.button(tx, y + 100.0, 140.0, label, Hit::Does(Behavior::Apps), !on);
+    let state = if on { "On now. You can switch it off any time." } else { "Off until you turn it on." };
+    ui.left(tx + 156.0, y + 106.0, w - 380.0, 20.0, state, Font::Small, pal.subtext);
     y += ch + 14.0;
 
     let rows = [
-        ("question", "Hide and peek", "Pets duck behind the taskbar and pop up somewhere else, and jump at clicks on it nearby."),
-        ("bell", "They notice your apps", "A pet looks up when an app flashes in the taskbar. Ring the hour adds a little bell."),
-        ("heart", "Call them over", "Right-click the tray icon and choose Call them over, and everyone runs to your cursor."),
+        ("star", "Five new friends", "Kai the ninja turtle, Rio the parrot, Gummy, Toast and Nimbus are on the Pets page."),
+        ("note", "A voice for every pet", "Each pet sounds like itself. Turn sounds on or down under General."),
+        ("question", "Hide and peek", "Pets duck behind the taskbar, pop up somewhere else and jump at clicks nearby."),
+        ("heart", "Tricks and games", "Double-click a pet for a trick, toss it to watch it bounce, or press Play time."),
     ];
-    let row = 62.0;
+    let row = 56.0;
     ui.card(x, y, w, row * rows.len() as f32);
     for (n, (fx, title, about)) in rows.into_iter().enumerate() {
         let ry = y + row * n as f32;
@@ -716,12 +745,13 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
         }
         let anim = a.fx.anim(fx);
         ui.sprite(frame(anim, t + n as f32 * 0.3), &a.fx.palette, x + 40.0, ry + row / 2.0 + 10.0, 3.0, 1.0);
-        ui.left(x + 72.0, ry + 10.0, w - 100.0, 22.0, title, Font::Body, pal.text);
-        ui.left(x + 72.0, ry + 32.0, w - 100.0, 20.0, about, Font::Small, pal.subtext);
+        ui.left(x + 72.0, ry + 8.0, w - 100.0, 22.0, title, Font::Body, pal.text);
+        ui.left(x + 72.0, ry + 29.0, w - 100.0, 20.0, about, Font::Small, pal.subtext);
     }
-    y += row * rows.len() as f32 + 18.0;
+    y += row * rows.len() as f32 + 16.0;
     ui.button(x + w - 140.0, y, 140.0, "Got it", Hit::GotIt, true);
-    ui.button(x + w - 140.0 - 12.0 - 170.0, y, 170.0, "Activity settings", Hit::Tab(Tab::Activities), false);
+    ui.button(x + w - 140.0 - 12.0 - 140.0, y, 140.0, "Play time", Hit::PlayNow, false);
+    ui.button(x + w - 292.0 - 12.0 - 170.0, y, 170.0, "Activity settings", Hit::Tab(Tab::Activities), false);
 }
 
 fn draw_about(ui: &mut Ui, a: &App, t: f32) {

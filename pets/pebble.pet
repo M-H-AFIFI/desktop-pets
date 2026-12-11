@@ -1,6 +1,7 @@
 # Pebble, a chubby hamster.
 name = Pebble
 bio = Busy and bouncy. Scurries in quick bursts and stuffs its cheeks with seeds.
+voice = peep
 speed = 44
 energy = 0.9
 sleepiness = 0.35

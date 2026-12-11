@@ -49,6 +49,167 @@ pub enum Sound {
     Tap,
 }
 
+/// Each pet's own way of talking. It changes the sound of the "voice" parts
+/// of every sound (boops, hellos, giggles), not the thuds and bells.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Voice {
+    /// The soft little voice every pet had before they got their own.
+    #[default]
+    Plain,
+    /// A rumbly purr.
+    Purr,
+    /// A "mew" that rises into the note.
+    Meow,
+    /// A bright yip that drops at the end.
+    Yip,
+    /// Beeps and boops.
+    Robot,
+    /// A snuffly, sniffly voice.
+    Snuffle,
+    /// A clean little squeak.
+    Squeak,
+    /// Crackly, like sparks.
+    Crackle,
+    /// A quick chattering trill.
+    Chitter,
+    /// A short, low "hai!".
+    Gruff,
+    /// Bubbly bloops that rise.
+    Bloop,
+    /// A ribbity croak.
+    Croak,
+    /// A reedy honk.
+    Honk,
+    /// A round, breathy hoot.
+    Hoot,
+    /// A tiny, very high peep.
+    Peep,
+    /// An airy, wobbly "ooo".
+    Ghost,
+    /// A low, mumbly voice.
+    Mumble,
+    /// A loud, raspy parrot squawk that jumps up.
+    Squawk,
+    /// A jiggly, jelly wobble.
+    Wobble,
+    /// A crunchy, crumbly little voice.
+    Crunch,
+    /// A soft, windy whoosh that sinks.
+    Whoosh,
+}
+
+#[derive(Clone, Copy)]
+enum Timbre {
+    Soft,
+    Sine,
+    /// Odd harmonics: hollow and buzzy, like an old game.
+    Square,
+    /// Every harmonic: bright and rough.
+    Saw,
+    /// A strong second and third harmonic, like a reed.
+    Reed,
+    /// A pure tone with a quiet third: round and woody.
+    Hollow,
+}
+
+/// How a voice changes a tone.
+struct Shape {
+    pitch: f32,
+    timbre: Timbre,
+    /// Wobbles in loudness: rate per second and depth 0 to 1.
+    trem: (f32, f32),
+    /// Extra wobble in pitch: rate per second and depth as a fraction.
+    vib: (f32, f32),
+    /// Breath mixed in, and how dull it is (near 1 is duller).
+    breath: (f32, f32),
+    /// Starts this much above (or below, if negative) the note and slides in.
+    bend: f32,
+}
+
+impl Voice {
+    pub const ALL: [Voice; 21] = [
+        Voice::Plain,
+        Voice::Purr,
+        Voice::Meow,
+        Voice::Yip,
+        Voice::Robot,
+        Voice::Snuffle,
+        Voice::Squeak,
+        Voice::Crackle,
+        Voice::Chitter,
+        Voice::Gruff,
+        Voice::Bloop,
+        Voice::Croak,
+        Voice::Honk,
+        Voice::Hoot,
+        Voice::Peep,
+        Voice::Ghost,
+        Voice::Mumble,
+        Voice::Squawk,
+        Voice::Wobble,
+        Voice::Crunch,
+        Voice::Whoosh,
+    ];
+
+    /// The name used in pet files, as in `voice purr`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Voice::Plain => "plain",
+            Voice::Purr => "purr",
+            Voice::Meow => "meow",
+            Voice::Yip => "yip",
+            Voice::Robot => "robot",
+            Voice::Snuffle => "snuffle",
+            Voice::Squeak => "squeak",
+            Voice::Crackle => "crackle",
+            Voice::Chitter => "chitter",
+            Voice::Gruff => "gruff",
+            Voice::Bloop => "bloop",
+            Voice::Croak => "croak",
+            Voice::Honk => "honk",
+            Voice::Hoot => "hoot",
+            Voice::Peep => "peep",
+            Voice::Ghost => "ghost",
+            Voice::Mumble => "mumble",
+            Voice::Squawk => "squawk",
+            Voice::Wobble => "wobble",
+            Voice::Crunch => "crunch",
+            Voice::Whoosh => "whoosh",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Voice> {
+        Voice::ALL.into_iter().find(|v| v.key() == key)
+    }
+
+    fn shape(self) -> Shape {
+        let base = Shape { pitch: 1.0, timbre: Timbre::Soft, trem: (0.0, 0.0), vib: (0.0, 0.0), breath: (0.0, 0.5), bend: 0.0 };
+        match self {
+            Voice::Plain => base,
+            Voice::Purr => Shape { pitch: 0.9, trem: (24.0, 0.55), breath: (0.05, 0.7), ..base },
+            Voice::Meow => Shape { pitch: 1.05, timbre: Timbre::Reed, vib: (6.0, 0.02), bend: -0.25, ..base },
+            Voice::Yip => Shape { pitch: 1.1, breath: (0.08, 0.4), bend: 0.3, ..base },
+            Voice::Robot => Shape { timbre: Timbre::Square, vib: (30.0, 0.01), ..base },
+            Voice::Snuffle => Shape { pitch: 0.95, timbre: Timbre::Sine, trem: (14.0, 0.3), breath: (0.3, 0.55), ..base },
+            Voice::Squeak => Shape { pitch: 1.45, timbre: Timbre::Sine, bend: -0.15, ..base },
+            Voice::Crackle => Shape { pitch: 1.05, timbre: Timbre::Saw, vib: (9.0, 0.03), breath: (0.22, 0.1), ..base },
+            Voice::Chitter => Shape { pitch: 1.25, trem: (38.0, 0.7), ..base },
+            Voice::Gruff => Shape { pitch: 0.72, timbre: Timbre::Saw, trem: (18.0, 0.25), breath: (0.1, 0.6), bend: 0.15, ..base },
+            Voice::Bloop => Shape { pitch: 0.85, timbre: Timbre::Sine, bend: -0.5, ..base },
+            Voice::Croak => Shape { pitch: 0.6, timbre: Timbre::Square, trem: (30.0, 0.6), ..base },
+            Voice::Honk => Shape { pitch: 0.8, timbre: Timbre::Reed, breath: (0.15, 0.6), ..base },
+            Voice::Hoot => Shape { pitch: 0.7, timbre: Timbre::Hollow, vib: (4.0, 0.02), breath: (0.12, 0.8), ..base },
+            Voice::Peep => Shape { pitch: 1.7, timbre: Timbre::Sine, bend: 0.2, ..base },
+            Voice::Ghost => Shape { pitch: 1.05, timbre: Timbre::Sine, vib: (5.5, 0.06), breath: (0.2, 0.9), ..base },
+            Voice::Mumble => Shape { pitch: 0.75, trem: (10.0, 0.3), breath: (0.1, 0.6), ..base },
+            Voice::Squawk => Shape { pitch: 1.3, timbre: Timbre::Reed, breath: (0.25, 0.3), bend: 0.4, ..base },
+            Voice::Wobble => Shape { pitch: 1.0, timbre: Timbre::Sine, vib: (11.0, 0.09), trem: (11.0, 0.2), ..base },
+            Voice::Crunch => Shape { pitch: 0.9, timbre: Timbre::Square, trem: (46.0, 0.5), breath: (0.3, 0.15), ..base },
+            Voice::Whoosh => Shape { pitch: 0.85, timbre: Timbre::Hollow, breath: (0.4, 0.95), bend: -0.3, ..base },
+        }
+    }
+}
+
 impl Sound {
     #[cfg(test)]
     pub const ALL: [Sound; 19] = [
@@ -84,11 +245,11 @@ impl Sound {
         }
     }
 
-    /// The raw samples, -1 to 1. `pitch` makes small pets squeakier and
-    /// big ones lower; 1.0 is the middle.
-    pub fn samples(self, pitch: f32, seed: u64) -> Vec<f32> {
+    /// The raw samples, -1 to 1, in the pet's own `voice`. `pitch` makes
+    /// small pets squeakier and big ones lower; 1.0 is the middle.
+    pub fn samples(self, voice: Voice, pitch: f32, seed: u64) -> Vec<f32> {
         let p = pitch.clamp(0.5, 2.0);
-        let mut s = Synth::new(seed);
+        let mut s = Synth::new(seed, voice);
         match self {
             Sound::Boop => {
                 s.tone(0.0, 0.09, 520.0 * p, 780.0 * p, 0.55, Wave::Soft);
@@ -216,9 +377,12 @@ enum Wave {
 struct Synth {
     buf: Vec<f32>,
     rng: Rng,
+    voice: Shape,
 }
 
 const TAU: f32 = std::f32::consts::TAU;
+/// Plain sine tones (whistles, boings) stay the same for every pet.
+const PLAIN_SINE: Shape = Shape { pitch: 1.0, timbre: Timbre::Sine, trem: (0.0, 0.0), vib: (0.0, 0.0), breath: (0.0, 0.5), bend: 0.0 };
 /// Fades in over this long so nothing clicks.
 const ATTACK: f32 = 0.006;
 
@@ -229,8 +393,8 @@ fn envelope(t: f32, len: f32) -> f32 {
 }
 
 impl Synth {
-    fn new(seed: u64) -> Synth {
-        Synth { buf: Vec::new(), rng: Rng::new(seed) }
+    fn new(seed: u64, voice: Voice) -> Synth {
+        Synth { buf: Vec::new(), rng: Rng::new(seed), voice: voice.shape() }
     }
 
     fn span(&mut self, at: f32, len: f32) -> (usize, usize) {
@@ -256,16 +420,41 @@ impl Synth {
     #[allow(clippy::too_many_arguments)]
     fn vibrato_wave(&mut self, at: f32, len: f32, f0: f32, f1: f32, amp: f32, rate: f32, depth: f32, wave: Wave) {
         let (start, n) = self.span(at, len);
+        // the soft tones are the pet's voice, so they take its shape
+        let v = match wave {
+            Wave::Soft => &self.voice,
+            Wave::Sine => &PLAIN_SINE,
+        };
+        let (pitch, timbre, trem, vib, breath, bend) = (v.pitch, v.timbre, v.trem, v.vib, v.breath, v.bend);
         let mut phase = 0.0f32;
+        let mut air = 0.0f32;
         for i in 0..n {
             let t = i as f32 / RATE as f32;
             let k = t / len;
-            let f = f0 * (f1 / f0).powf(k) * (1.0 + depth * (TAU * rate * t).sin());
+            let scoop = 1.0 + bend * (1.0 - (k * 4.0).min(1.0)).powi(2);
+            let wobble = 1.0 + depth * (TAU * rate * t).sin() + vib.1 * (TAU * vib.0 * t).sin();
+            let f = (f0 * (f1 / f0).powf(k) * pitch * scoop * wobble).min(RATE as f32 * 0.2);
             phase = (phase + TAU * f / RATE as f32) % TAU;
-            let v = match wave {
-                Wave::Sine => phase.sin(),
-                Wave::Soft => phase.sin() * 0.8 + (2.0 * phase).sin() * 0.2,
+            let x = phase;
+            let mut v = match timbre {
+                Timbre::Sine => x.sin(),
+                Timbre::Soft => x.sin() * 0.8 + (2.0 * x).sin() * 0.2,
+                Timbre::Square => x.sin() + (3.0 * x).sin() / 3.0 + (5.0 * x).sin() / 5.0,
+                Timbre::Saw => x.sin() + (2.0 * x).sin() / 2.0 + (3.0 * x).sin() / 3.0 + (4.0 * x).sin() / 4.0,
+                Timbre::Reed => x.sin() * 0.6 + (2.0 * x).sin() * 0.35 + (3.0 * x).sin() * 0.25,
+                Timbre::Hollow => x.sin() + (3.0 * x).sin() * 0.25,
             };
+            if !matches!(timbre, Timbre::Sine | Timbre::Soft) {
+                v *= 0.7;
+            }
+            if trem.1 > 0.0 {
+                v *= 1.0 - trem.1 * (0.5 + 0.5 * (TAU * trem.0 * t).sin());
+            }
+            if breath.0 > 0.0 {
+                let raw = self.rng.range(-1.0, 1.0);
+                air = air * breath.1 + raw * (1.0 - breath.1);
+                v += air * breath.0 * 2.0;
+            }
             self.buf[start + i] += v * amp * envelope(t, len);
         }
     }
@@ -309,8 +498,8 @@ mod tests {
 
     #[test]
     fn every_sound_is_short_and_in_range() {
-        for s in Sound::ALL {
-            let samples = s.samples(1.0, 7);
+        for (s, voice) in Sound::ALL.into_iter().flat_map(|s| Voice::ALL.map(|v| (s, v))) {
+            let samples = s.samples(voice, 1.0, 7);
             let secs = samples.len() as f32 / RATE as f32;
             // short enough never to set off the dancing, which waits for 1.2 s of sound
             assert!(secs > 0.05 && secs <= 0.9, "{s:?} is {secs} s");
@@ -341,10 +530,30 @@ mod tests {
 
     #[test]
     fn pitch_changes_the_sound() {
-        let a = Sound::Boop.samples(1.0, 1);
-        let b = Sound::Boop.samples(1.3, 1);
+        let a = Sound::Boop.samples(Voice::Plain, 1.0, 1);
+        let b = Sound::Boop.samples(Voice::Plain, 1.3, 1);
         assert_eq!(a.len(), b.len());
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn every_voice_sounds_different() {
+        let all: Vec<Vec<f32>> = Voice::ALL.iter().map(|&v| Sound::Hello.samples(v, 1.0, 3)).collect();
+        for i in 0..all.len() {
+            for j in i + 1..all.len() {
+                assert_ne!(all[i], all[j], "{:?} and {:?} sound the same", Voice::ALL[i], Voice::ALL[j]);
+            }
+        }
+        // the thuds and bells are the same for everyone
+        assert_eq!(Sound::Chime.samples(Voice::Robot, 1.0, 3), Sound::Chime.samples(Voice::Plain, 1.0, 3));
+    }
+
+    #[test]
+    fn voice_keys_round_trip() {
+        for v in Voice::ALL {
+            assert_eq!(Voice::from_key(v.key()), Some(v));
+        }
+        assert_eq!(Voice::from_key("trumpet"), None);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 # Biscuit, a cream puppy with floppy ears.
 name = Biscuit
 bio = Playful and loyal. Trots after your cursor and wags at everything.
+voice = yip
 speed = 34
 energy = 0.7
 sleepiness = 0.3

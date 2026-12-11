@@ -28,6 +28,7 @@ impl Theme {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Behavior {
     Dance,
+    Apps,
     Play,
     PlayAlone,
     PlayTogether,
@@ -43,8 +44,9 @@ pub enum Behavior {
 
 impl Behavior {
     /// In the order the settings show them, two to a row.
-    pub const ALL: [Behavior; 12] = [
+    pub const ALL: [Behavior; 13] = [
         Behavior::Dance,
+        Behavior::Apps,
         Behavior::Play,
         Behavior::PlayAlone,
         Behavior::PlayTogether,
@@ -59,8 +61,10 @@ impl Behavior {
     ];
 
     /// Ringing the hour starts off, everything else starts on.
+    /// Ringing the hour and joining in with other apps start switched off;
+    /// the app only looks at other windows once someone turns that on.
     pub fn default_on(self) -> bool {
-        self != Behavior::Chime
+        !matches!(self, Behavior::Chime | Behavior::Apps)
     }
 
     pub fn index(self) -> usize {
@@ -70,6 +74,7 @@ impl Behavior {
     pub fn key(self) -> &'static str {
         match self {
             Behavior::Dance => "dance_to_music",
+            Behavior::Apps => "join_in_with_apps",
             Behavior::Play => "play_with_cursor",
             Behavior::WelcomeBack => "welcome_back",
             Behavior::Cheer => "cheer_you_on",
@@ -87,6 +92,7 @@ impl Behavior {
     pub fn title(self) -> &'static str {
         match self {
             Behavior::Dance => "Dance to music and videos",
+            Behavior::Apps => "Join in with your apps",
             Behavior::Play => "Play with the cursor",
             Behavior::WelcomeBack => "Nap while you're away",
             Behavior::Cheer => "Cheer you on",
@@ -104,6 +110,7 @@ impl Behavior {
     pub fn about(self) -> &'static str {
         match self {
             Behavior::Dance => "Hop and groove along whenever your computer is playing sound",
+            Behavior::Apps => "Watch videos with you, chat along in Discord, play along with games",
             Behavior::Play => "Wiggle the cursor near a pet and it pounces",
             Behavior::WelcomeBack => "Curl up when you step away, then greet you when you're back",
             Behavior::Cheer => "A little celebration after a long stretch of work",
@@ -397,7 +404,7 @@ mod tests {
             check_updates: false,
             sounds: false,
             sound_volume: 2,
-            behaviors: [true, false, true, false, true, false, false, true, false, true, false, true],
+            behaviors: [true, true, false, true, false, true, false, false, true, false, true, false, true],
         };
         assert_eq!(Config::parse(&c.to_text(), &KNOWN), c);
     }
@@ -416,6 +423,17 @@ mod tests {
         let c = Config::parse("dance_to_music = off\nwander = nope", &KNOWN);
         assert!(!c.does(Behavior::Dance));
         assert!(c.does(Behavior::Wander));
+    }
+
+    #[test]
+    fn joining_in_with_apps_starts_off() {
+        assert!(!Config::default().does(Behavior::Apps));
+        // a settings file from an older version has no line for it, so it stays off
+        let old = Config::parse("pets = mochi\ndance_to_music = true\n", &KNOWN);
+        assert!(!old.does(Behavior::Apps));
+        assert!(old.does(Behavior::Dance));
+        let on = Config::parse("join_in_with_apps = true\n", &KNOWN);
+        assert!(on.does(Behavior::Apps));
     }
 
     #[test]

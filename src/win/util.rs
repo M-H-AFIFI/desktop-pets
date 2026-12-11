@@ -234,3 +234,50 @@ pub fn get_x(l: LPARAM) -> i32 {
 pub fn get_y(l: LPARAM) -> i32 {
     ((l >> 16) & 0xffff) as i16 as i32
 }
+
+/// The month, 1 to 12.
+pub fn local_month() -> u16 {
+    let mut t = SYSTEMTIME { wYear: 0, wMonth: 0, wDayOfWeek: 0, wDay: 0, wHour: 0, wMinute: 0, wSecond: 0, wMilliseconds: 0 };
+    unsafe { GetLocalTime(&mut t) };
+    t.wMonth
+}
+
+/// The program and window title of the window you're using, so the pets
+/// can join in. `None` when it's the desktop, the taskbar or one of our own
+/// windows, which say nothing about what you're doing. Nothing is kept.
+pub fn foreground_app() -> Option<(String, String)> {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId};
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return None;
+        }
+        let mut class = [0u16; 64];
+        let n = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
+        let class = from_wide(&class[..n.max(0) as usize]);
+        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 || pid == GetCurrentProcessId() {
+            return None;
+        }
+        let mut title = [0u16; 512];
+        let n = GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32);
+        let title = from_wide(&title[..n.max(0) as usize]);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return Some((String::new(), title));
+        }
+        let mut path = [0u16; 1024];
+        let mut len = path.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, path.as_mut_ptr(), &mut len);
+        CloseHandle(process);
+        let path = if ok != 0 { from_wide(&path[..len as usize]) } else { String::new() };
+        Some((path, title))
+    }
+}

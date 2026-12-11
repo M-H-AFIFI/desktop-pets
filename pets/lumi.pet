@@ -1,6 +1,7 @@
 # Lumi, a pink axolotl.
 name = Lumi
 bio = Cheerful and easygoing. Smiles at everything, wiggles her frilly gills and paddles along at her own pace.
+voice = bloop
 speed = 20
 energy = 0.45
 sleepiness = 0.5

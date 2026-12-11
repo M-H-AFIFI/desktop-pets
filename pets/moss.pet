@@ -1,6 +1,7 @@
 # Moss, a calm green frog.
 name = Moss
 bio = Calm and unbothered. Hops instead of walking and naps in the sun.
+voice = croak
 speed = 26
 energy = 0.35
 sleepiness = 0.55

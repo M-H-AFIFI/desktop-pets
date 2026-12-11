@@ -1,6 +1,7 @@
 # Nori, a small navy penguin.
 name = Nori
 bio = Curious and a bit clumsy. Waddles everywhere and slips on nothing.
+voice = honk
 speed = 22
 energy = 0.55
 sleepiness = 0.35

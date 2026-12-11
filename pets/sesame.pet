@@ -1,6 +1,7 @@
 # Sesame, a sleek black cat.
 name = Sesame
 bio = Sleek and a little mysterious. Watches everything with golden eyes, then demands cuddles.
+voice = meow
 speed = 24
 energy = 0.5
 sleepiness = 0.5

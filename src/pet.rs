@@ -8,9 +8,11 @@
 
 use crate::activity::ToolState;
 use crate::rng::Rng;
+use crate::scene::Scene;
 use crate::sound::Sound;
 use crate::sprite::Traits;
 
+mod apps;
 mod play;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -47,6 +49,20 @@ pub enum State {
     Juggle,
     /// A game of tag with another pet.
     Chase,
+    /// Watching a video with you, with a bucket of popcorn.
+    Watch,
+    /// Chatting along while a chat app is open.
+    Chat,
+    /// Playing along with a game, pad in paw.
+    Game,
+    /// Typing away with a warm drink while you write code.
+    Code,
+    /// Blowing soap bubbles and popping them.
+    Bubbles,
+    /// Catching snowflakes on its tongue.
+    Snow,
+    /// Looking up at the stars and making a wish.
+    Stars,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -66,6 +82,12 @@ pub enum FxKind {
     Dizzy,
     Question,
     Bell,
+    Popcorn,
+    Kernel,
+    Pad,
+    Soap,
+    Flake,
+    Shoot,
 }
 
 impl FxKind {
@@ -87,12 +109,24 @@ impl FxKind {
             FxKind::Dizzy => "dizzy",
             FxKind::Question => "question",
             FxKind::Bell => "bell",
+            FxKind::Popcorn => "popcorn",
+            FxKind::Kernel => "kernel",
+            FxKind::Pad => "pad",
+            FxKind::Soap => "soap",
+            FxKind::Flake => "flake",
+            FxKind::Shoot => "shoot",
         }
+    }
+
+    /// Bubbles, snowflakes and shooting stars stay put on the screen while
+    /// the pet moves under them.
+    fn fixed(self) -> bool {
+        matches!(self, FxKind::Soap | FxKind::Flake | FxKind::Shoot)
     }
 
     /// Toys follow the pet around while it plays with them.
     fn toy(self) -> bool {
-        matches!(self, FxKind::Ball | FxKind::Butterfly)
+        matches!(self, FxKind::Ball | FxKind::Butterfly | FxKind::Popcorn | FxKind::Pad)
     }
 }
 
@@ -154,6 +188,11 @@ pub struct World {
     /// Where the left button went down this step, if it did and not on a pet.
     /// Below zero is on the taskbar.
     pub click: Option<(f32, f32)>,
+    /// What kind of app you're using right now. Stays `None` when joining in
+    /// with apps is turned off.
+    pub scene: Scene,
+    /// December to February: snowflakes come out to play.
+    pub winter: bool,
 }
 
 /// Something to do once a walk gets where it was going.
@@ -255,6 +294,16 @@ pub struct Pet {
     startle_cooldown: f32,
     /// You asked for play time from the tray.
     play_soon: bool,
+    /// The kind of app it last saw you using.
+    scene: Scene,
+    /// Seconds until it joins in with that app.
+    scene_wait: f32,
+    /// Seconds before it joins in with an app again.
+    scene_cool: f32,
+    /// Seconds until the next little reaction while it joins in.
+    react_t: f32,
+    /// Snowflakes caught, bubbles popped.
+    caught: u32,
 
     pub fx: Vec<Fx>,
     /// Sounds to play this frame; the app empties it.
@@ -338,6 +387,11 @@ impl Pet {
             pending: Arrive::Nothing,
             startle_cooldown: 0.0,
             play_soon: false,
+            scene: Scene::None,
+            scene_wait: 0.0,
+            scene_cool: 0.0,
+            react_t: 0.0,
+            caught: 0,
             fx: Vec::new(),
             sounds: Vec::new(),
             dropped_from: 0.0,
@@ -405,13 +459,28 @@ impl Pet {
     fn playing(&self) -> bool {
         matches!(
             self.state,
-            State::Trick | State::Giggle | State::Zoomies | State::Butterfly | State::Juggle | State::Chase | State::Peek | State::Dizzy
+            State::Trick
+                | State::Giggle
+                | State::Zoomies
+                | State::Butterfly
+                | State::Juggle
+                | State::Chase
+                | State::Peek
+                | State::Dizzy
+                | State::Bubbles
+                | State::Snow
+                | State::Stars
         )
     }
 
     /// How high this pet's voice is: lively pets squeak a little higher.
     pub fn voice(&self) -> f32 {
         0.85 + self.traits.energy.clamp(0.0, 1.0) * 0.35
+    }
+
+    /// The pet's own kind of voice.
+    pub fn voice_kind(&self) -> crate::sound::Voice {
+        self.traits.voice
     }
 
     fn say(&mut self, s: Sound) {
@@ -438,7 +507,13 @@ impl Pet {
                 self.squash(0.35);
                 self.set(State::Idle, 2.5);
             }
-            State::Work | State::Waiting => {
+            State::Watch => {
+                // shh, the video's on
+                self.heart(scale);
+                self.happiness = (self.happiness + 2.0).min(100.0);
+            }
+            State::Bubbles => self.pop_nearest_bubble(),
+            State::Work | State::Waiting | State::Chat | State::Game | State::Code => {
                 // don't interrupt the typing, just say hi
                 self.heart(scale);
                 self.say(Sound::Boop);
@@ -609,6 +684,7 @@ impl Pet {
         self.follow_tool(w);
         self.petting(w);
         self.listen(w, dt);
+        self.join_in(w, dt);
         self.play(w);
         self.taskbar_click(w);
         if self.play_soon && self.can_play() && self.y <= 0.0 {
@@ -616,6 +692,7 @@ impl Pet {
             let pick = self.rng.f();
             self.start_game(w, pick);
         }
+        let (x0, y0) = (self.x, self.y);
         self.physics(w, dt);
 
         match self.state {
@@ -637,7 +714,23 @@ impl Pet {
             State::Butterfly => self.butterfly_step(w, dt),
             State::Juggle => self.juggle_step(w, dt),
             State::Chase => self.chase_step(w, dt),
+            State::Watch => self.watch_step(w, dt),
+            State::Chat => self.chat_step(w, dt),
+            State::Game => self.game_step(w, dt),
+            State::Code => self.code_step(w, dt),
+            State::Bubbles => self.bubbles_step(w, dt),
+            State::Snow => self.snow_step(w, dt),
+            State::Stars => self.stars_step(w, dt),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
+        }
+
+        // things floating in the sky don't move when the pet does
+        let (dx, dy) = (self.x - x0, self.y - y0);
+        if dx != 0.0 || dy != 0.0 {
+            for f in self.fx.iter_mut().filter(|f| f.kind.fixed()) {
+                f.x -= dx;
+                f.y -= dy;
+            }
         }
 
         // treats are eaten after a moment
@@ -731,7 +824,9 @@ impl Pet {
             }
         }
         let free = matches!(self.state, State::Idle | State::Walk | State::Fidget | State::Sleep);
-        if !free || self.music_t < DANCE_AFTER || self.break_t > 0.0 || self.treat_t > 0.0 {
+        // music apps get a dance going sooner; a video gets watched instead
+        let after = if self.scene == Scene::Music { DANCE_AFTER * 0.4 } else { DANCE_AFTER };
+        if !free || self.scene == Scene::Video || self.music_t < after || self.break_t > 0.0 || self.treat_t > 0.0 {
             return;
         }
         if self.state == State::Sleep {
@@ -1139,6 +1234,7 @@ impl Pet {
                     "blink"
                 }
             }
+            State::Watch | State::Chat | State::Game | State::Code | State::Bubbles | State::Snow | State::Stars => self.join_anim(),
             State::Sneeze => {
                 if self.step == 0 {
                     "idle"
@@ -1191,7 +1287,10 @@ impl Pet {
             _ => {}
         }
 
-        let mut x = self.x;
+        let (jx, jsx, jsy) = self.join_wobble();
+        sx *= jsx;
+        sy *= jsy;
+        let mut x = self.x + jx;
         if self.state == State::Dance {
             // a little sway on top of the hopping
             x += (self.t * 5.0).sin() * 1.2 * self.scale;
@@ -1234,6 +1333,8 @@ mod tests {
             peek: true,
             taskbar: true,
             click: None,
+            scene: Scene::None,
+            winter: false,
         }
     }
 

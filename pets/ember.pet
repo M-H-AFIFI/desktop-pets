@@ -1,6 +1,7 @@
 # Ember, a tiny mint dragon.
 name = Ember
 bio = Hyper and curious. Chases your cursor, hops everywhere and puffs sparks when it's excited.
+voice = crackle
 speed = 46
 energy = 0.85
 sleepiness = 0.15

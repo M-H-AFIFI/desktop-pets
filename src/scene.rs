@@ -1,0 +1,202 @@
+//! Works out what you're doing from the app in front, so the pets can join
+//! in: watch a video with you, chat while Discord is open, play along with a
+//! game. Only the app's name and window title are looked at, on this
+//! computer, and nothing is kept.
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Scene {
+    /// Nothing the pets join in with.
+    #[default]
+    None,
+    /// A video is on: YouTube, Netflix, Twitch or a video player.
+    Video,
+    /// A chat app: Discord, WhatsApp, Telegram, Slack, Teams and friends.
+    Chat,
+    /// A game.
+    Game,
+    /// A music app.
+    Music,
+    /// A code editor or a terminal.
+    Code,
+}
+
+const BROWSERS: [&str; 12] =
+    ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "librewolf", "waterfox", "chromium", "floorp"];
+
+// Checked in this order against a browser tab's title, so YouTube Music
+// counts as music before plain YouTube counts as a video.
+const MUSIC_SITES: [&str; 8] = ["youtube music", "spotify", "soundcloud", "deezer", "apple music", "anghami", "tidal", "bandcamp"];
+const VIDEO_SITES: [&str; 12] =
+    ["youtube", "netflix", "twitch", "prime video", "disney+", "hulu", "shahid", "crunchyroll", "vimeo", "watch it", "osn+", "dailymotion"];
+const CHAT_SITES: [&str; 7] = ["discord", "whatsapp", "telegram", "messenger", "slack", "microsoft teams", "google chat"];
+const GAME_SITES: [&str; 3] = ["poki", "crazygames", "chess.com"];
+
+const MUSIC_APPS: [&str; 11] =
+    ["spotify", "phosphor", "applemusic", "itunes", "foobar2000", "aimp", "musicbee", "deezer", "tidal", "anghami", "winamp"];
+const VIDEO_APPS: [&str; 13] = [
+    "vlc",
+    "mpc-hc",
+    "mpc-hc64",
+    "mpc-be",
+    "mpc-be64",
+    "potplayer",
+    "potplayer64",
+    "potplayermini",
+    "potplayermini64",
+    "mpv",
+    "video.ui",
+    "microsoft.media.player",
+    "stremio",
+];
+const CHAT_APPS: [&str; 15] = [
+    "discord",
+    "discordptb",
+    "discordcanary",
+    "telegram",
+    "whatsapp",
+    "whatsapp.root",
+    "slack",
+    "ms-teams",
+    "teams",
+    "zoom",
+    "signal",
+    "element",
+    "skype",
+    "viber",
+    "messenger",
+];
+const CODE_APPS: [&str; 22] = [
+    "code",
+    "code - insiders",
+    "cursor",
+    "windsurf",
+    "antigravity",
+    "zed",
+    "devenv",
+    "idea64",
+    "pycharm64",
+    "webstorm64",
+    "rider64",
+    "clion64",
+    "goland64",
+    "rustrover64",
+    "studio64",
+    "sublime_text",
+    "notepad++",
+    "windowsterminal",
+    "wezterm-gui",
+    "alacritty",
+    "matlab",
+    "nvim-qt",
+];
+const GAME_APPS: [&str; 6] = ["robloxplayerbeta", "minecraft.windows", "minecraftlauncher", "javaw", "osu!", "terraria"];
+// Games installed by a store live in one of these folders.
+const GAME_FOLDERS: [&str; 8] = [
+    "\\steamapps\\common\\",
+    "\\epic games\\",
+    "\\riot games\\",
+    "\\gog galaxy\\games\\",
+    "\\xboxgames\\",
+    "\\ea games\\",
+    "\\ubisoft game launcher\\games\\",
+    "\\battle.net\\",
+];
+
+/// The file name of `path` without `.exe`, in lower case.
+fn exe_name(path: &str) -> String {
+    let name = path.rsplit(['\\', '/']).next().unwrap_or(path).to_lowercase();
+    name.strip_suffix(".exe").map(str::to_string).unwrap_or(name)
+}
+
+fn any_in(text: &str, words: &[&str]) -> bool {
+    words.iter().any(|w| text.contains(w))
+}
+
+/// What the app at `path` with this window `title` is for.
+pub fn classify(path: &str, title: &str) -> Scene {
+    let exe = exe_name(path);
+    let title = title.to_lowercase();
+    let folder = path.to_lowercase();
+
+    if BROWSERS.contains(&exe.as_str()) {
+        return if any_in(&title, &MUSIC_SITES) {
+            Scene::Music
+        } else if any_in(&title, &VIDEO_SITES) {
+            Scene::Video
+        } else if any_in(&title, &CHAT_SITES) {
+            Scene::Chat
+        } else if any_in(&title, &GAME_SITES) {
+            Scene::Game
+        } else {
+            Scene::None
+        };
+    }
+    if MUSIC_APPS.contains(&exe.as_str()) {
+        return Scene::Music;
+    }
+    if VIDEO_APPS.contains(&exe.as_str()) {
+        return Scene::Video;
+    }
+    if CHAT_APPS.contains(&exe.as_str()) {
+        return Scene::Chat;
+    }
+    if CODE_APPS.contains(&exe.as_str()) {
+        return Scene::Code;
+    }
+    // Java runs lots of things, but a window called Minecraft is a game
+    if exe == "javaw" {
+        return if title.contains("minecraft") { Scene::Game } else { Scene::None };
+    }
+    if GAME_APPS.contains(&exe.as_str()) || any_in(&folder, &GAME_FOLDERS) {
+        return Scene::Game;
+    }
+    Scene::None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn videos_in_a_browser() {
+        let chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+        assert_eq!(classify(chrome, "Lofi beats - YouTube - Google Chrome"), Scene::Video);
+        assert_eq!(classify("C:\\x\\msedge.exe", "Netflix - Microsoft Edge"), Scene::Video);
+        assert_eq!(classify(chrome, "Inbox - Gmail - Google Chrome"), Scene::None);
+    }
+
+    #[test]
+    fn youtube_music_is_music_not_a_video() {
+        let chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+        assert_eq!(classify(chrome, "Song - YouTube Music - Google Chrome"), Scene::Music);
+    }
+
+    #[test]
+    fn chat_apps_and_chat_tabs() {
+        assert_eq!(classify("C:\\Users\\a\\AppData\\Local\\Discord\\app-1.0\\Discord.exe", "#general - Discord"), Scene::Chat);
+        assert_eq!(classify("C:\\x\\firefox.exe", "Discord | Friends — Mozilla Firefox"), Scene::Chat);
+        assert_eq!(classify("C:\\x\\Telegram.exe", "Telegram"), Scene::Chat);
+    }
+
+    #[test]
+    fn games_by_name_or_by_folder() {
+        assert_eq!(classify("D:\\Steam\\steamapps\\common\\Hades\\Hades.exe", "Hades"), Scene::Game);
+        assert_eq!(classify("C:\\x\\RobloxPlayerBeta.exe", "Roblox"), Scene::Game);
+        assert_eq!(classify("C:\\x\\javaw.exe", "Minecraft 1.21"), Scene::Game);
+        assert_eq!(classify("C:\\x\\javaw.exe", "Some tool"), Scene::None);
+    }
+
+    #[test]
+    fn music_and_code_apps() {
+        assert_eq!(classify("C:\\x\\Spotify.exe", "Spotify Premium"), Scene::Music);
+        assert_eq!(classify("C:\\x\\Code.exe", "main.rs - desktop-pets - Visual Studio Code"), Scene::Code);
+        assert_eq!(classify("C:\\x\\WindowsTerminal.exe", "PowerShell"), Scene::Code);
+        assert_eq!(classify("C:\\x\\vlc.exe", "movie.mkv - VLC media player"), Scene::Video);
+    }
+
+    #[test]
+    fn everything_else_is_nothing() {
+        assert_eq!(classify("C:\\Windows\\explorer.exe", "Downloads"), Scene::None);
+        assert_eq!(classify("", ""), Scene::None);
+    }
+}

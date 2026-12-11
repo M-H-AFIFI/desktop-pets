@@ -1,6 +1,7 @@
 # Bramble, a shy hedgehog.
 name = Bramble
 bio = Shy but sweet. Backs away when your cursor gets close and blushes behind its spines.
+voice = snuffle
 speed = 20
 energy = 0.4
 sleepiness = 0.5

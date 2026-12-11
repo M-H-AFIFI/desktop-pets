@@ -14,6 +14,7 @@ color b 8a5a3c
 color c e0a96d
 color g d9d4e6
 color r ff6b6b
+color a 9bd9ff
 
 @heart 100
 .kk.kk.
@@ -212,3 +213,79 @@ kkkkkkk
 kyyyyyk
 kkkkkkk
 ..k....
+
+@popcorn 320
+..wF...
+.wFwFw.
+wFwwFwF
+krwrwrk
+krwrwrk
+.krwrk.
+.krwrk.
+.kkkkk.
+
+...Fw..
+.wFwFw.
+FwwFwFw
+krwrwrk
+krwrwrk
+.krwrk.
+.krwrk.
+.kkkkk.
+
+@kernel 100
+.F.
+FwF
+.F.
+
+@pad 110
+.kkkkkkk.
+kgeggggrk
+keeeggygk
+kgegggggk
+kkk...kkk
+
+.kkkkkkk.
+kgeggggyk
+keeeggrgk
+kgegggggk
+kkk...kkk
+
+@soap 220
+.aaa.
+aw..a
+a...a
+a...a
+.aaa.
+
+.....
+.aaa.
+aw..a
+a...a
+.aaa.
+
+@flake 240
+..a..
+a.w.a
+.www.
+a.w.a
+..a..
+
+.a.a.
+..w..
+awwwa
+..w..
+.a.a.
+
+@shoot 70
+yy......
+.FyF....
+...yFw..
+.....Fwy
+......wF
+
+........
+yF......
+..yFw...
+....FwyF
+......Fw

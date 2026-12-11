@@ -8,11 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.3.0] - 2026-12-11
 
-Lots more to do: tricks, games, pets that play with the taskbar, and a ninja turtle.
+Pets that join in with what you're doing, five new friends, a voice for every pet, and lots more to do.
 
 ### Added
 
+- Pets join in with your apps. Put on a YouTube video and a pet sits down to watch with a bowl of popcorn, laughing and jumping at the good bits. Open Discord or another chat app and it chats along with little speech bubbles. Start a game and it plays along, cheering when it wins a round. Open a code editor and it gets typing on its laptop. It's off until you turn it on, either on the What's new page or under Settings → Activities, and you can switch it off again any time. When it's on, only the name and title of the app in front are looked at, on your computer, and nothing is kept or sent anywhere. When it's off, Desktop Pets doesn't look at other windows at all.
 - Kai, a young ninja turtle in a red mask. He practises flips and kicks, and tucks into his shell for a nap.
+- Rio, a bright red parrot with blue and yellow wings. He bobs his head, flaps about and squawks.
+- Gummy, a wobbly raspberry jelly bear with a huge grin who squishes flat when she dances.
+- Toast, a slice of toast with a pat of butter on top. The butter pops up when Toast gets excited.
+- Nimbus, a little rain cloud who drizzles as it walks and flashes a tiny bolt of lightning when it's surprised.
+- A voice for every pet. Each one now sounds like itself: Mochi purrs, Pip goes ooo, Rio squawks, Gummy wobbles, Toast crunches and Nimbus whooshes.
+- The tray icon comes alive. It copies your first pet, walking when it walks and dancing when it dances, and falls asleep while the pets are paused or hidden.
+- Quiet games of their own: blowing soap bubbles and hopping up to pop them, catching snowflakes on their tongues in winter, and wishing on a shooting star at night. Wave the cursor over a bubble to pop it.
 - Tricks. Double-click a pet and it does a little trick: a spin, a big jump with stars, a wiggle, or a crouch and a twirl.
 - Tickles. Click a pet a few times quickly and it giggles and wriggles.
 - Bouncy tosses. Throw a pet and it bounces when it lands. Drop it from high up and it sits there a little dizzy for a moment.
@@ -24,11 +32,14 @@ Lots more to do: tricks, games, pets that play with the taskbar, and a ninja tur
 - New little moments: sneezes, big stretches and yawns after a nap, and looking around with a question mark.
 - Two new items in the tray menu: **Call them over**, which brings everyone running to your cursor, and **Play time**, which starts a game.
 - New sounds to go with all of it: a whee, a giggle, a sneeze, a yawn, a pop and a tap.
-- Five new switches under Settings → Activities: play on their own, play tag together, hide in the taskbar, notice the taskbar, and ring the hour.
+- Six new switches under Settings → Activities: join in with your apps, play on their own, play tag together, hide in the taskbar, notice the taskbar, and ring the hour.
 
 ### Changed
 
 - The Activities page lays its switches out in two columns, so they all fit without scrolling.
+- The What's new page shows the new pets and lets you turn on joining in with your apps right there.
+- Settings looks softer: cards sit on gentle shadows, pet cards lift when you point at them and your chosen pets are tinted in the accent colour, and the header shows which version you have.
+- The Pets page fits all 20 pets on one screen.
 
 ## [1.2.0] - 2026-12-11
 

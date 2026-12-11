@@ -1,6 +1,7 @@
 # Bolt, a small helper robot.
 name = Bolt
 bio = Tidy and diligent. Patrols the taskbar at a steady pace and loves watching code scroll by.
+voice = robot
 speed = 30
 energy = 0.55
 sleepiness = 0.15

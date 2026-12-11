@@ -30,6 +30,14 @@ pub fn add(hwnd: HWND, icon: HICON, tip: &str) {
     }
 }
 
+/// Swaps the picture without touching anything else.
+pub fn set_icon(hwnd: HWND, icon: HICON) {
+    let mut d = data(hwnd);
+    d.uFlags = NIF_ICON;
+    d.hIcon = icon;
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &d) };
+}
+
 pub fn set_tip(hwnd: HWND, tip: &str) {
     let mut d = data(hwnd);
     d.uFlags = NIF_TIP | NIF_SHOWTIP;

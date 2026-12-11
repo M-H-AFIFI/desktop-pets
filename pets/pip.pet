@@ -1,6 +1,7 @@
 # Pip, a shy little ghost.
 name = Pip
 bio = Shy and gentle. Fades out when your cursor gets close, then peeks back. Floats instead of walking.
+voice = ghost
 speed = 24
 energy = 0.4
 sleepiness = 0.4

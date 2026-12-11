@@ -1,6 +1,7 @@
 # Mochi, a round orange cat.
 name = Mochi
 bio = Lazy and warm. Naps whenever it can and only gets moving when you do.
+voice = purr
 speed = 18
 energy = 0.25
 sleepiness = 0.8

@@ -101,12 +101,12 @@ impl Pet {
 
     // ---- small helpers ----------------------------------------------------------
 
-    fn bounds(&self, w: &World) -> (f32, f32) {
+    pub(super) fn bounds(&self, w: &World) -> (f32, f32) {
         let half = self.width(w.scale) / 2.0;
         (w.left + half, (w.right - half).max(w.left + half))
     }
 
-    fn wake_up(&mut self) {
+    pub(super) fn wake_up(&mut self) {
         if self.state == State::Sleep {
             self.fx.retain(|f| f.kind != FxKind::Z);
             self.squash(-0.2);
@@ -114,7 +114,7 @@ impl Pet {
     }
 
     /// A little jump; `size` is a share of a full hop.
-    fn hop(&mut self, size: f32) {
+    pub(super) fn hop(&mut self, size: f32) {
         if self.y <= 0.0 {
             self.hop_phase = 0.0;
             self.vy = HOP * self.scale * size;
@@ -123,13 +123,13 @@ impl Pet {
         }
     }
 
-    fn next_step(&mut self) {
+    pub(super) fn next_step(&mut self) {
         self.step += 1;
         self.step_t = self.state_t;
     }
 
     /// Time since the current step started.
-    fn in_step(&self) -> f32 {
+    pub(super) fn in_step(&self) -> f32 {
         self.state_t - self.step_t
     }
 
@@ -157,6 +157,8 @@ impl Pet {
                     f.vy = 24.0 * s;
                     f.life = f.life.min(f.age + 1.4);
                 }
+                FxKind::Popcorn | FxKind::Pad | FxKind::Flake => f.life = f.life.min(f.age + 0.5),
+                FxKind::Soap => f.life = f.life.min(f.age + 1.5),
                 _ => {}
             }
         }
@@ -181,7 +183,7 @@ impl Pet {
                     (f.vx, f.vy) = (0.0, 0.0);
                 }
             }
-            _ => {}
+            _ => self.move_props(s),
         }
     }
 
@@ -392,15 +394,27 @@ impl Pet {
     pub(super) fn start_game(&mut self, w: &World, pick: f32) {
         let lively = self.energy() > 0.3;
         let s = w.scale;
+        // the time of night and the time of year have games of their own
+        let seasonal = self.rng.f();
+        if w.night && seasonal < 0.3 {
+            self.start_stars();
+            return;
+        }
+        if w.winter && w.wander && seasonal < 0.55 {
+            self.start_snow();
+            return;
+        }
         if !w.wander {
-            if pick < 0.6 {
+            if pick < 0.45 {
                 self.start_juggle(s);
+            } else if pick < 0.75 {
+                self.start_bubbles();
             } else {
                 self.look_around(true);
             }
             return;
         }
-        match (pick * 4.0) as u8 {
+        match (pick * 5.0) as u8 {
             0 => self.start_juggle(s),
             1 => self.start_butterfly(),
             2 if lively => {
@@ -408,6 +422,7 @@ impl Pet {
                 self.set(State::Zoomies, len);
             }
             2 => self.start_butterfly(),
+            3 => self.start_bubbles(),
             _ => self.look_around(true),
         }
     }

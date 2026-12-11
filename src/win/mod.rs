@@ -7,6 +7,7 @@ mod settings;
 mod sfx;
 mod theme;
 mod tray;
+mod trayicon;
 mod update;
 mod util;
 

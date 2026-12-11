@@ -22,13 +22,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use super::audio::Meter;
 use super::dib::Dib;
 use super::util::{self, wide};
-use super::{settings, sfx, theme, tray, update};
+use super::{settings, sfx, theme, tray, trayicon, update};
 use crate::activity::{Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Saved};
 use crate::music::Groove;
 use crate::pet::{Pet, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
+use crate::scene::{self, Scene};
 use crate::sound::Sound;
 use crate::sprite::{self, Sheet};
 use crate::version;
@@ -172,8 +173,12 @@ pub struct App {
     active_t: f32,
     /// the message Explorer sends about taskbar buttons
     shell_msg: u32,
+    /// the moving picture in the notification area
+    tray_icon: trayicon::TrayIcon,
     /// seconds until the pets may look up at a flashing app again
     notice_t: f32,
+    /// What kind of app you're using, looked at every slow tick.
+    scene: Scene,
     /// the left mouse button was down last frame
     mouse_down: bool,
     /// the hour the bell last rang for
@@ -287,7 +292,9 @@ pub fn run() {
             away: false,
             active_t: 0.0,
             shell_msg: 0,
+            tray_icon: trayicon::TrayIcon::new(),
             notice_t: 0.0,
+            scene: Scene::None,
             mouse_down: false,
             chimed: Some(util::local_time().0),
             tag_soon: None,
@@ -539,6 +546,27 @@ impl App {
 
     // ---- the frame -----------------------------------------------------------
 
+    /// The tray picture copies the first of your pets: walking when it walks,
+    /// dancing when it dances, and fast asleep while the pets are paused or
+    /// hidden.
+    fn animate_tray(&mut self, now: f64) {
+        let asleep = self.paused || self.hidden;
+        let (sheet, anim, t) = match self.pets.iter().find(|p| !p.from_tool).or(self.pets.first()) {
+            Some(p) => {
+                let pose = p.pet.pose();
+                let anim = crate::icon::tray_anim(&self.sheets[p.sheet], pose.anim, asleep);
+                (p.sheet, anim, if asleep { now as f32 } else { pose.t })
+            }
+            None => match self.sheet_index("mochi").or((!self.sheets.is_empty()).then_some(0)) {
+                Some(i) => (i, if asleep { "sleep" } else { "idle" }, now as f32),
+                None => return,
+            },
+        };
+        if let Some(icon) = self.tray_icon.update(&self.sheets, sheet, anim, t, now) {
+            tray::set_icon(self.host, icon);
+        }
+    }
+
     fn tick(&mut self) {
         let now_i = Instant::now();
         let dt = (now_i - self.last).as_secs_f32().min(0.1);
@@ -562,6 +590,8 @@ impl App {
             self.save_state();
         }
 
+        self.animate_tray(now);
+
         if self.paused || self.hidden {
             self.set_frame_rate(IDLE_MS);
             for p in &mut self.pets {
@@ -572,6 +602,7 @@ impl App {
         self.set_frame_rate(FRAME_MS);
 
         let night = self.cfg.does(Behavior::NightNaps) && matches!(util::local_hour(), 23 | 0..=5);
+        let winter = matches!(util::local_month(), 12 | 1 | 2);
         let (music, beat) = self.listen(dt);
         let wander = self.cfg.does(Behavior::Wander);
         let playful = self.cfg.does(Behavior::Play);
@@ -608,6 +639,8 @@ impl App {
                 peek,
                 taskbar,
                 click: clicked.then_some((cursor.x as f32, p.floor.y - cursor.y as f32)),
+                scene: self.scene,
+                winter,
             };
             p.pet.tick(&world);
             self.render(i);
@@ -778,10 +811,11 @@ impl App {
                 continue;
             }
             let voice = self.pets[i].pet.voice();
+            let kind = self.pets[i].pet.voice_kind();
             for s in said {
                 let pitch = voice * self.rng.range(0.97, 1.03);
                 let seed = self.rng.next_u64();
-                self.sfx.play(now, s, pitch, volume, seed);
+                self.sfx.play(now, s, kind, pitch, volume, seed);
             }
         }
     }
@@ -791,7 +825,9 @@ impl App {
         let now = self.now();
         let volume = self.cfg.volume();
         self.sfx.stop();
-        self.sfx.play(now, Sound::Boop, 1.0, volume, 7);
+        // in the first pet's own voice
+        let (kind, pitch) = self.pets.first().map(|p| (p.pet.voice_kind(), p.pet.voice())).unwrap_or_default();
+        self.sfx.play(now, Sound::Hello, kind, pitch.max(0.85), volume, 7);
     }
 
     /// How loud the speakers are and whether this frame is on a beat, when
@@ -864,6 +900,20 @@ impl App {
     }
 
     /// Every couple of seconds: fullscreen apps, tool pets, taskbar moves.
+    /// Works out what kind of app is in front so the pets can join in. Only
+    /// the app's file name and window title are looked at, and only kept until
+    /// the next look.
+    fn look_at_apps(&mut self) {
+        if !self.cfg.does(Behavior::Apps) {
+            self.scene = Scene::None;
+            return;
+        }
+        // the desktop, the taskbar and our own windows keep what was there
+        if let Some((path, title)) = util::foreground_app() {
+            self.scene = scene::classify(&path, &title);
+        }
+    }
+
     fn slow_tick(&mut self, now: f64) {
         let mut busy = false;
         if self.cfg.hide_in_fullscreen {
@@ -873,6 +923,7 @@ impl App {
             busy = matches!(state, 2..=4);
         }
         self.set_hidden(busy);
+        self.look_at_apps();
         self.companion();
         self.ring_the_hour();
 
@@ -1146,6 +1197,7 @@ impl App {
         }
         self.save_state();
         tray::remove(self.host);
+        self.tray_icon.free();
         if let Some(s) = &self.settings {
             unsafe { DestroyWindow(s.hwnd) };
         }
@@ -1367,7 +1419,7 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         }
         _ if msg == a.taskbar_created && msg != 0 => {
             // Explorer restarted; the icon has to be added again
-            tray::add(hwnd, a.icon, &a.tip());
+            tray::add(hwnd, a.tray_icon.current().unwrap_or(a.icon), &a.tip());
             0
         }
         _ => DefWindowProcW(hwnd, msg, wp, lp),

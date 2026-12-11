@@ -47,11 +47,22 @@ pub struct Traits {
     pub hops: f32,
     /// Floats a little above the ground instead of standing on it.
     pub float: bool,
+    /// How it sounds.
+    pub voice: crate::sound::Voice,
 }
 
 impl Default for Traits {
     fn default() -> Self {
-        Traits { speed: 24.0, energy: 0.5, sleepiness: 0.4, curiosity: 0.4, shyness: 0.0, hops: 0.1, float: false }
+        Traits {
+            speed: 24.0,
+            energy: 0.5,
+            sleepiness: 0.4,
+            curiosity: 0.4,
+            shyness: 0.0,
+            hops: 0.1,
+            float: false,
+            voice: crate::sound::Voice::Plain,
+        }
     }
 }
 
@@ -199,6 +210,7 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
                 "shyness" => sheet.traits.shyness = num()?,
                 "hops" => sheet.traits.hops = num()?,
                 "float" => sheet.traits.float = v == "true",
+                "voice" => sheet.traits.voice = crate::sound::Voice::from_key(v).unwrap_or_default(),
                 _ => {} // unknown keys are ignored so old builds can read newer files
             }
             continue;
@@ -216,7 +228,7 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
 }
 
 /// The pets that ship inside the executable, in the order the menus show them.
-pub const BUILT_IN: [(&str, &str); 16] = [
+pub const BUILT_IN: [(&str, &str); 20] = [
     ("mochi", include_str!("../pets/mochi.pet")),
     ("ember", include_str!("../pets/ember.pet")),
     ("bolt", include_str!("../pets/bolt.pet")),
@@ -233,6 +245,10 @@ pub const BUILT_IN: [(&str, &str); 16] = [
     ("olive", include_str!("../pets/olive.pet")),
     ("lumi", include_str!("../pets/lumi.pet")),
     ("kai", include_str!("../pets/kai.pet")),
+    ("rio", include_str!("../pets/rio.pet")),
+    ("gummy", include_str!("../pets/gummy.pet")),
+    ("toast", include_str!("../pets/toast.pet")),
+    ("nimbus", include_str!("../pets/nimbus.pet")),
 ];
 
 pub const EFFECTS: &str = include_str!("../pets/fx.pet");
@@ -261,6 +277,17 @@ pub fn load_effects() -> Sheet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_built_in_pet_has_its_own_voice() {
+        let mut seen = Vec::new();
+        for (id, src) in BUILT_IN {
+            let v = parse(id, src).unwrap().traits.voice;
+            assert_ne!(v, crate::sound::Voice::Plain, "{id} has no voice");
+            assert!(!seen.contains(&v), "{id} sounds like another pet");
+            seen.push(v);
+        }
+    }
 
     #[test]
     fn built_in_pets_parse_and_are_complete() {

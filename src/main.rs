@@ -9,10 +9,12 @@
 mod activity;
 mod config;
 mod hooks;
+mod icon;
 mod music;
 mod pet;
 mod raster;
 mod rng;
+mod scene;
 mod sha256;
 mod sound;
 mod sprite;

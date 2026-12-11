@@ -1,6 +1,7 @@
 # Fig, a little fox.
 name = Fig
 bio = Clever and a little sneaky. Darts after your cursor, then pretends it wasn't watching.
+voice = chitter
 speed = 40
 energy = 0.7
 sleepiness = 0.3
