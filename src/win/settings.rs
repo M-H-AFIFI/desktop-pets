@@ -411,10 +411,18 @@ fn draw(s: &mut Settings, a: &App) {
 
 fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
     let top = 140.0;
-    let gap = 12.0;
     let cols = 5;
+    let rows = a.sheets.len().div_ceil(cols);
+    // past three rows the cards get shorter so every pet still fits
+    let compact = rows > 3;
+    let gap = if compact { 10.0 } else { 12.0 };
     let cw = (W - 2.0 * MARGIN - (cols - 1) as f32 * gap) / cols as f32;
-    let ch = 164.0;
+    let ch = if compact { 124.0 } else { 164.0 };
+    // where the sprite stands, the name, the bio, the divider and the footer's middle
+    let (feet, name_y, bio_y, bio_h, line_y, mid_y) =
+        if compact { (58.0, 58.0, 78.0, 18.0, 99.0, 111.0) } else { (66.0, 70.0, 92.0, 32.0, 128.0, 146.0) };
+    let bio_flags =
+        if compact { DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS } else { DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS };
     let pad = 14.0;
     let pal = ui.pal;
     let heart = a.fx.anim("heart");
@@ -432,22 +440,13 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
         // chosen pets look around, the rest nap until you pick them
         let (anim, alpha) = if on { ("idle", 1.0) } else { ("sleep", 0.75) };
         // stagger the animations so the cards don't move in lockstep
-        ui.sprite(frame(sheet.anim(anim), t + i as f32 * 0.37), &sheet.palette, x + cw / 2.0, y + 66.0, 3.0, alpha);
-        ui.center(x + 8.0, y + 70.0, cw - 16.0, 22.0, &sheet.name, Font::Heading, pal.text);
-        ui.text(
-            x + pad,
-            y + 92.0,
-            cw - 2.0 * pad,
-            32.0,
-            first_sentence(&sheet.bio),
-            Font::Small,
-            pal.subtext,
-            DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS,
-        );
+        ui.sprite(frame(sheet.anim(anim), t + i as f32 * 0.37), &sheet.palette, x + cw / 2.0, y + feet, 3.0, alpha);
+        ui.center(x + 8.0, y + name_y, cw - 16.0, 22.0, &sheet.name, Font::Heading, pal.text);
+        ui.text(x + pad, y + bio_y, cw - 2.0 * pad, bio_h, first_sentence(&sheet.bio), Font::Small, pal.subtext, bio_flags);
 
         // footer: hearts on the left, the switch on the right, set apart from the text
-        ui.divider(x + pad, y + 128.0, cw - 2.0 * pad);
-        let mid = y + 146.0;
+        ui.divider(x + pad, y + line_y, cw - 2.0 * pad);
+        let mid = y + mid_y;
 
         // happiness, one heart per fifth
         let happy = a
@@ -465,7 +464,6 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
         }
         ui.switch(x + cw - pad - 34.0, mid - 10.0, 34.0, 20.0, on, Hit::Pet(i));
     }
-    let rows = a.sheets.len().div_ceil(cols);
     ui.center(
         MARGIN,
         top + rows as f32 * (ch + gap) + 4.0,

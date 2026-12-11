@@ -8,10 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.3.0] - 2026-12-11
 
-Lots more to do: tricks, games, and pets that play with the taskbar.
+Lots more to do: tricks, games, pets that play with the taskbar, and a ninja turtle.
 
 ### Added
 
+- Kai, a young ninja turtle in a red mask. He practises flips and kicks, and tucks into his shell for a nap.
 - Tricks. Double-click a pet and it does a little trick: a spin, a big jump with stars, a wiggle, or a crouch and a twirl.
 - Tickles. Click a pet a few times quickly and it giggles and wriggles.
 - Bouncy tosses. Throw a pet and it bounces when it lands. Drop it from high up and it sits there a little dizzy for a moment.

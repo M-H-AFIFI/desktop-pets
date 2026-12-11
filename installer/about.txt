@@ -3,7 +3,7 @@ Small pixel pets that live on top of your Windows taskbar.
 
 WHAT IT DOES
 
-Fifteen little pets walk along the top edge of your taskbar. They nap, wander, look up when your cursor comes near and curl up to sleep when you step away. You choose which ones come along.
+Sixteen little pets walk along the top edge of your taskbar. They nap, wander, look up when your cursor comes near and curl up to sleep when you step away. You choose which ones come along.
 
 - Click a pet to pet it, or drag it anywhere and drop it.
 - Play music or a video and the pets dance along.
