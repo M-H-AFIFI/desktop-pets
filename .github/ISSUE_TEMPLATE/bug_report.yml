@@ -1,0 +1,35 @@
+name: Bug report
+description: Something isn't working the way it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Desktop Pets version
+      description: Settings → About shows it.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 23H2"
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup
+      description: Number of monitors, display scaling, where your taskbar is, and whether it auto-hides. Screenshots help a lot.
+  - type: textarea
+    id: config
+    attributes:
+      label: config.ini
+      description: Paste %APPDATA%\desktop-pets\config.ini if the problem seems related to a setting.
+      render: ini

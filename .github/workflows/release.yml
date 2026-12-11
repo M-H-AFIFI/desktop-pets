@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Tag matches Cargo.toml
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          if ($tag -ne $ver) { throw "Tag v$tag doesn't match Cargo.toml version $ver" }
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Smoke test and memory
+        shell: pwsh
+        run: ./tools/smoke-test.ps1 -Exe target/release/desktop-pets.exe
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $name = "desktop-pets-${{ github.ref_name }}-windows-x64.exe"
+          Copy-Item target/release/desktop-pets.exe "dist/$name"
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Set-Content -Encoding ascii -NoNewline "dist/$name.sha256"
+          "NAME=$name" | Add-Content $env:GITHUB_ENV
+          "HASH=$hash" | Add-Content $env:GITHUB_ENV
+
+      - name: Release notes
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## \[$([regex]::Escape($version))\]" | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "CHANGELOG.md has no section for $version" }
+          $section = @()
+          foreach ($l in $lines[$start..($lines.Count - 1)]) {
+              if ($l -match '^## \[') { break }
+              if ($l -match '^\[.+\]: ') { break }
+              $section += $l
+          }
+          $ram = Get-Content smoke/ram.md -Raw
+          $notes = @"
+          $($section -join "`n")
+
+          ## Download
+
+          1. Download **$env:NAME** below.
+          2. Put it somewhere it can stay, for example ``%LOCALAPPDATA%\Programs\Desktop Pets``.
+          3. Double-click it. Your pets appear on the taskbar and a paw icon shows up in the tray.
+
+          The program isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**. You can check the download against the SHA-256 below first.
+
+          ## Memory
+
+          Measured on the GitHub Windows runner while building this release:
+
+          $ram
+
+          ## Checksum
+
+          ``````
+          $env:HASH  $env:NAME
+          ``````
+          "@
+          $notes | Set-Content -Encoding utf8 notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            "dist/$env:NAME" "dist/$env:NAME.sha256" `
+            --title "Desktop Pets ${{ github.ref_name }}" `
+            --notes-file notes.md `
+            --verify-tag
