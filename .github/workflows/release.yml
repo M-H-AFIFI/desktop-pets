@@ -103,6 +103,13 @@ jobs:
               gh release upload "$env:TAG" "dist/$env:NAME" "dist/$env:NAME.sha256" --clobber
               gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md
           } else {
+              # A release published on the Releases page also pushes its tag,
+              # and the run for that release attaches the files itself.
+              gh release view "$env:TAG" *> $null
+              if ($LASTEXITCODE -eq 0) {
+                  Write-Host "Release $env:TAG already exists; its own run uploads the files."
+                  exit 0
+              }
               gh release create "$env:TAG" `
                 "dist/$env:NAME" "dist/$env:NAME.sha256" `
                 --title "Desktop Pets $env:TAG" `
