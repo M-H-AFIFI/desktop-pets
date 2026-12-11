@@ -3,7 +3,8 @@
 //! meter only reports one number, the current peak level.
 
 use std::ffi::c_void;
-use std::ptr::null_mut;
+use std::mem::MaybeUninit;
+use std::ptr::{null_mut, NonNull};
 
 use windows_sys::core::GUID;
 use windows_sys::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
@@ -31,27 +32,50 @@ type EndpointFn = unsafe extern "system" fn(*mut c_void, i32, i32, *mut *mut c_v
 type ActivateFn = unsafe extern "system" fn(*mut c_void, *const GUID, u32, *mut c_void, *mut *mut c_void) -> i32;
 type PeakFn = unsafe extern "system" fn(*mut c_void, *mut f32) -> i32;
 
-unsafe fn slot(obj: *mut c_void, i: usize) -> *const c_void {
-    let table = *(obj as *const *const *const c_void);
-    *table.add(i)
+/// One COM interface we hold a reference to. It is never null, and the
+/// reference is released when it's dropped.
+struct Com(NonNull<c_void>);
+
+impl Com {
+    /// Calls `make` with a place for an interface pointer, and keeps the
+    /// pointer only when the call succeeded and filled it in.
+    unsafe fn make(make: impl FnOnce(*mut *mut c_void) -> i32) -> Option<Com> {
+        let mut out = MaybeUninit::<*mut c_void>::uninit();
+        if make(out.as_mut_ptr()) < 0 {
+            return None;
+        }
+        NonNull::new(out.assume_init()).map(Com)
+    }
+
+    fn ptr(&self) -> *mut c_void {
+        self.0.as_ptr()
+    }
+
+    /// The function in slot `i` of the interface's function table.
+    unsafe fn method(&self, i: usize) -> *const c_void {
+        let table = *self.0.cast::<*const *const c_void>().as_ptr();
+        *table.add(i)
+    }
 }
 
-unsafe fn release(obj: *mut c_void) {
-    if !obj.is_null() {
-        let f: ReleaseFn = std::mem::transmute(slot(obj, RELEASE));
-        f(obj);
+impl Drop for Com {
+    fn drop(&mut self) {
+        unsafe {
+            let f: ReleaseFn = std::mem::transmute(self.method(RELEASE));
+            f(self.ptr());
+        }
     }
 }
 
 pub struct Meter {
-    meter: *mut c_void,
+    meter: Option<Com>,
     wait: f32,
     quiet: f32,
 }
 
 impl Default for Meter {
     fn default() -> Self {
-        Meter { meter: null_mut(), wait: 0.0, quiet: 0.0 }
+        Meter { meter: None, wait: 0.0, quiet: 0.0 }
     }
 }
 
@@ -59,21 +83,21 @@ impl Meter {
     /// The current peak level, 0 to 1. Gives 0 while there are no speakers
     /// or the meter can't be read, and tries again every few seconds.
     pub fn peak(&mut self, dt: f32) -> f32 {
-        if self.meter.is_null() {
+        if self.meter.is_none() {
             self.wait -= dt;
             if self.wait > 0.0 {
                 return 0.0;
             }
             self.wait = RETRY;
             self.meter = unsafe { open() };
-            if self.meter.is_null() {
-                return 0.0;
-            }
         }
+        let Some(meter) = &self.meter else {
+            return 0.0;
+        };
         let mut v = 0.0f32;
         let ok = unsafe {
-            let f: PeakFn = std::mem::transmute(slot(self.meter, PEAK));
-            f(self.meter, &mut v) >= 0
+            let f: PeakFn = std::mem::transmute(meter.method(PEAK));
+            f(meter.ptr(), &mut v) >= 0
         };
         if !ok {
             self.close();
@@ -94,8 +118,7 @@ impl Meter {
     }
 
     pub fn close(&mut self) {
-        unsafe { release(self.meter) };
-        self.meter = null_mut();
+        self.meter = None;
     }
 }
 
@@ -106,25 +129,11 @@ impl Drop for Meter {
 }
 
 /// Opens the peak meter of the default speakers. Needs COM started on this
-/// thread. Returns null when there's no output device.
-unsafe fn open() -> *mut c_void {
-    let mut enumerator: *mut c_void = null_mut();
-    if CoCreateInstance(&CLSID_ENUMERATOR, null_mut(), CLSCTX_ALL, &IID_ENUMERATOR, &mut enumerator) < 0 || enumerator.is_null() {
-        return null_mut();
-    }
-    let mut device: *mut c_void = null_mut();
-    let get: EndpointFn = std::mem::transmute(slot(enumerator, DEFAULT_ENDPOINT));
-    let hr = get(enumerator, RENDER, CONSOLE, &mut device);
-    release(enumerator);
-    if hr < 0 || device.is_null() {
-        return null_mut();
-    }
-    let mut meter: *mut c_void = null_mut();
-    let activate: ActivateFn = std::mem::transmute(slot(device, ACTIVATE));
-    let hr = activate(device, &IID_METER, CLSCTX_ALL, null_mut(), &mut meter);
-    release(device);
-    if hr < 0 {
-        return null_mut();
-    }
-    meter
+/// thread. Gives None when there's no output device.
+unsafe fn open() -> Option<Com> {
+    let enumerator = Com::make(|out| CoCreateInstance(&CLSID_ENUMERATOR, null_mut(), CLSCTX_ALL, &IID_ENUMERATOR, out.cast()))?;
+    let get: EndpointFn = std::mem::transmute(enumerator.method(DEFAULT_ENDPOINT));
+    let device = Com::make(|out| get(enumerator.ptr(), RENDER, CONSOLE, out))?;
+    let activate: ActivateFn = std::mem::transmute(device.method(ACTIVATE));
+    Com::make(|out| activate(device.ptr(), &IID_METER, CLSCTX_ALL, null_mut(), out))
 }
