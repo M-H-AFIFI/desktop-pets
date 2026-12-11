@@ -38,6 +38,14 @@ pub fn is_newer(tag: &str, running: &str) -> bool {
     }
 }
 
+/// A release tag that is safe to put in a download address: "v" and three
+/// numbers, nothing else.
+pub fn plain_tag(tag: &str) -> bool {
+    let Some(rest) = tag.strip_prefix('v') else { return false };
+    let parts: Vec<&str> = rest.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|c| c.is_ascii_digit()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,5 +76,16 @@ mod tests {
     #[test]
     fn current_matches_cargo() {
         assert!(Version::parse(env!("CARGO_PKG_VERSION")).is_some());
+    }
+
+    #[test]
+    fn plain_tags_only() {
+        assert!(plain_tag("v1.2.0"));
+        assert!(plain_tag("v10.0.12"));
+        assert!(!plain_tag("1.2.0"));
+        assert!(!plain_tag("v1.2"));
+        assert!(!plain_tag("v1.2.0-rc.1"));
+        assert!(!plain_tag("v1.2.0/../../x"));
+        assert!(!plain_tag("v1..0"));
     }
 }

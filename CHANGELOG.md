@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
+Two new friends, little voices, and updates that install themselves.
+
+### Added
+
+- Olive, a sleepy little owl with big round eyes who flaps her wings when she's happy.
+- Lumi, a cheerful pink axolotl who wiggles her frilly gills and paddles along at her own pace.
+- Pet sounds: a whistle when a pet falls, a soft bump when it lands, a happy chirp when you pet it, a cheer when a coding tool finishes, and more. Switch them off or pick quiet, medium or loud under Settings → General.
+- A proper installer. It explains what the app does before anything is installed, installs for your user only (no administrator rights needed), adds a Start menu entry, and lets you choose to start Desktop Pets with Windows and add a desktop shortcut. Desktop Pets shows up in Windows' list of installed apps, where you can uninstall it.
+
+### Changed
+
+- Updates install themselves. When a new version is out, choose **Update now** in the tray notice, the tray menu or Settings → About. Desktop Pets downloads the installer from GitHub, checks it against the release's checksum, closes, updates and opens again. Your pets and settings stay as they are.
+- The pet cards in Settings have a tidier footer: the hearts and the on/off switch sit in their own row, apart from the pet's description.
+
+### Upgrading from 1.1.0
+
+1.1.0 can't install updates by itself yet, so download `desktop-pets-v1.2.0-setup.exe` from the release page once and run it. From then on, updates install from inside the app. If you were running the portable `.exe`, you can delete it after installing, and copy the coding buddy setup again from Settings → Coding so the hooks point to the installed copy.
+
 ## [1.1.0] - 2026-12-11
 
 More of a companion for everyone, not only for coding.
@@ -45,6 +65,7 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/M-H-AFIFI/desktop-pets/releases/tag/v1.0.0

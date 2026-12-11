@@ -1,7 +1,8 @@
 name: Release
 
 # Either push a vX.Y.Z tag, or publish a release for a new vX.Y.Z tag on
-# GitHub's Releases page. Both end with the exe and checksum on the release.
+# GitHub's Releases page. Both end with the setup, the exe and their
+# checksums on the release.
 # Running it by hand rebuilds the files of a release that already exists.
 on:
   push:
@@ -50,16 +51,28 @@ jobs:
         shell: pwsh
         run: ./tools/smoke-test.ps1 -Exe target/release/desktop-pets.exe
 
+      - name: Build the setup
+        shell: pwsh
+        run: ./tools/build-setup.ps1 -Version ("$env:TAG".TrimStart("v"))
+
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./tools/install-test.ps1 -Setup "dist/desktop-pets-$env:TAG-setup.exe"
+
       - name: Package
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
+          $setup = "desktop-pets-$env:TAG-setup.exe"
           $name = "desktop-pets-$env:TAG-windows-x64.exe"
           Copy-Item target/release/desktop-pets.exe "dist/$name"
-          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
-          "$hash  $name" | Set-Content -Encoding ascii -NoNewline "dist/$name.sha256"
+          foreach ($f in @($setup, $name)) {
+              $hash = (Get-FileHash "dist/$f" -Algorithm SHA256).Hash.ToLower()
+              "$hash  $f" | Set-Content -Encoding ascii -NoNewline "dist/$f.sha256"
+          }
+          "SETUP=$setup" | Add-Content $env:GITHUB_ENV
+          "SETUP_HASH=$((Get-FileHash "dist/$setup" -Algorithm SHA256).Hash.ToLower())" | Add-Content $env:GITHUB_ENV
           "NAME=$name" | Add-Content $env:GITHUB_ENV
-          "HASH=$hash" | Add-Content $env:GITHUB_ENV
+          "HASH=$((Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower())" | Add-Content $env:GITHUB_ENV
 
       - name: Release notes
         shell: pwsh
@@ -80,11 +93,17 @@ jobs:
 
           ## Download
 
-          1. Download **$env:NAME** below.
-          2. Put it somewhere it can stay, for example ``%LOCALAPPDATA%\Programs\Desktop Pets``.
-          3. Double-click it. Your pets appear on the taskbar and Mochi shows up in the tray.
+          **Already on 1.2.0 or later?** Desktop Pets updates itself: choose **Update now** in Settings → About, or click the notice in the tray. Your pets and settings stay as they are.
 
-          The program isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**. You can check the download against the SHA-256 below first.
+          **New, or on 1.1.0 or older?**
+
+          1. Download **$env:SETUP** below.
+          2. Double-click it and follow the steps. It installs for your user only, with no admin rights, and can start Desktop Pets with Windows.
+          3. Your pets appear on the taskbar and Mochi shows up in the tray. If you used an older copy that you'd put somewhere yourself, you can delete it.
+
+          Rather not install anything? **$env:NAME** is the same app as a single file: put it somewhere it can stay and double-click it.
+
+          Neither file is code-signed yet, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**. You can check the download against the SHA-256 below first.
 
           ## Memory
 
@@ -92,9 +111,10 @@ jobs:
 
           $ram
 
-          ## Checksum
+          ## Checksums
 
           ``````
+          $env:SETUP_HASH  $env:SETUP
           $env:HASH  $env:NAME
           ``````
           "@
@@ -106,7 +126,7 @@ jobs:
         shell: pwsh
         run: |
           if ("${{ github.event_name }}" -ne "push") {
-              gh release upload "$env:TAG" "dist/$env:NAME" "dist/$env:NAME.sha256" --clobber
+              gh release upload "$env:TAG" "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" --clobber
               gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md
           } else {
               # A release published on the Releases page also pushes its tag,
@@ -117,7 +137,7 @@ jobs:
                   exit 0
               }
               gh release create "$env:TAG" `
-                "dist/$env:NAME" "dist/$env:NAME.sha256" `
+                "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" `
                 --title "Desktop Pets $env:TAG" `
                 --notes-file notes.md `
                 --verify-tag

@@ -48,10 +48,19 @@ jobs:
         shell: pwsh
         run: ./tools/smoke-test.ps1 -Exe target/release/desktop-pets.exe -Screenshots
 
+      - name: Build the setup
+        shell: pwsh
+        run: ./tools/build-setup.ps1
+
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./tools/install-test.ps1 -Setup (Get-ChildItem dist/*-setup.exe | Select-Object -First 1).FullName
+
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-pets-${{ github.sha }}
           path: |
             target/release/desktop-pets.exe
+            dist/*-setup.exe
             smoke/
           retention-days: 14

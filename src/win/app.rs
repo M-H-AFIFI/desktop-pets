@@ -68,8 +68,26 @@ pub enum UpdateState {
     Idle,
     Checking,
     UpToDate,
-    Available { tag: String, url: String },
+    Available {
+        tag: String,
+        url: String,
+    },
     Failed,
+    /// Getting the setup; `pct` of it has arrived.
+    Downloading {
+        tag: String,
+        url: String,
+        pct: u8,
+    },
+    /// The setup is running and the app is about to close.
+    Installing {
+        tag: String,
+    },
+    /// The setup couldn't be fetched or didn't match its checksum.
+    DownloadFailed {
+        tag: String,
+        url: String,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -247,6 +265,8 @@ pub fn run() {
         if a.cfg.check_updates {
             SetTimer(host, TIMER_UPDATE, 10_000, None);
         }
+        // a setup left from an earlier update has finished by now
+        std::thread::spawn(update::clear_downloads);
         if show_news {
             a.save_state();
             SetTimer(host, TIMER_NEWS, 3_000, None);
@@ -316,8 +336,10 @@ impl App {
     pub fn tip(&self) -> String {
         if self.paused {
             "Desktop Pets (paused)".into()
-        } else if let UpdateState::Available { tag, .. } = &self.update {
+        } else if let UpdateState::Available { tag, .. } | UpdateState::DownloadFailed { tag, .. } = &self.update {
             format!("Desktop Pets: {tag} is available")
+        } else if let UpdateState::Downloading { tag, pct, .. } = &self.update {
+            format!("Desktop Pets: downloading {tag}, {pct}%")
         } else {
             "Desktop Pets".into()
         }
@@ -833,37 +855,78 @@ impl App {
     }
 
     pub fn check_updates_now(&mut self) {
-        if self.update != UpdateState::Checking {
-            self.update = UpdateState::Checking;
-            update::check(self.host);
+        if matches!(self.update, UpdateState::Checking | UpdateState::Downloading { .. } | UpdateState::Installing { .. }) {
+            return;
         }
+        self.update = UpdateState::Checking;
+        update::check(self.host);
     }
 
-    pub fn open_update(&self) {
+    /// Downloads the newer release, checks it and installs it. The pets and
+    /// settings stay where they are, in the user's own folder.
+    pub fn start_update(&mut self) {
+        let (UpdateState::Available { tag, url } | UpdateState::DownloadFailed { tag, url }) = &self.update else { return };
+        let (tag, url) = (tag.clone(), url.clone());
+        update::download(self.host, &tag);
+        self.update = UpdateState::Downloading { tag, url, pct: 0 };
+        self.update_changed();
+    }
+
+    /// The release page, for reading the notes or downloading by hand.
+    pub fn open_release(&self) {
         match &self.update {
-            UpdateState::Available { url, .. } => util::open_url(&update::safe_url(url)),
+            UpdateState::Available { url, .. } | UpdateState::Downloading { url, .. } | UpdateState::DownloadFailed { url, .. } => {
+                util::open_url(&update::safe_url(url))
+            }
             _ => util::open_url(&format!("{}/latest", update::RELEASES)),
         }
     }
 
-    fn got_update(&mut self, outcome: update::Outcome) {
-        self.update = match outcome {
-            update::Outcome::Latest { tag, url } if version::is_newer(&tag, env!("CARGO_PKG_VERSION")) => {
-                if self.saved.announced != tag {
-                    self.saved.announced = tag.clone();
-                    self.save_state();
-                    tray::balloon(self.host, &format!("Desktop Pets {tag} is out"), "Click here to see what's new and download it.");
-                    self.balloon = Balloon::Update;
-                }
-                UpdateState::Available { tag, url }
-            }
-            update::Outcome::Latest { .. } => UpdateState::UpToDate,
-            update::Outcome::Failed => UpdateState::Failed,
-        };
+    fn update_changed(&self) {
         tray::set_tip(self.host, &self.tip());
         if let Some(s) = &self.settings {
             unsafe { InvalidateRect(s.hwnd, null(), 0) };
         }
+    }
+
+    fn got_update(&mut self, outcome: update::Outcome) {
+        use update::Outcome;
+        let downloading = match &self.update {
+            UpdateState::Downloading { tag, url, .. } => Some((tag.clone(), url.clone())),
+            _ => None,
+        };
+        match (outcome, downloading) {
+            (Outcome::Latest { tag, url }, _) if version::is_newer(&tag, env!("CARGO_PKG_VERSION")) => {
+                if self.saved.announced != tag {
+                    self.saved.announced = tag.clone();
+                    self.save_state();
+                    tray::balloon(
+                        self.host,
+                        &format!("Desktop Pets {tag} is out"),
+                        "Click here to update now. Your pets and settings stay as they are.",
+                    );
+                    self.balloon = Balloon::Update;
+                }
+                self.update = UpdateState::Available { tag, url };
+            }
+            (Outcome::Latest { .. }, _) => self.update = UpdateState::UpToDate,
+            (Outcome::Failed, _) => self.update = UpdateState::Failed,
+            (Outcome::Progress(pct), Some((tag, url))) => self.update = UpdateState::Downloading { tag, url, pct },
+            (Outcome::DownloadFailed, Some((tag, url))) => self.update = UpdateState::DownloadFailed { tag, url },
+            (Outcome::Ready(path), Some((tag, url))) => {
+                if update::install(&path, util::autostart_enabled()) {
+                    // the setup waits for this copy to close, then opens the new one
+                    self.update = UpdateState::Installing { tag };
+                    self.update_changed();
+                    self.quit();
+                    return;
+                }
+                self.update = UpdateState::DownloadFailed { tag, url };
+            }
+            // progress from a download that's no longer wanted
+            _ => {}
+        }
+        self.update_changed();
     }
 
     fn quit(&mut self) {
@@ -927,8 +990,14 @@ pub fn show_menu() {
         append(menu, MF_STRING, CMD_TREAT, "Give everyone a treat");
         append(menu, MF_STRING, CMD_PAUSE, if a.paused { "Resume" } else { "Pause" });
         append(menu, MF_STRING, CMD_SETTINGS, "Settings…");
-        if let UpdateState::Available { tag, .. } = &a.update {
-            append(menu, MF_STRING, CMD_UPDATE, &format!("Update available: {tag}"));
+        match &a.update {
+            UpdateState::Available { tag, .. } | UpdateState::DownloadFailed { tag, .. } => {
+                append(menu, MF_STRING, CMD_UPDATE, &format!("Update to {tag}"));
+            }
+            UpdateState::Downloading { tag, pct, .. } => {
+                append(menu, MF_STRING | MF_GRAYED, CMD_UPDATE, &format!("Downloading {tag}… {pct}%"));
+            }
+            _ => {}
         }
         append(menu, MF_SEPARATOR, 0, "");
         append(menu, MF_STRING, CMD_QUIT, "Quit");
@@ -952,7 +1021,10 @@ pub fn show_menu() {
             a.set_paused(p);
         }
         CMD_SETTINGS => settings::open(a),
-        CMD_UPDATE => a.open_update(),
+        CMD_UPDATE => {
+            settings::open_about(a);
+            a.start_update();
+        }
         CMD_QUIT => a.quit(),
         c if (CMD_PET..CMD_PET + a.sheets.len()).contains(&c) => {
             let id = a.sheets[c - CMD_PET].id.clone();
@@ -1022,7 +1094,8 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 // NIN_BALLOONUSERCLICK
                 0x405 => {
                     if a.balloon == Balloon::Update {
-                        a.open_update();
+                        settings::open_about(a);
+                        a.start_update();
                     }
                     a.balloon = Balloon::None;
                 }
@@ -1057,6 +1130,11 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             a.set_dark();
             a.refresh_floors();
             DefWindowProcW(hwnd, msg, wp, lp)
+        }
+        // the setup asks a running copy to close before it replaces it
+        WM_CLOSE => {
+            a.quit();
+            0
         }
         WM_QUERYENDSESSION => 1,
         WM_ENDSESSION => {

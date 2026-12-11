@@ -24,7 +24,7 @@ use crate::raster::{mix, Canvas};
 const CLASS: &str = "DesktopPetsSettings";
 const REPO: &str = "https://github.com/M-H-AFIFI/desktop-pets";
 const W: f32 = 820.0;
-const H: f32 = 690.0;
+const H: f32 = 700.0;
 const MARGIN: f32 = 28.0;
 // lives in the Controls module, which we otherwise have no use for
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -61,11 +61,12 @@ enum Hit {
     CopyHooks(Tool),
     Repo,
     GetUpdate,
+    ReleasePage,
     CheckNow,
     CheckUpdates,
     Releases,
     WhatsNew,
-    BringSesame,
+    BringNew,
     GotIt,
 }
 
@@ -152,6 +153,15 @@ pub fn open_whats_new(a: &mut App) {
     open(a);
     if let Some(s) = &mut a.settings {
         s.tab = Tab::New;
+        unsafe { InvalidateRect(s.hwnd, null(), 0) };
+    }
+}
+
+/// Opens Settings on the About page, where an update shows its progress.
+pub fn open_about(a: &mut App) {
+    open(a);
+    if let Some(s) = &mut a.settings {
+        s.tab = Tab::About;
         unsafe { InvalidateRect(s.hwnd, null(), 0) };
     }
 }
@@ -265,15 +275,21 @@ impl Ui<'_> {
     }
 
     fn toggle(&mut self, x: f32, y: f32, on: bool, hit: Hit) {
-        let hover = self.hit(x - 6.0, y - 6.0, 52.0, 34.0, hit);
+        self.switch(x, y, 40.0, 22.0, on, hit);
+    }
+
+    /// An on/off switch `w` wide and `h` tall, its knob inset 3 px.
+    fn switch(&mut self, x: f32, y: f32, w: f32, h: f32, on: bool, hit: Hit) {
+        let hover = self.hit(x - 6.0, y - 6.0, w + 12.0, h + 12.0, hit);
         let mut track = if on { self.pal.accent } else { self.pal.track };
         if hover {
             track = mix(track, self.pal.text, 0.08);
         }
-        self.rrect(x, y, 40.0, 22.0, 11.0, track);
-        let kx = if on { x + 29.0 } else { x + 11.0 };
+        let r = h / 2.0;
+        self.rrect(x, y, w, h, r, track);
+        let kx = if on { x + w - r } else { x + r };
         let k = self.k;
-        self.c.circle(kx * k, (y + 11.0) * k, 8.0 * k, 0xFFFFFFFF);
+        self.c.circle(kx * k, (y + r) * k, (r - 3.0) * k, 0xFFFFFFFF);
     }
 
     /// Pills in a row; `accent` styles the selected one in the accent colour.
@@ -398,7 +414,8 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
     let gap = 12.0;
     let cols = 5;
     let cw = (W - 2.0 * MARGIN - (cols - 1) as f32 * gap) / cols as f32;
-    let ch = 152.0;
+    let ch = 164.0;
+    let pad = 14.0;
     let pal = ui.pal;
     let heart = a.fx.anim("heart");
     for (i, sheet) in a.sheets.iter().enumerate() {
@@ -415,18 +432,22 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
         // chosen pets look around, the rest nap until you pick them
         let (anim, alpha) = if on { ("idle", 1.0) } else { ("sleep", 0.75) };
         // stagger the animations so the cards don't move in lockstep
-        ui.sprite(frame(sheet.anim(anim), t + i as f32 * 0.37), &sheet.palette, x + cw / 2.0, y + 70.0, 3.0, alpha);
-        ui.center(x + 8.0, y + 74.0, cw - 16.0, 22.0, &sheet.name, Font::Heading, pal.text);
+        ui.sprite(frame(sheet.anim(anim), t + i as f32 * 0.37), &sheet.palette, x + cw / 2.0, y + 66.0, 3.0, alpha);
+        ui.center(x + 8.0, y + 70.0, cw - 16.0, 22.0, &sheet.name, Font::Heading, pal.text);
         ui.text(
-            x + 12.0,
-            y + 96.0,
-            cw - 24.0,
-            30.0,
+            x + pad,
+            y + 92.0,
+            cw - 2.0 * pad,
+            32.0,
             first_sentence(&sheet.bio),
             Font::Small,
             pal.subtext,
             DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS,
         );
+
+        // footer: hearts on the left, the switch on the right, set apart from the text
+        ui.divider(x + pad, y + 128.0, cw - 2.0 * pad);
+        let mid = y + 146.0;
 
         // happiness, one heart per fifth
         let happy = a
@@ -437,15 +458,17 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
             .or_else(|| a.saved.happiness.get(&sheet.id).copied())
             .unwrap_or(70.0);
         let full = (happy / 20.0).round() as usize;
+        let hh = heart.frames[0].h as f32 * 2.0;
         for hi in 0..5 {
             let alpha = if hi < full { 1.0 } else { 0.22 };
-            ui.sprite(&heart.frames[0], &a.fx.palette, x + 20.0 + hi as f32 * 14.0, y + 141.0, 2.0, alpha);
+            ui.sprite(&heart.frames[0], &a.fx.palette, x + pad + 7.0 + hi as f32 * 14.0, mid + hh / 2.0, 2.0, alpha);
         }
-        ui.toggle(x + cw - 50.0, y + 120.0, on, Hit::Pet(i));
+        ui.switch(x + cw - pad - 34.0, mid - 10.0, 34.0, 20.0, on, Hit::Pet(i));
     }
+    let rows = a.sheets.len().div_ceil(cols);
     ui.center(
         MARGIN,
-        640.0,
+        top + rows as f32 * (ch + gap) + 4.0,
         W - 2.0 * MARGIN,
         20.0,
         "Click a pet to bring it out or send it home. Hearts show how happy it is.",
@@ -630,48 +653,51 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
         y + 28.0,
         w,
         20.0,
-        "A new friend, a lot more personality, and a say in what your pets get up to.",
+        "Two new friends, little voices for everyone, and updates that install themselves.",
         Font::Small,
         pal.subtext,
     );
     y += 62.0;
 
-    // Sesame, dancing
+    // Olive and Lumi
     let ch = 150.0;
     ui.card(x, y, w, ch);
     let k = ui.k;
-    ui.c.circle((x + 90.0) * k, (y + ch / 2.0) * k, 56.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
-    if let Some(i) = a.sheet_index("sesame") {
-        let sheet = &a.sheets[i];
-        ui.sprite(frame(sheet.anim("dance"), t), &sheet.palette, x + 90.0, y + ch / 2.0 + 36.0, 4.0, 1.0);
-        let tx = x + 170.0;
-        ui.left(tx, y + 22.0, w - 190.0, 24.0, "Meet Sesame", Font::Heading, pal.text);
-        ui.text(
-            tx,
-            y + 48.0,
-            w - 200.0,
-            40.0,
-            "A black cat with golden eyes and a little red collar. Sleek, a bit mysterious, and always up for a cuddle.",
-            Font::Body,
-            pal.subtext,
-            DT_LEFT | DT_WORDBREAK,
-        );
-        if a.cfg.pets.contains(&sheet.id) {
-            ui.left(tx, y + 98.0, 300.0, 32.0, "Sesame is already on your desktop.", Font::Small, pal.subtext);
-        } else {
-            ui.button(tx, y + 98.0, 160.0, "Bring Sesame out", Hit::BringSesame, true);
+    ui.c.circle((x + 100.0) * k, (y + ch / 2.0) * k, 62.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
+    for (id, dx) in [("olive", -28.0), ("lumi", 30.0)] {
+        if let Some(i) = a.sheet_index(id) {
+            let sheet = &a.sheets[i];
+            ui.sprite(frame(sheet.anim("happy"), t + dx / 100.0), &sheet.palette, x + 100.0 + dx, y + ch / 2.0 + 34.0, 3.0, 1.0);
         }
+    }
+    let tx = x + 190.0;
+    ui.left(tx, y + 22.0, w - 210.0, 24.0, "Meet Olive and Lumi", Font::Heading, pal.text);
+    ui.text(
+        tx,
+        y + 48.0,
+        w - 220.0,
+        40.0,
+        "Olive is a sleepy little owl with big round eyes. Lumi is a cheerful pink axolotl who wiggles her frilly gills.",
+        Font::Body,
+        pal.subtext,
+        DT_LEFT | DT_WORDBREAK,
+    );
+    let missing = NEW_PETS.iter().filter(|id| a.sheet_index(id).is_some() && !a.cfg.pets.iter().any(|p| p == *id)).count();
+    if missing == 0 {
+        ui.left(tx, y + 98.0, 300.0, 32.0, "They're already on your desktop.", Font::Small, pal.subtext);
+    } else {
+        ui.button(tx, y + 98.0, 170.0, if missing == 1 { "Bring them both out" } else { "Bring them out" }, Hit::BringNew, true);
     }
     y += ch + 14.0;
 
     let rows = [
-        ("note", "Pets dance to your music", "Play a song or a video and they bop along to the beat, with a big jump now and then."),
+        ("note", "Pets make little sounds", "A whistle when they fall, a bump when they land, a cheer when your work is done."),
         (
-            "heart",
-            "More time together",
-            "They pounce on a wiggly cursor, nap while you're away, greet you when you're back and cheer you on.",
+            "sparkle",
+            "Updates install themselves",
+            "Choose Update now and the new version installs. Your pets and settings stay as they are.",
         ),
-        ("sparkle", "Choose what they do", "The new Activities page lets you switch each of these on or off."),
+        ("heart", "A proper installer", "A Start menu entry, Start with Windows, and an uninstaller in Windows' list of apps."),
     ];
     let row = 62.0;
     ui.card(x, y, w, row * rows.len() as f32);
@@ -687,8 +713,11 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
     }
     y += row * rows.len() as f32 + 18.0;
     ui.button(x + w - 140.0, y, 140.0, "Got it", Hit::GotIt, true);
-    ui.button(x + w - 140.0 - 12.0 - 150.0, y, 150.0, "Open Activities", Hit::Tab(Tab::Activities), false);
+    ui.button(x + w - 140.0 - 12.0 - 170.0, y, 170.0, "Sound settings", Hit::Tab(Tab::General), false);
 }
+
+/// The pets this version brings, offered on the "What's new" page.
+const NEW_PETS: [&str; 2] = ["olive", "lumi"];
 
 fn draw_about(ui: &mut Ui, a: &App, t: f32) {
     let pal = ui.pal;
@@ -709,20 +738,38 @@ fn draw_about(ui: &mut Ui, a: &App, t: f32) {
     let w = W - 2.0 * MARGIN;
     let y = 410.0;
     ui.card(x, y, w, 128.0);
+    let ver = |tag: &str| tag.trim_start_matches('v').to_string();
     let (title, sub) = match &a.update {
         UpdateState::Available { tag, .. } => {
-            (format!("Version {} is available", tag.trim_start_matches('v')), "A newer release is out on GitHub.".to_string())
+            (format!("Version {} is available", ver(tag)), "Your pets and settings stay as they are.".to_string())
+        }
+        UpdateState::Downloading { tag, pct, .. } => (format!("Downloading version {}…", ver(tag)), format!("{pct}%")),
+        UpdateState::Installing { tag } => {
+            (format!("Installing version {}…", ver(tag)), "Desktop Pets will open again in a moment.".into())
+        }
+        UpdateState::DownloadFailed { tag, .. } => {
+            (format!("Couldn't download version {}", ver(tag)), "Try again, or get it from the release page.".into())
         }
         UpdateState::UpToDate => ("You're up to date".into(), "This is the newest release.".into()),
         UpdateState::Checking => ("Checking for updates…".into(), "Asking GitHub for the latest release.".into()),
         UpdateState::Failed => ("Couldn't check for updates".into(), "GitHub didn't answer. Try again later.".into()),
         UpdateState::Idle => ("Updates".into(), "Not checked yet.".into()),
     };
-    ui.left(x + 20.0, y + 12.0, 330.0, 22.0, &title, Font::Heading, pal.text);
-    ui.left(x + 20.0, y + 34.0, 330.0, 20.0, &sub, Font::Small, pal.subtext);
-    match a.update {
-        UpdateState::Available { .. } => ui.button(x + w - 20.0 - 130.0, y + 16.0, 130.0, "Get update", Hit::GetUpdate, true),
-        _ => ui.button(x + w - 20.0 - 130.0, y + 16.0, 130.0, "Check now", Hit::CheckNow, false),
+    let bx = x + w - 20.0 - 130.0;
+    ui.left(x + 20.0, y + 12.0, 400.0, 22.0, &title, Font::Heading, pal.text);
+    ui.left(x + 20.0, y + 34.0, 400.0, 20.0, &sub, Font::Small, pal.subtext);
+    match &a.update {
+        UpdateState::Available { .. } => ui.button(bx, y + 16.0, 130.0, "Update now", Hit::GetUpdate, true),
+        UpdateState::DownloadFailed { .. } => {
+            ui.button(bx - 140.0, y + 16.0, 130.0, "Release page", Hit::ReleasePage, false);
+            ui.button(bx, y + 16.0, 130.0, "Try again", Hit::GetUpdate, true);
+        }
+        UpdateState::Downloading { pct, .. } => {
+            ui.rrect(bx, y + 28.0, 130.0, 8.0, 4.0, pal.track);
+            ui.rrect(bx, y + 28.0, (130.0 * *pct as f32 / 100.0).max(8.0), 8.0, 4.0, pal.accent);
+        }
+        UpdateState::Installing { .. } => {}
+        _ => ui.button(bx, y + 16.0, 130.0, "Check now", Hit::CheckNow, false),
     }
     ui.divider(x + 20.0, y + 64.0, w - 40.0);
     row_label(ui, y + 64.0, 64.0, "Check for updates when the app starts");
@@ -831,7 +878,8 @@ fn act(a: &mut App, hit: Hit) {
             }
         }
         Hit::Repo => util::open_url(REPO),
-        Hit::GetUpdate => a.open_update(),
+        Hit::GetUpdate => a.start_update(),
+        Hit::ReleasePage => a.open_release(),
         Hit::CheckNow => a.check_updates_now(),
         Hit::CheckUpdates => {
             a.cfg.check_updates = !a.cfg.check_updates;
@@ -843,9 +891,11 @@ fn act(a: &mut App, hit: Hit) {
                 s.tab = if hit == Hit::WhatsNew { Tab::New } else { Tab::Pets };
             }
         }
-        Hit::BringSesame => {
-            if !a.cfg.pets.iter().any(|p| p == "sesame") {
-                a.toggle_pet("sesame");
+        Hit::BringNew => {
+            for id in NEW_PETS {
+                if a.sheet_index(id).is_some() && !a.cfg.pets.iter().any(|p| p == id) {
+                    a.toggle_pet(id);
+                }
             }
         }
     }

@@ -1,0 +1,30 @@
+Desktop Pets
+Small pixel pets that live on top of your Windows taskbar.
+
+WHAT IT DOES
+
+Fifteen little pets walk along the top edge of your taskbar. They nap, wander, look up when your cursor comes near and curl up to sleep when you step away. You choose which ones come along.
+
+- Click a pet to pet it, or drag it anywhere and drop it.
+- Play music or a video and the pets dance along.
+- Connect a coding tool such as Claude Code or Codex, and a pet sits down at a tiny laptop while the tool works.
+- Pets make small sounds when you pick them up, drop them or cheer them on. You can turn the sounds down or off in Settings.
+- Optional break reminders, a ghost mode that lets clicks pass through, five sizes, and light and dark themes.
+
+Left-click the Desktop Pets icon in the tray to open Settings. Right-click it for the menu.
+
+WHAT THIS SETUP DOES
+
+- Installs Desktop Pets for your Windows user only, so it needs no administrator rights.
+- Adds Desktop Pets to the Start menu, and to the desktop if you ask for it.
+- Can start Desktop Pets when you sign in to Windows. You can change this any time in Settings > General.
+- Adds an uninstaller to Windows' list of installed apps.
+
+YOUR PRIVACY
+
+Desktop Pets has no account, no ads and no tracking. The only thing it does over the internet is check GitHub for a newer version and, when you choose Update now, download it from GitHub. You can turn the check off in Settings > About.
+
+Your settings and your pets' happiness are kept in %APPDATA%\desktop-pets. Updates leave them as they are.
+
+Desktop Pets is open source under the MIT License:
+https://github.com/M-H-AFIFI/desktop-pets

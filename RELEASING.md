@@ -2,11 +2,17 @@
 
 Releases are built by GitHub Actions. Pushing a tag like `v1.0.1`, or publishing a release for a new tag on GitHub's Releases page, runs `.github/workflows/release.yml`, which checks that the tag matches the version in `Cargo.toml`, runs the tests, builds the `.exe`, starts it to measure memory, and publishes a GitHub Release with:
 
-- `desktop-pets-vX.Y.Z-windows-x64.exe`
+- `desktop-pets-vX.Y.Z-setup.exe`, the installer, built with [Inno Setup](https://jrsoftware.org/isinfo.php) from `installer/desktop-pets.iss`
+- `desktop-pets-vX.Y.Z-setup.exe.sha256`
+- `desktop-pets-vX.Y.Z-windows-x64.exe`, the portable copy
 - `desktop-pets-vX.Y.Z-windows-x64.exe.sha256`
-- notes taken from that version's section of `CHANGELOG.md`, plus install steps, the memory table and the checksum
+- notes taken from that version's section of `CHANGELOG.md`, plus install steps, the memory table and the checksums
 
-The app compares its own version with the latest release, so once a release is out, everyone who has the update check on gets the prompt the next time they start the app.
+Before publishing, the workflow installs the setup on the runner, runs it again the way an in-app update does, and uninstalls it (`tools/install-test.ps1`), checking the files, the Start menu entry and the "Start with Windows" value at each step.
+
+The app compares its own version with the latest release, so once a release is out, everyone who has the update check on gets the prompt the next time they start the app. **Update now** downloads `desktop-pets-vX.Y.Z-setup.exe` and its `.sha256` file from the release, so both names must stay exactly as the workflow writes them.
+
+To build the installer on your own PC, install Inno Setup 6, run `cargo build --release`, then `pwsh tools/build-setup.ps1 -Version 1.0.1`. The setup lands in `dist\`.
 
 ## Picking the number
 
@@ -55,7 +61,7 @@ The example cuts `v1.0.1`. For `v1.1.0` the steps are the same with the other nu
 
    Or, if you'd rather do this step in the browser: push the commit, then open **Releases → Draft a new release**, type `v1.0.1` under **Choose a tag** and pick **Create new tag: v1.0.1 on publish**, set the target to `main`, and press **Publish release**. Leave the notes empty; the workflow fills them in from the changelog and attaches the files a few minutes later.
 
-5. Watch the **Release** workflow in the Actions tab. When it finishes, open the release page, download the `.exe`, check the checksum and start it once.
+5. Watch the **Release** workflow in the Actions tab. When it finishes, open the release page, download the setup, check the checksum and run it once.
 
 ## If something goes wrong
 

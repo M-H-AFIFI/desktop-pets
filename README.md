@@ -57,8 +57,9 @@ All of these are in **Settings** (left-click the tray icon) and cost next to not
 - **Ghost mode.** Lets every click pass through the pets, for when you want them around but out of the way.
 - **Size.** Five sizes, from tiny to chunky.
 - **Light and dark themes.** Follows Windows, or pick one. The tray menu and title bar follow along.
+- **Pet sounds.** Little sounds as the pets go about their day: a whistle when they fall, a bump when they land, a cheer when your coding tool is done. Switch them off, or pick quiet, medium or loud, under Settings → General.
 - **Start with Windows.** One switch; it only writes a single value under your user's `Run` key.
-- **Update check.** Once at start-up (and once a day) the app asks GitHub whether there's a newer release and, if there is, offers it in the tray and in Settings → About. You can turn this off.
+- **Updates.** Once at start-up (and once a day) the app asks GitHub whether there's a newer release. If there is, choose **Update now** in the tray notice, the tray menu or Settings → About. The app downloads the new installer, checks it against the release's SHA-256 checksum, closes, updates and opens again, keeping your pets and settings. You can turn the check off.
 
 ## Memory use
 
@@ -78,17 +79,21 @@ The CI job starts the app, waits, fakes a Claude Code session, opens Settings, a
 
 ## Install
 
-1. Download `desktop-pets-vX.Y.Z-windows-x64.exe` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest).
-2. Put it somewhere it can stay, for example `%LOCALAPPDATA%\Programs\Desktop Pets\`.
-3. Double-click it.
+1. Download `desktop-pets-vX.Y.Z-setup.exe` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest).
+2. Run it. Setup explains what Desktop Pets does, then lets you choose whether to start it with Windows and add a desktop shortcut. It installs for your user only, into `%LOCALAPPDATA%\Programs\Desktop Pets`, so it doesn't need administrator rights.
+3. Desktop Pets opens when setup finishes, and it's in the Start menu from then on.
 
-The `.exe` isn't code-signed yet, so SmartScreen may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. Each release lists a SHA-256 checksum if you'd like to check the download first:
+The installer isn't code-signed yet, so SmartScreen may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. Each release lists SHA-256 checksums if you'd like to check the download first:
 
 ```powershell
-Get-FileHash .\desktop-pets-v1.1.0-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\desktop-pets-v1.2.0-setup.exe -Algorithm SHA256
 ```
 
-To uninstall, quit from the tray menu, turn off "Start with Windows" first if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
+To uninstall, open **Settings → Apps → Installed apps** in Windows, find Desktop Pets and choose **Uninstall**. It removes the app, its shortcuts and the "Start with Windows" entry, then asks whether to delete your settings in `%APPDATA%\desktop-pets` too.
+
+**Portable copy.** Each release also has `desktop-pets-vX.Y.Z-windows-x64.exe`, a single file that runs without installing. Put it somewhere it can stay and double-click it. If you choose **Update now** in a portable copy, it installs Desktop Pets the usual way and opens the installed copy, so you can delete the portable `.exe` afterwards. To remove it, quit from the tray menu, turn off "Start with Windows" if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
+
+**Coming from 1.1.0?** 1.1.0 can't install updates by itself, so run the 1.2.0 setup once. If you were using the portable `.exe`, you can delete it afterwards, and copy the coding buddy setup again from Settings → Coding so the hooks point to the installed copy.
 
 ## Using it
 
@@ -150,7 +155,7 @@ OpenCode uses plugins rather than command hooks, so the setup is a small JavaScr
 
 Add the `hooks:` block to `~/.hermes/config.yaml` (merge it with any hooks you already have). The first time each hook runs, Hermes asks whether to allow it; say yes once and it remembers. The pet works through model and tool calls, asks for attention on approval requests, and celebrates when a turn finishes.
 
-If you move the `.exe`, copy the setup again so the path in the hooks is right.
+If you move the `.exe`, or switch from the portable copy to the installed one, copy the setup again so the path in the hooks is right.
 
 ## Building from source
 

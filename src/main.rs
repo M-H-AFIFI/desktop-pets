@@ -13,6 +13,7 @@ mod music;
 mod pet;
 mod raster;
 mod rng;
+mod sha256;
 mod sound;
 mod sprite;
 mod version;
