@@ -1,5 +1,5 @@
 ; Setup for Desktop Pets. Built by the release workflow with Inno Setup 6:
-;   ISCC /DAppVersion=1.2.0 installer\desktop-pets.iss
+;   ISCC /DAppVersion=1.3.0 installer\desktop-pets.iss
 ; It installs for the current user only, so it never asks for admin rights,
 ; and the app's own updates run it quietly over the top of an install.
 

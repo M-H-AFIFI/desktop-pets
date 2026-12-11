@@ -39,7 +39,9 @@ Personality isn't just the bio. Each pet has its own walking speed, energy, slee
 - **Notice you.** Move the mouse near a pet and it looks up; some come over, Pip hides. Click a pet to pet it and you'll get hearts. Drag one anywhere and drop it, even onto another monitor.
 - **Work when you work.** Connect Claude Code, Codex, Antigravity, OpenCode or Hermes Agent and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done.
 - **Dance to your music.** Play a song or a video and the pets start bopping along, hopping on the beat and sending up little music notes. When the sound stops, they go back to what they were doing.
-- **Play with you.** Wiggle the cursor near a pet and it crouches, wiggles and pounces.
+- **Play with you.** Wiggle the cursor near a pet and it crouches, wiggles and pounces. Double-click a pet for a trick, click it a few times quickly to tickle it, or toss it and watch it bounce.
+- **Play on their own.** They bounce a ball on their heads, chase butterflies, get the zoomies, sneeze, and stretch after a nap. Two pets that meet sometimes play tag.
+- **Play with the taskbar.** Pets duck down behind the taskbar and pop up somewhere else, jump when you click the taskbar near them, and look up when an app flashes for your attention. Turn on Ring the hour and a pet rings a little bell on every hour.
 - **Keep you company.** Step away from the computer and the pets curl up for a nap. Come back and they wake up and run over to say hi. After a long stretch of work, one of them throws you a little celebration.
 - **Get sleepy at night.** Late in the evening they nap more and move less.
 - **Say hello.** Two pets that bump into each other on the same taskbar stop to greet.
@@ -86,20 +88,20 @@ The CI job starts the app, waits, fakes a Claude Code session, opens Settings, a
 The installer isn't code-signed yet, so SmartScreen may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. Each release lists SHA-256 checksums if you'd like to check the download first:
 
 ```powershell
-Get-FileHash .\desktop-pets-v1.2.0-setup.exe -Algorithm SHA256
+Get-FileHash .\desktop-pets-v1.3.0-setup.exe -Algorithm SHA256
 ```
 
 To uninstall, open **Settings → Apps → Installed apps** in Windows, find Desktop Pets and choose **Uninstall**. It removes the app, its shortcuts and the "Start with Windows" entry, then asks whether to delete your settings in `%APPDATA%\desktop-pets` too.
 
 **Portable copy.** Each release also has `desktop-pets-vX.Y.Z-windows-x64.exe`, a single file that runs without installing. Put it somewhere it can stay and double-click it. If you choose **Update now** in a portable copy, it installs Desktop Pets the usual way and opens the installed copy, so you can delete the portable `.exe` afterwards. To remove it, quit from the tray menu, turn off "Start with Windows" if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
 
-**Coming from 1.1.0?** 1.1.0 can't install updates by itself, so run the 1.2.0 setup once. If you were using the portable `.exe`, you can delete it afterwards, and copy the coding buddy setup again from Settings → Coding so the hooks point to the installed copy.
+**Coming from 1.1.0?** 1.1.0 can't install updates by itself, so run the latest setup once. If you were using the portable `.exe`, you can delete it afterwards, and copy the coding buddy setup again from Settings → Coding so the hooks point to the installed copy.
 
 ## Using it
 
 - **Left-click the tray icon** to open Settings.
-- **Right-click the tray icon** (or a pet) for the quick menu: choose pets, pick a coding buddy, give treats, pause, quit.
-- **Click a pet** to pet it. **Drag** to move it.
+- **Right-click the tray icon** (or a pet) for the quick menu: choose pets, pick a coding buddy, give treats, call them over, start play time, pause, quit.
+- **Click a pet** to pet it. **Double-click** for a trick. **Drag** to move it, and let go mid-swing to toss it.
 
 Settings live in `%APPDATA%\desktop-pets\config.ini`. It's plain text with comments, so you can also edit it by hand while the app is closed.
 

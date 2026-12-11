@@ -13,7 +13,9 @@ use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::UI::HiDpi::*;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, ReleaseCapture, SetCapture, LASTINPUTINFO};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetLastInputInfo, ReleaseCapture, SetCapture, LASTINPUTINFO, VK_LBUTTON,
+};
 use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -51,6 +53,13 @@ const TOOL_PET_LINGER: f32 = 20.0;
 const AWAY_AFTER: f32 = 300.0;
 /// A little cheer after this much steady work, in seconds.
 const CHEER_AFTER: f32 = 25.0 * 60.0;
+/// A window in the taskbar flashing for attention (not in windows-sys).
+const HSHELL_FLASH: usize = 0x8006;
+/// The pets look up at a flashing app at most this often, in seconds.
+const NOTICE_EVERY: f32 = 20.0;
+/// A game of tag ends after this many turns of being "it", or this long.
+const TAG_SWAPS: u32 = 4;
+const TAG_SECS: f32 = 14.0;
 
 // menu command ids
 const CMD_PET: usize = 1000;
@@ -62,6 +71,8 @@ const CMD_PAUSE: usize = 2001;
 const CMD_SETTINGS: usize = 2002;
 const CMD_UPDATE: usize = 2003;
 const CMD_QUIT: usize = 2004;
+const CMD_CALL: usize = 2005;
+const CMD_PLAY: usize = 2006;
 
 #[derive(Clone, PartialEq)]
 pub enum UpdateState {
@@ -159,6 +170,27 @@ pub struct App {
     away: bool,
     /// seconds of steady work since the last cheer
     active_t: f32,
+    /// the message Explorer sends about taskbar buttons
+    shell_msg: u32,
+    /// seconds until the pets may look up at a flashing app again
+    notice_t: f32,
+    /// the left mouse button was down last frame
+    mouse_down: bool,
+    /// the hour the bell last rang for
+    chimed: Option<u16>,
+    /// two pets about to start a game of tag, and how soon
+    tag_soon: Option<(String, String, f32)>,
+    tag: Option<Tag>,
+}
+
+/// A game of tag between two pets, found by their ids.
+struct Tag {
+    a: String,
+    b: String,
+    t: f32,
+    /// time since the last swap, so the two don't swap back at once
+    cool: f32,
+    swaps: u32,
 }
 
 static mut APP: *mut App = null_mut();
@@ -254,10 +286,20 @@ pub fn run() {
             quiet_t: 0.0,
             away: false,
             active_t: 0.0,
+            shell_msg: 0,
+            notice_t: 0.0,
+            mouse_down: false,
+            chimed: Some(util::local_time().0),
+            tag_soon: None,
+            tag: None,
         });
         APP = Box::into_raw(boxed);
 
         let a = app().unwrap();
+        // to hear about apps flashing in the taskbar
+        if RegisterShellHookWindow(host) != 0 {
+            a.shell_msg = RegisterWindowMessageW(wide("SHELLHOOK").as_ptr());
+        }
         theme::set_menu_mode(a.dark);
         tray::add(host, icon, &a.tip());
         a.sync_pets();
@@ -533,6 +575,11 @@ impl App {
         let (music, beat) = self.listen(dt);
         let wander = self.cfg.does(Behavior::Wander);
         let playful = self.cfg.does(Behavior::Play);
+        let play_alone = self.cfg.does(Behavior::PlayAlone);
+        let peek = self.cfg.does(Behavior::Peek);
+        let taskbar = self.cfg.does(Behavior::Taskbar);
+        let clicked = self.clicked_elsewhere(cursor);
+        self.notice_t = (self.notice_t - dt).max(0.0);
         for i in 0..self.pets.len() {
             let tool = self.tool_state_for(&self.pets[i].pet.id.clone(), now);
             let size = self.cfg.size;
@@ -557,6 +604,10 @@ impl App {
                 beat,
                 wander,
                 playful,
+                play_alone,
+                peek,
+                taskbar,
+                click: clicked.then_some((cursor.x as f32, p.floor.y - cursor.y as f32)),
             };
             p.pet.tick(&world);
             self.render(i);
@@ -564,8 +615,158 @@ impl App {
         if self.cfg.does(Behavior::Greet) {
             self.greetings();
         }
+        self.play_tag(dt);
         self.break_reminder(dt);
         self.speak(now);
+    }
+
+    /// A fresh left click this frame that didn't land on a pet.
+    fn clicked_elsewhere(&mut self, cursor: POINT) -> bool {
+        let down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } as u16 & 0x8000 != 0;
+        let pressed = down && !self.mouse_down;
+        self.mouse_down = down;
+        pressed
+            && !self.pets.iter().any(|p| p.dragging || p.press.is_some() || p.canvas.alpha_at(cursor.x - p.pos.0, cursor.y - p.pos.1) > 0)
+    }
+
+    /// Runs a game of tag: tells each pet where the other is, swaps who's
+    /// "it" when they touch, and ends it after a few turns.
+    fn play_tag(&mut self, dt: f32) {
+        if let Some((a, b, t)) = &mut self.tag_soon {
+            *t -= dt;
+            if *t <= 0.0 {
+                let (a, b) = (a.clone(), b.clone());
+                self.tag_soon = None;
+                self.start_tag(&a, &b);
+            }
+        }
+        let Some(g) = &mut self.tag else { return };
+        g.t += dt;
+        g.cool += dt;
+        let ia = self.pets.iter().position(|p| p.pet.id == g.a);
+        let ib = self.pets.iter().position(|p| p.pet.id == g.b);
+        let (Some(ia), Some(ib)) = (ia, ib) else {
+            self.end_tag();
+            return;
+        };
+        let (xa, xb) = (self.pets[ia].pet.x, self.pets[ib].pet.x);
+        self.pets[ia].pet.buddy_at(xb);
+        self.pets[ib].pet.buddy_at(xa);
+        let same_floor = self.pets[ia].floor == self.pets[ib].floor;
+        if !same_floor || self.pets[ia].pet.in_tag().is_none() || self.pets[ib].pet.in_tag().is_none() {
+            self.end_tag();
+            return;
+        }
+        let s = self.pets[ia].floor.scale;
+        if (xa - xb).abs() < 10.0 * s && g.cool > 0.8 {
+            g.cool = 0.0;
+            g.swaps += 1;
+            self.pets[ia].pet.swap_tag();
+            self.pets[ib].pet.swap_tag();
+        }
+        if let Some(g) = &self.tag {
+            if g.swaps >= TAG_SWAPS || g.t >= TAG_SECS {
+                self.end_tag();
+            }
+        }
+    }
+
+    /// Starts a game of tag between two pets on the same floor, if both
+    /// are free to play. The one on the left is "it".
+    fn start_tag(&mut self, a: &str, b: &str) -> bool {
+        if self.tag.is_some() {
+            return false;
+        }
+        let ia = self.pets.iter().position(|p| p.pet.id == a);
+        let ib = self.pets.iter().position(|p| p.pet.id == b);
+        let (Some(ia), Some(ib)) = (ia, ib) else { return false };
+        if self.pets[ia].floor != self.pets[ib].floor || !self.pets[ia].pet.can_play() || !self.pets[ib].pet.can_play() {
+            return false;
+        }
+        let (xa, xb) = (self.pets[ia].pet.x, self.pets[ib].pet.x);
+        let a_it = self.rng.chance(0.5);
+        self.pets[ia].pet.tag(a_it, xb);
+        self.pets[ib].pet.tag(!a_it, xa);
+        self.tag = Some(Tag { a: a.to_string(), b: b.to_string(), t: 0.0, cool: 0.0, swaps: 0 });
+        true
+    }
+
+    fn end_tag(&mut self) {
+        if let Some(g) = self.tag.take() {
+            for p in &mut self.pets {
+                if p.pet.id == g.a || p.pet.id == g.b {
+                    p.pet.end_tag();
+                }
+            }
+        }
+    }
+
+    /// Something in the taskbar is flashing for attention: a pet looks up.
+    fn app_flashed(&mut self) {
+        if !self.cfg.does(Behavior::Taskbar) || self.paused || self.hidden || self.notice_t > 0.0 || self.pets.is_empty() {
+            return;
+        }
+        self.notice_t = NOTICE_EVERY;
+        let free: Vec<usize> = (0..self.pets.len()).filter(|&i| !self.pets[i].dragging).collect();
+        if free.is_empty() {
+            return;
+        }
+        let i = free[(self.rng.next_u64() % free.len() as u64) as usize];
+        self.pets[i].pet.notice();
+    }
+
+    /// On the hour, one pet walks over toward the clock and rings a bell.
+    fn ring_the_hour(&mut self) {
+        let (hour, minute) = util::local_time();
+        if minute != 0 {
+            return;
+        }
+        if self.chimed == Some(hour) || !self.cfg.does(Behavior::Chime) || self.paused || self.hidden || self.pets.is_empty() {
+            self.chimed = Some(hour);
+            return;
+        }
+        self.chimed = Some(hour);
+        let i = (self.rng.next_u64() % self.pets.len() as u64) as usize;
+        let p = &mut self.pets[i];
+        let s = p.floor.scale;
+        let half = self.sheets[p.sheet].size().0 as f32 * s / 2.0;
+        p.pet.chime(p.floor.right - half - 10.0 * s);
+    }
+
+    /// Everyone runs over to where the cursor is.
+    pub fn call_over(&mut self) {
+        let cx = self.cursor.x as f32;
+        self.end_tag();
+        for p in &mut self.pets {
+            p.pet.come(cx);
+        }
+    }
+
+    /// Two pets that share a floor play tag; otherwise everyone plays a game
+    /// of their own.
+    pub fn play_time(&mut self) {
+        self.end_tag();
+        self.tag_soon = None;
+        if self.cfg.does(Behavior::PlayTogether) {
+            for i in 0..self.pets.len() {
+                for j in i + 1..self.pets.len() {
+                    if self.pets[i].floor == self.pets[j].floor {
+                        let (a, b) = (self.pets[i].pet.id.clone(), self.pets[j].pet.id.clone());
+                        if self.start_tag(&a, &b) {
+                            for (k, p) in self.pets.iter_mut().enumerate() {
+                                if k != i && k != j {
+                                    p.pet.play_now();
+                                }
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        for p in &mut self.pets {
+            p.pet.play_now();
+        }
     }
 
     /// Plays what the pets want to say this frame, if sounds are on.
@@ -673,6 +874,7 @@ impl App {
         }
         self.set_hidden(busy);
         self.companion();
+        self.ring_the_hour();
 
         self.activity.prune(now);
         // coding tool pets come out when their tool gets busy and go back in
@@ -725,6 +927,9 @@ impl App {
                     let (ax, bx) = (a.pet.x, b.pet.x);
                     a.pet.greet(bx, s);
                     b.pet.greet(ax, s);
+                    if self.cfg.does(Behavior::PlayTogether) && self.tag.is_none() && self.tag_soon.is_none() && self.rng.chance(0.4) {
+                        self.tag_soon = Some((a.pet.id.clone(), b.pet.id.clone(), 1.7));
+                    }
                 }
             }
         }
@@ -757,8 +962,9 @@ impl App {
         let sheet = &self.sheets[p.sheet];
         let s = p.floor.scale;
         let (sw, sh) = sheet.size();
-        let w = ((sw + 16) as f32 * s) as i32;
-        let h = ((sh + 28) as f32 * s) as i32;
+        // room on each side for toys and butterflies, and above for hops and stars
+        let w = ((sw + 36) as f32 * s) as i32;
+        let h = ((sh + 30) as f32 * s) as i32;
         let mut pose = p.pet.pose();
         // pets without dance moves of their own dance with their happy hop
         if pose.anim == "dance" && !sheet.has("dance") {
@@ -766,7 +972,10 @@ impl App {
         }
         let anim = sheet.anim(pose.anim);
         let fi = frame_index(anim.ms, anim.frames.len(), pose.t);
-        let shadow = (1.0 - pose.y / (24.0 * s)).clamp(0.0, 1.0);
+        // below zero the pet is ducking behind the taskbar: the window stays on
+        // the floor and the part that's gone down is cut off
+        let sink = (-pose.y).max(0.0);
+        let shadow = if sink > 0.0 { 1.0 - sink / (sh as f32 * s * 0.4) } else { 1.0 - pose.y / (24.0 * s) }.clamp(0.0, 1.0);
 
         let mut hsh = DefaultHasher::new();
         pose.anim.hash(&mut hsh);
@@ -777,6 +986,7 @@ impl App {
         hash_f(&mut hsh, pose.alpha, 40.0);
         hash_f(&mut hsh, shadow, 20.0);
         hash_f(&mut hsh, s, 1.0);
+        hash_f(&mut hsh, sink, 1.0);
         for f in &p.pet.fx {
             let a = fx_sheet.anim(f.kind.anim());
             (f.kind as u8).hash(&mut hsh);
@@ -788,7 +998,7 @@ impl App {
         let key = hsh.finish();
 
         let x = (pose.x - w as f32 / 2.0).round() as i32;
-        let y = (p.floor.y - pose.y.round() - h as f32) as i32;
+        let y = (p.floor.y - pose.y.max(0.0).round() - h as f32) as i32;
 
         if key != p.key || (w, h) != p.size {
             p.key = key;
@@ -800,7 +1010,7 @@ impl App {
                 c.ellipse(w as f32 / 2.0, h as f32, sw as f32 * s * 0.36, 2.2 * s, (a << 24) | 0x1a1420);
             }
             let left = (w as f32 - sw as f32 * s) / 2.0;
-            let bottom = h as f32;
+            let bottom = h as f32 + sink.round();
             c.sprite(&anim.frames[fi], &sheet.palette, left, bottom, s, pose.sx, pose.sy, pose.flip, pose.alpha);
             let top = bottom - sh as f32 * s * pose.sy;
             for f in &p.pet.fx {
@@ -931,6 +1141,9 @@ impl App {
 
     fn quit(&mut self) {
         self.sfx.stop();
+        if self.shell_msg != 0 {
+            unsafe { DeregisterShellHookWindow(self.host) };
+        }
         self.save_state();
         tray::remove(self.host);
         if let Some(s) = &self.settings {
@@ -988,6 +1201,9 @@ pub fn show_menu() {
 
         append(menu, MF_SEPARATOR, 0, "");
         append(menu, MF_STRING, CMD_TREAT, "Give everyone a treat");
+        let none = if a.pets.is_empty() || a.paused { MF_GRAYED } else { 0 };
+        append(menu, MF_STRING | none, CMD_CALL, "Call them over");
+        append(menu, MF_STRING | none, CMD_PLAY, "Play time");
         append(menu, MF_STRING, CMD_PAUSE, if a.paused { "Resume" } else { "Pause" });
         append(menu, MF_STRING, CMD_SETTINGS, "Settings…");
         match &a.update {
@@ -1016,6 +1232,8 @@ pub fn show_menu() {
     let Some(a) = app() else { return };
     match cmd {
         CMD_TREAT => a.give_treats(),
+        CMD_CALL => a.call_over(),
+        CMD_PLAY => a.play_time(),
         CMD_PAUSE => {
             let p = !a.paused;
             a.set_paused(p);
@@ -1139,6 +1357,12 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_QUERYENDSESSION => 1,
         WM_ENDSESSION => {
             a.save_state();
+            0
+        }
+        _ if msg == a.shell_msg && msg != 0 => {
+            if wp == HSHELL_FLASH {
+                a.app_flashed();
+            }
             0
         }
         _ if msg == a.taskbar_created && msg != 0 => {

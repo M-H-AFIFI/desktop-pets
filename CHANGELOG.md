@@ -6,6 +6,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-11
+
+Lots more to do: tricks, games, and pets that play with the taskbar.
+
+### Added
+
+- Tricks. Double-click a pet and it does a little trick: a spin, a big jump with stars, a wiggle, or a crouch and a twirl.
+- Tickles. Click a pet a few times quickly and it giggles and wriggles.
+- Bouncy tosses. Throw a pet and it bounces when it lands. Drop it from high up and it sits there a little dizzy for a moment.
+- Games of their own: bouncing a ball on their head, chasing butterflies and running around with the zoomies.
+- Tag. Two pets that meet sometimes start a game of tag and chase each other along the taskbar.
+- Hide and peek. Pets duck down behind the taskbar, sneak along under it and pop up somewhere else. They duck again if your cursor comes too close.
+- Pets notice the taskbar. They jump when you click the taskbar near them, and one looks up when an app flashes for your attention.
+- Ring the hour. Turn it on and, on every hour, a pet walks over toward the clock and rings a little bell. It's off unless you switch it on.
+- New little moments: sneezes, big stretches and yawns after a nap, and looking around with a question mark.
+- Two new items in the tray menu: **Call them over**, which brings everyone running to your cursor, and **Play time**, which starts a game.
+- New sounds to go with all of it: a whee, a giggle, a sneeze, a yawn, a pop and a tap.
+- Five new switches under Settings → Activities: play on their own, play tag together, hide in the taskbar, notice the taskbar, and ring the hour.
+
+### Changed
+
+- The Activities page lays its switches out in two columns, so they all fit without scrolling.
+
 ## [1.2.0] - 2026-12-11
 
 Two new friends, little voices, and updates that install themselves.
@@ -65,7 +88,8 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/M-H-AFIFI/desktop-pets/releases/tag/v1.0.0

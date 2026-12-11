@@ -66,7 +66,7 @@ enum Hit {
     CheckUpdates,
     Releases,
     WhatsNew,
-    BringNew,
+    PlayNow,
     GotIt,
 }
 
@@ -613,23 +613,34 @@ fn draw_activities(ui: &mut Ui, a: &App) {
     let pal = ui.pal;
     let x = MARGIN;
     let w = W - 2.0 * MARGIN;
-    let right = x + w - 20.0;
     let mut y = 140.0;
     ui.left(x + 4.0, y, 400.0, 22.0, "What your pets do", Font::Heading, pal.text);
     ui.left(x + 4.0, y + 22.0, w, 20.0, "Turn each of these on or off. It changes right away for every pet.", Font::Small, pal.subtext);
     y += 50.0;
-    let row = 56.0;
-    ui.card(x, y, w, row * Behavior::ALL.len() as f32);
-    for (n, b) in Behavior::ALL.into_iter().enumerate() {
-        let ry = y + row * n as f32;
-        if n > 0 {
-            ui.divider(x + 20.0, ry, w - 40.0);
-        }
-        ui.left(x + 20.0, ry + 8.0, w - 120.0, 22.0, b.title(), Font::Body, pal.text);
-        ui.left(x + 20.0, ry + 29.0, w - 120.0, 18.0, b.about(), Font::Small, pal.subtext);
-        ui.toggle(right - 40.0, ry + 17.0, a.cfg.does(b), Hit::Does(b));
+    // two columns, read across: each switch sits at the right of its own cell
+    let rows = Behavior::ALL.len().div_ceil(2);
+    let row = 66.0;
+    let col = w / 2.0;
+    ui.card(x, y, w, row * rows as f32);
+    for r in 1..rows {
+        ui.divider(x + 20.0, y + row * r as f32, w - 40.0);
     }
-    y += row * Behavior::ALL.len() as f32 + 12.0;
+    ui.c.fill_rect(
+        ((x + col) * ui.k) as i32,
+        ((y + 14.0) * ui.k) as i32,
+        ui.k.max(1.0) as i32,
+        ((row * rows as f32 - 28.0) * ui.k) as i32,
+        pal.border,
+    );
+    for (n, b) in Behavior::ALL.into_iter().enumerate() {
+        let cx = x + col * (n % 2) as f32;
+        let ry = y + row * (n / 2) as f32;
+        let tw = col - 20.0 - 40.0 - 36.0;
+        ui.left(cx + 20.0, ry + 10.0, tw, 22.0, b.title(), Font::Body, pal.text);
+        ui.text(cx + 20.0, ry + 32.0, tw, 32.0, b.about(), Font::Small, pal.subtext, DT_LEFT | DT_WORDBREAK);
+        ui.toggle(cx + col - 20.0 - 40.0, ry + 22.0, a.cfg.does(b), Hit::Does(b));
+    }
+    y += row * rows as f32 + 12.0;
     ui.text(
         x + 4.0,
         y,
@@ -653,51 +664,50 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
         y + 28.0,
         w,
         20.0,
-        "Two new friends, little voices for everyone, and updates that install themselves.",
+        "Your pets have a lot more to do, with you, with each other and with the taskbar.",
         Font::Small,
         pal.subtext,
     );
     y += 62.0;
 
-    // Olive and Lumi
+    // a pet playing ball, with a butterfly going past
     let ch = 150.0;
     ui.card(x, y, w, ch);
     let k = ui.k;
-    ui.c.circle((x + 100.0) * k, (y + ch / 2.0) * k, 62.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
-    for (id, dx) in [("olive", -28.0), ("lumi", 30.0)] {
-        if let Some(i) = a.sheet_index(id) {
-            let sheet = &a.sheets[i];
-            ui.sprite(frame(sheet.anim("happy"), t + dx / 100.0), &sheet.palette, x + 100.0 + dx, y + ch / 2.0 + 34.0, 3.0, 1.0);
-        }
+    let (mx, my) = (x + 100.0, y + ch / 2.0);
+    ui.c.circle(mx * k, my * k, 62.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
+    if let Some(sheet) = a.sheets.iter().find(|s| a.cfg.pets.contains(&s.id)).or(a.sheets.first()) {
+        ui.sprite(frame(sheet.anim("happy"), t), &sheet.palette, mx, my + 38.0, 3.0, 1.0);
     }
+    let bounce = (t * 3.2).sin().abs();
+    ui.sprite(frame(a.fx.anim("ball"), t), &a.fx.palette, mx + 2.0, my - 22.0 - bounce * 16.0, 3.0, 1.0);
+    ui.sprite(
+        frame(a.fx.anim("butterfly"), t),
+        &a.fx.palette,
+        mx + 44.0 + (t * 1.3).sin() * 6.0,
+        my - 30.0 + (t * 2.1).sin() * 5.0,
+        3.0,
+        1.0,
+    );
     let tx = x + 190.0;
-    ui.left(tx, y + 22.0, w - 210.0, 24.0, "Meet Olive and Lumi", Font::Heading, pal.text);
+    ui.left(tx, y + 22.0, w - 210.0, 24.0, "Your pets want to play", Font::Heading, pal.text);
     ui.text(
         tx,
         y + 48.0,
         w - 220.0,
         40.0,
-        "Olive is a sleepy little owl with big round eyes. Lumi is a cheerful pink axolotl who wiggles her frilly gills.",
+        "Double-click a pet for a trick, tickle it with quick clicks, or toss it and watch it bounce. They play ball, chase butterflies and play tag.",
         Font::Body,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
     );
-    let missing = NEW_PETS.iter().filter(|id| a.sheet_index(id).is_some() && !a.cfg.pets.iter().any(|p| p == *id)).count();
-    if missing == 0 {
-        ui.left(tx, y + 98.0, 300.0, 32.0, "They're already on your desktop.", Font::Small, pal.subtext);
-    } else {
-        ui.button(tx, y + 98.0, 170.0, if missing == 1 { "Bring them both out" } else { "Bring them out" }, Hit::BringNew, true);
-    }
+    ui.button(tx, y + 98.0, 140.0, "Play time", Hit::PlayNow, true);
     y += ch + 14.0;
 
     let rows = [
-        ("note", "Pets make little sounds", "A whistle when they fall, a bump when they land, a cheer when your work is done."),
-        (
-            "sparkle",
-            "Updates install themselves",
-            "Choose Update now and the new version installs. Your pets and settings stay as they are.",
-        ),
-        ("heart", "A proper installer", "A Start menu entry, Start with Windows, and an uninstaller in Windows' list of apps."),
+        ("question", "Hide and peek", "Pets duck behind the taskbar and pop up somewhere else, and jump at clicks on it nearby."),
+        ("bell", "They notice your apps", "A pet looks up when an app flashes in the taskbar. Ring the hour adds a little bell."),
+        ("heart", "Call them over", "Right-click the tray icon and choose Call them over, and everyone runs to your cursor."),
     ];
     let row = 62.0;
     ui.card(x, y, w, row * rows.len() as f32);
@@ -713,11 +723,8 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
     }
     y += row * rows.len() as f32 + 18.0;
     ui.button(x + w - 140.0, y, 140.0, "Got it", Hit::GotIt, true);
-    ui.button(x + w - 140.0 - 12.0 - 170.0, y, 170.0, "Sound settings", Hit::Tab(Tab::General), false);
+    ui.button(x + w - 140.0 - 12.0 - 170.0, y, 170.0, "Activity settings", Hit::Tab(Tab::Activities), false);
 }
-
-/// The pets this version brings, offered on the "What's new" page.
-const NEW_PETS: [&str; 2] = ["olive", "lumi"];
 
 fn draw_about(ui: &mut Ui, a: &App, t: f32) {
     let pal = ui.pal;
@@ -891,11 +898,10 @@ fn act(a: &mut App, hit: Hit) {
                 s.tab = if hit == Hit::WhatsNew { Tab::New } else { Tab::Pets };
             }
         }
-        Hit::BringNew => {
-            for id in NEW_PETS {
-                if a.sheet_index(id).is_some() && !a.cfg.pets.iter().any(|p| p == id) {
-                    a.toggle_pet(id);
-                }
+        Hit::PlayNow => {
+            a.play_time();
+            if let Some(s) = &mut a.settings {
+                s.tab = Tab::Pets;
             }
         }
     }

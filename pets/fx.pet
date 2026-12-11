@@ -1,4 +1,5 @@
-# Little effects drawn above the pets: hearts, sleep z's, thought bubbles.
+# Little effects drawn around the pets: hearts, sleep z's, thought bubbles,
+# and the toys and puffs they play with.
 name = fx
 
 color k 3d2f47
@@ -11,6 +12,8 @@ color e 3d2f47
 color f ff8a4c
 color b 8a5a3c
 color c e0a96d
+color g d9d4e6
+color r ff6b6b
 
 @heart 100
 .kk.kk.
@@ -117,3 +120,95 @@ kcbcck
 kzzzk.
 kzzzk.
 .kkk..
+
+@star 100
+...k...
+..kyk..
+kkkykkk
+kyyFyyk
+.kyyyk.
+kyk.kyk
+kk...kk
+
+@puff 90
+.......
+..gg...
+.gwwg..
+..gg...
+.......
+
+..gg...
+.gwwgg.
+gwwwwwg
+.gwwwg.
+..ggg..
+
+.g..g..
+g.....g
+.......
+g.....g
+..g.g..
+
+@butterfly 120
+kk...kk
+kpk.kpk
+kzpkpzk
+.kpkpk.
+..k.k..
+
+..k.k..
+..kkk..
+.kpkpk.
+.kzkzk.
+..k.k..
+
+@ball 100
+.kkk.
+krwrk
+kwrrk
+krrrk
+.kkk.
+
+@dizzy 110
+.y.....z.
+yFy...zwz
+.y.....z.
+
+....y....
+...yFy...
+....y....
+
+.z.....y.
+zwz...yFy
+.z.....y.
+
+....z....
+...zwz...
+....z....
+
+@question 100
+.kkk.
+kyyyk
+kkkyk
+.kyyk
+.kyk.
+.kkk.
+.kyk.
+.kkk.
+
+@bell 160
+...k...
+..kyk..
+.kyyyk.
+.kyyyk.
+kyyyyyk
+kkkkkkk
+...k...
+
+...k...
+..kyk..
+.kyyyk.
+.kyyFk.
+kyyyyyk
+kkkkkkk
+..k....

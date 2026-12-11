@@ -35,11 +35,23 @@ pub enum Sound {
     Ding,
     /// You're back after a while away.
     Welcome,
+    /// Did a trick.
+    Whee,
+    /// Tickled with a flurry of clicks.
+    Giggle,
+    /// Achoo.
+    Sneeze,
+    /// A big stretch after a nap.
+    Yawn,
+    /// Popped back up out of the taskbar.
+    Pop,
+    /// Bounced a ball off its head.
+    Tap,
 }
 
 impl Sound {
     #[cfg(test)]
-    pub const ALL: [Sound; 13] = [
+    pub const ALL: [Sound; 19] = [
         Sound::Boop,
         Sound::Wake,
         Sound::Pickup,
@@ -53,14 +65,20 @@ impl Sound {
         Sound::Cheer,
         Sound::Ding,
         Sound::Welcome,
+        Sound::Whee,
+        Sound::Giggle,
+        Sound::Sneeze,
+        Sound::Yawn,
+        Sound::Pop,
+        Sound::Tap,
     ];
 
     /// When two sounds want to play at once, the bigger moment wins.
     pub fn priority(self) -> u8 {
         match self {
-            Sound::Boop => 1,
-            Sound::Hello | Sound::Wake | Sound::Boing => 2,
-            Sound::Pickup | Sound::Land | Sound::Munch => 3,
+            Sound::Boop | Sound::Tap => 1,
+            Sound::Hello | Sound::Wake | Sound::Boing | Sound::Pop | Sound::Yawn => 2,
+            Sound::Pickup | Sound::Land | Sound::Munch | Sound::Whee | Sound::Giggle | Sound::Sneeze => 3,
             Sound::Fall | Sound::Thud | Sound::Welcome => 4,
             Sound::Cheer | Sound::Ding | Sound::Chime => 5,
         }
@@ -131,6 +149,33 @@ impl Sound {
                     let len = if i == 4 { 0.16 } else { 0.06 };
                     s.tone(i as f32 * 0.055, len, f * p, f * p, 0.35, Wave::Soft);
                 }
+            }
+            Sound::Whee => {
+                s.vibrato_wave(0.0, 0.34, 480.0 * p, 1500.0 * p, 0.42, 7.0, 0.03, Wave::Soft);
+            }
+            Sound::Giggle => {
+                // a run of little "hee"s, each a touch higher
+                for i in 0..5 {
+                    let f = (900.0 + i as f32 * 60.0) * p;
+                    s.tone(i as f32 * 0.075, 0.06, f, f * 1.25, 0.36, Wave::Soft);
+                }
+            }
+            Sound::Sneeze => {
+                // the breath in, then the "choo"
+                s.vibrato_wave(0.0, 0.2, 420.0 * p, 760.0 * p, 0.22, 11.0, 0.02, Wave::Soft);
+                s.noise(0.22, 0.12, 0.45, 0.35);
+                s.tone(0.22, 0.12, 980.0 * p, 520.0 * p, 0.32, Wave::Soft);
+            }
+            Sound::Yawn => {
+                s.vibrato_wave(0.0, 0.6, 560.0 * p, 300.0 * p, 0.3, 5.0, 0.015, Wave::Soft);
+            }
+            Sound::Pop => {
+                s.tone(0.0, 0.05, 320.0 * p, 900.0 * p, 0.5, Wave::Sine);
+                s.tone(0.05, 0.07, 900.0 * p, 1250.0 * p, 0.3, Wave::Soft);
+            }
+            Sound::Tap => {
+                s.tone(0.0, 0.06, 300.0, 210.0, 0.5, Wave::Sine);
+                s.noise(0.0, 0.025, 0.12, 0.7);
             }
         }
         s.finish()

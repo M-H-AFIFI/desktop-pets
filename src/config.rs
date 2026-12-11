@@ -29,16 +29,39 @@ impl Theme {
 pub enum Behavior {
     Dance,
     Play,
-    WelcomeBack,
-    Cheer,
+    PlayAlone,
+    PlayTogether,
+    Peek,
+    Taskbar,
     Greet,
+    Cheer,
+    WelcomeBack,
     Wander,
     NightNaps,
+    Chime,
 }
 
 impl Behavior {
-    pub const ALL: [Behavior; 7] =
-        [Behavior::Dance, Behavior::Play, Behavior::WelcomeBack, Behavior::Cheer, Behavior::Greet, Behavior::Wander, Behavior::NightNaps];
+    /// In the order the settings show them, two to a row.
+    pub const ALL: [Behavior; 12] = [
+        Behavior::Dance,
+        Behavior::Play,
+        Behavior::PlayAlone,
+        Behavior::PlayTogether,
+        Behavior::Peek,
+        Behavior::Taskbar,
+        Behavior::Greet,
+        Behavior::Cheer,
+        Behavior::WelcomeBack,
+        Behavior::Wander,
+        Behavior::NightNaps,
+        Behavior::Chime,
+    ];
+
+    /// Ringing the hour starts off, everything else starts on.
+    pub fn default_on(self) -> bool {
+        self != Behavior::Chime
+    }
 
     pub fn index(self) -> usize {
         Behavior::ALL.iter().position(|a| *a == self).unwrap_or(0)
@@ -53,6 +76,11 @@ impl Behavior {
             Behavior::Greet => "greet_each_other",
             Behavior::Wander => "wander",
             Behavior::NightNaps => "sleepy_at_night",
+            Behavior::PlayAlone => "play_on_their_own",
+            Behavior::PlayTogether => "play_tag",
+            Behavior::Peek => "hide_in_taskbar",
+            Behavior::Taskbar => "notice_taskbar",
+            Behavior::Chime => "ring_the_hour",
         }
     }
 
@@ -65,6 +93,11 @@ impl Behavior {
             Behavior::Greet => "Say hi to each other",
             Behavior::Wander => "Wander around",
             Behavior::NightNaps => "Get sleepy at night",
+            Behavior::PlayAlone => "Play on their own",
+            Behavior::PlayTogether => "Play tag together",
+            Behavior::Peek => "Hide in the taskbar",
+            Behavior::Taskbar => "Notice the taskbar",
+            Behavior::Chime => "Ring the hour",
         }
     }
 
@@ -77,6 +110,11 @@ impl Behavior {
             Behavior::Greet => "Pets that bump into each other share a heart",
             Behavior::Wander => "Stroll along the taskbar and follow the cursor around",
             Behavior::NightNaps => "Nap more often late at night",
+            Behavior::PlayAlone => "Bounce a ball, chase butterflies and get the zoomies",
+            Behavior::PlayTogether => "Pets that meet sometimes start a game of tag",
+            Behavior::Peek => "Duck down behind the taskbar and pop up somewhere else",
+            Behavior::Taskbar => "Jump at clicks nearby and look up when an app flashes",
+            Behavior::Chime => "Walk over to the clock and ring a little bell on the hour",
         }
     }
 }
@@ -135,7 +173,7 @@ impl Default for Config {
             check_updates: true,
             sounds: true,
             sound_volume: 0,
-            behaviors: [true; Behavior::ALL.len()],
+            behaviors: Behavior::ALL.map(Behavior::default_on),
         }
     }
 }
@@ -359,7 +397,7 @@ mod tests {
             check_updates: false,
             sounds: false,
             sound_volume: 2,
-            behaviors: [true, false, true, false, false, true, false],
+            behaviors: [true, false, true, false, true, false, false, true, false, true, false, true],
         };
         assert_eq!(Config::parse(&c.to_text(), &KNOWN), c);
     }

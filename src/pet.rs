@@ -11,6 +11,8 @@ use crate::rng::Rng;
 use crate::sound::Sound;
 use crate::sprite::Traits;
 
+mod play;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum State {
     Idle,
@@ -24,6 +26,27 @@ pub enum State {
     Waiting,
     /// Music or a video is playing and the pet is dancing along.
     Dance,
+    /// Showing off after a double-click.
+    Trick,
+    /// Tickled by a flurry of clicks.
+    Giggle,
+    /// Seeing stars after a big toss.
+    Dizzy,
+    /// Ducked down into the taskbar to pop up somewhere else.
+    Peek,
+    /// A burst of running back and forth.
+    Zoomies,
+    /// A big stretch and a yawn after a nap.
+    Stretch,
+    Sneeze,
+    /// Glancing around.
+    Look,
+    /// Following a butterfly.
+    Butterfly,
+    /// Bouncing a ball off its head.
+    Juggle,
+    /// A game of tag with another pet.
+    Chase,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -36,6 +59,13 @@ pub enum FxKind {
     Cup,
     Cookie,
     Note,
+    Star,
+    Puff,
+    Butterfly,
+    Ball,
+    Dizzy,
+    Question,
+    Bell,
 }
 
 impl FxKind {
@@ -50,7 +80,19 @@ impl FxKind {
             FxKind::Cup => "cup",
             FxKind::Cookie => "cookie",
             FxKind::Note => "note",
+            FxKind::Star => "star",
+            FxKind::Puff => "puff",
+            FxKind::Butterfly => "butterfly",
+            FxKind::Ball => "ball",
+            FxKind::Dizzy => "dizzy",
+            FxKind::Question => "question",
+            FxKind::Bell => "bell",
         }
+    }
+
+    /// Toys follow the pet around while it plays with them.
+    fn toy(self) -> bool {
+        matches!(self, FxKind::Ball | FxKind::Butterfly)
     }
 }
 
@@ -103,6 +145,25 @@ pub struct World {
     pub wander: bool,
     /// Pets pounce when the cursor is wiggled near them.
     pub playful: bool,
+    /// Pets start little games on their own: a ball, butterflies, zoomies.
+    pub play_alone: bool,
+    /// Pets duck into the taskbar now and then and peek back out.
+    pub peek: bool,
+    /// Pets notice clicks on the taskbar near them.
+    pub taskbar: bool,
+    /// Where the left button went down this step, if it did and not on a pet.
+    /// Below zero is on the taskbar.
+    pub click: Option<(f32, f32)>,
+}
+
+/// Something to do once a walk gets where it was going.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Arrive {
+    Nothing,
+    /// Came over because you called.
+    Come,
+    /// Ring the hour by the clock.
+    Chime,
 }
 
 /// What to draw this step.
@@ -168,6 +229,33 @@ pub struct Pet {
     wiggle: f32,
     pounce_cooldown: f32,
 
+    /// How far the pet has ducked below the taskbar edge, screen pixels.
+    sink: f32,
+    /// Which part of a multi-step action it's on.
+    step: u8,
+    /// When the current step started, seconds into the state.
+    step_t: f32,
+    trick: u8,
+    spin_t: f32,
+    /// When the last few clicks came, oldest first.
+    clicks: [f32; 4],
+    /// Bounces left after a big toss.
+    bounces: u8,
+    ball: (f32, f32),
+    ball_v: (f32, f32),
+    hits: u32,
+    hits_wanted: u32,
+    /// Which way it's running while it plays.
+    play_dir: f32,
+    puff_t: f32,
+    /// Where the other pet in a game of tag is, and who's it.
+    buddy_x: f32,
+    chasing: bool,
+    pending: Arrive,
+    startle_cooldown: f32,
+    /// You asked for play time from the tray.
+    play_soon: bool,
+
     pub fx: Vec<Fx>,
     /// Sounds to play this frame; the app empties it.
     pub sounds: Vec<Sound>,
@@ -232,6 +320,24 @@ impl Pet {
             dance_home: x,
             wiggle: 0.0,
             pounce_cooldown: 0.0,
+            sink: 0.0,
+            step: 0,
+            step_t: 0.0,
+            trick: 0,
+            spin_t: 0.0,
+            clicks: [-10.0; 4],
+            bounces: 0,
+            ball: (0.0, 0.0),
+            ball_v: (0.0, 0.0),
+            hits: 0,
+            hits_wanted: 0,
+            play_dir: 1.0,
+            puff_t: 0.0,
+            buddy_x: x,
+            chasing: false,
+            pending: Arrive::Nothing,
+            startle_cooldown: 0.0,
+            play_soon: false,
             fx: Vec::new(),
             sounds: Vec::new(),
             dropped_from: 0.0,
@@ -248,6 +354,17 @@ impl Pet {
     }
 
     fn set(&mut self, state: State, len: f32) {
+        if state != self.state {
+            self.let_go_of_toys();
+        }
+        if state != State::Peek {
+            self.sink = 0.0;
+        }
+        if state != State::Walk {
+            self.pending = Arrive::Nothing;
+        }
+        self.step = 0;
+        self.step_t = 0.0;
         self.state = state;
         self.state_t = 0.0;
         self.state_len = len;
@@ -260,9 +377,11 @@ impl Pet {
     }
 
     fn spawn(&mut self, kind: FxKind, x: f32, y: f32, vx: f32, vy: f32, life: f32) {
-        // keep the list short; old effects simply make way
+        // keep the list short; old effects simply make way, but not a toy
+        // that's still being played with
         if self.fx.len() >= 12 {
-            self.fx.remove(0);
+            let old = self.fx.iter().position(|f| !f.kind.toy()).unwrap_or(0);
+            self.fx.remove(old);
         }
         self.fx.push(Fx { kind, x, y, vx, vy, age: 0.0, life });
     }
@@ -275,6 +394,19 @@ impl Pet {
 
     fn busy(&self) -> bool {
         matches!(self.state, State::Drag | State::Fall)
+    }
+
+    /// Just hanging around, so it's fine to start something new.
+    fn free(&self) -> bool {
+        matches!(self.state, State::Idle | State::Walk | State::Fidget | State::Look | State::Stretch | State::Sneeze)
+    }
+
+    /// In the middle of a game or a little show.
+    fn playing(&self) -> bool {
+        matches!(
+            self.state,
+            State::Trick | State::Giggle | State::Zoomies | State::Butterfly | State::Juggle | State::Chase | State::Peek | State::Dizzy
+        )
     }
 
     /// How high this pet's voice is: lively pets squeak a little higher.
@@ -292,8 +424,14 @@ impl Pet {
 
     /// The pet was clicked (pressed and released without dragging).
     pub fn click(&mut self, scale: f32) {
+        // keep the last few click times to spot double-clicks and tickles
+        self.clicks.rotate_left(1);
+        self.clicks[3] = self.t;
+        let tickle = self.t - self.clicks[0] < 1.6;
+        let double = self.t - self.clicks[2] < 0.4;
         match self.state {
             State::Drag | State::Fall => {}
+            State::Peek => self.pop_up(),
             State::Sleep => {
                 self.spawn(FxKind::Alert, 0.0, 2.0 * scale, 0.0, 0.0, 1.2);
                 self.say(Sound::Wake);
@@ -306,6 +444,13 @@ impl Pet {
                 self.say(Sound::Boop);
                 self.happiness = (self.happiness + 2.0).min(100.0);
             }
+            _ if tickle => self.giggle(scale),
+            State::Giggle => {
+                self.heart(scale);
+                self.state_len = self.state_len.max(self.state_t + 0.6);
+            }
+            _ if double && self.state != State::Trick => self.do_trick(scale),
+            State::Trick => self.heart(scale),
             _ => {
                 self.heart(scale);
                 self.say(Sound::Boop);
@@ -320,7 +465,7 @@ impl Pet {
     pub fn start_drag(&mut self, at: (f32, f32)) {
         self.grab = (at.0 - self.x, at.1 - self.y);
         self.drag_vx = 0.0;
-        self.fx.retain(|f| f.kind != FxKind::Z);
+        self.fx.retain(|f| f.kind != FxKind::Z && f.kind != FxKind::Dizzy);
         self.say(Sound::Pickup);
         self.set(State::Drag, f32::INFINITY);
     }
@@ -345,6 +490,7 @@ impl Pet {
         }
         self.vx = self.drag_vx.clamp(-900.0, 900.0) * 0.5;
         self.vy = 0.0;
+        self.bounces = 2;
         self.dropped_from = self.y / self.scale.max(0.1);
         // a whistle on the way down, unless it was barely off the ground
         if self.dropped_from > FALL_WHISTLE {
@@ -370,14 +516,14 @@ impl Pet {
         self.break_t = 8.0;
         self.spawn(FxKind::Cup, 0.0, 3.0 * scale, 0.0, 0.0, 8.0);
         self.say(Sound::Chime);
-        if matches!(self.state, State::Sleep | State::Walk | State::Fidget | State::Dance) {
+        if matches!(self.state, State::Sleep | State::Dance) || self.free() || self.playing() {
             self.set(State::Idle, 8.0);
         }
     }
 
     /// You've been away from the computer for a while: curl up and nap.
     pub fn nap(&mut self) {
-        if matches!(self.state, State::Idle | State::Walk | State::Fidget) {
+        if self.free() {
             self.y = 0.0;
             self.hop_phase = 0.0;
             self.set(State::Sleep, f32::INFINITY);
@@ -391,7 +537,8 @@ impl Pet {
                 self.fx.retain(|f| f.kind != FxKind::Z);
                 self.spawn(FxKind::Alert, 0.0, 2.0 * scale, 0.0, 0.0, 1.0);
             }
-            State::Idle | State::Walk | State::Fidget | State::Happy => {}
+            State::Happy => {}
+            _ if self.free() || self.playing() => {}
             _ => return,
         }
         self.facing_right = cursor_x > self.x;
@@ -407,7 +554,7 @@ impl Pet {
 
     /// You've been typing away for a long stretch: a little cheer.
     pub fn cheer(&mut self, scale: f32) {
-        if !matches!(self.state, State::Idle | State::Walk | State::Fidget | State::Happy | State::Dance) {
+        if !(self.free() || matches!(self.state, State::Happy | State::Dance)) {
             return;
         }
         for i in 0..3 {
@@ -454,6 +601,7 @@ impl Pet {
         self.greet_cooldown -= dt;
         self.break_t -= dt;
         self.treat_t -= dt;
+        self.startle_cooldown -= dt;
         // a point of happiness every three minutes
         self.happiness = (self.happiness - dt / 180.0).max(0.0);
 
@@ -462,6 +610,12 @@ impl Pet {
         self.petting(w);
         self.listen(w, dt);
         self.play(w);
+        self.taskbar_click(w);
+        if self.play_soon && self.can_play() && self.y <= 0.0 {
+            self.play_soon = false;
+            let pick = self.rng.f();
+            self.start_game(w, pick);
+        }
         self.physics(w, dt);
 
         match self.state {
@@ -475,6 +629,14 @@ impl Pet {
                 }
             }
             State::Dance => self.dance(w, dt),
+            State::Trick => self.trick_step(w, dt),
+            State::Giggle => self.giggle_step(w),
+            State::Dizzy | State::Look | State::Stretch | State::Sneeze => self.show_step(w),
+            State::Peek => self.peek_step(w, dt),
+            State::Zoomies => self.zoomies_step(w, dt),
+            State::Butterfly => self.butterfly_step(w, dt),
+            State::Juggle => self.juggle_step(w, dt),
+            State::Chase => self.chase_step(w, dt),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
         }
 
@@ -485,7 +647,7 @@ impl Pet {
                 self.heart(s);
             }
             self.say(Sound::Munch);
-            if !matches!(self.state, State::Work | State::Waiting | State::Drag | State::Fall) {
+            if !matches!(self.state, State::Work | State::Waiting | State::Drag | State::Fall | State::Peek) {
                 self.squash(-0.3);
                 self.set(State::Happy, 1.6);
             }
@@ -514,6 +676,7 @@ impl Pet {
             f.x += f.vx * dt;
             f.y += f.vy * dt;
         }
+        self.move_toys(s);
         self.fx.retain(|f| f.age < f.life);
     }
 
@@ -716,6 +879,17 @@ impl Pet {
                 self.x = self.x.clamp(lo, hi);
                 self.vx = -self.vx * 0.4;
             }
+            if self.y <= 0.0 && self.state == State::Fall && self.bounces > 0 && self.vy < -200.0 * s {
+                // a good toss bounces a couple of times before it settles
+                self.bounces -= 1;
+                self.y = 0.01;
+                self.vy = -self.vy * 0.45;
+                self.vx *= 0.7;
+                self.squash(0.35);
+                self.spawn(FxKind::Puff, 0.0, -self.height(s) + s, 0.0, 4.0 * s, 0.4);
+                self.say(Sound::Land);
+                return;
+            }
             if self.y <= 0.0 {
                 let hard = self.vy < -250.0;
                 self.y = 0.0;
@@ -727,10 +901,14 @@ impl Pet {
                     if hard || self.dropped_from > FALL_WHISTLE {
                         self.say(if hard { Sound::Thud } else { Sound::Land });
                     }
+                    let high = self.dropped_from > 60.0;
                     self.dropped_from = 0.0;
+                    self.bounces = 0;
                     match self.last_tool {
                         ToolState::Busy => self.set(State::Work, f32::INFINITY),
                         ToolState::Waiting => self.set(State::Waiting, f32::INFINITY),
+                        // a long way down leaves it seeing stars for a moment
+                        _ if high => self.start_dizzy(s),
                         _ => {
                             let len = self.rng.range(0.8, 2.0);
                             self.set(State::Idle, len)
@@ -781,12 +959,17 @@ impl Pet {
         if !w.wander {
             // staying put: no strolls, just naps and fidgets
             let roll = r.f();
+            let pick = r.f();
             if roll < sleepy {
                 let len = r.range(10.0, 30.0) * (0.5 + self.traits.sleepiness);
                 self.set(State::Sleep, len);
             } else if roll < sleepy + 0.2 {
                 let len = self.fidget_secs;
                 self.set(State::Fidget, len);
+            } else if w.play_alone && roll < sleepy + 0.28 {
+                self.start_game(w, pick);
+            } else if roll > 0.97 {
+                self.start_sneeze();
             } else {
                 let len = r.range(1.5, 4.5);
                 self.set(State::Idle, len);
@@ -803,15 +986,28 @@ impl Pet {
             self.set(State::Walk, 20.0);
         } else {
             let roll = r.f();
+            let pick = r.f();
+            let games = 0.06 + energy * 0.1;
             if roll < sleepy {
                 let len = r.range(10.0, 30.0) * (0.5 + self.traits.sleepiness);
                 self.set(State::Sleep, len);
-            } else if roll < sleepy + energy * 0.6 {
+            } else if w.play_alone && roll < sleepy + games {
+                self.start_game(w, pick);
+            } else if w.peek && roll > 0.965 {
+                self.start_peek();
+            } else if roll > 0.94 && roll <= 0.965 {
+                if pick < 0.5 {
+                    self.start_sneeze();
+                } else {
+                    let wonder = pick > 0.8;
+                    self.look_around(wonder);
+                }
+            } else if roll < sleepy + games + energy * 0.6 {
                 let dist = r.range(25.0, 120.0) * s;
                 let dir = if r.chance(0.5) { 1.0 } else { -1.0 };
                 self.target_x = self.x + dir * dist;
                 self.set(State::Walk, 20.0);
-            } else if roll < sleepy + energy * 0.6 + 0.15 {
+            } else if roll < sleepy + games + energy * 0.6 + 0.15 {
                 let len = self.fidget_secs;
                 self.set(State::Fidget, len);
             } else {
@@ -825,13 +1021,35 @@ impl Pet {
 
     fn walk(&mut self, w: &World, dt: f32) {
         let s = w.scale;
+        let half = self.width(s) / 2.0;
+        self.target_x = self.target_x.clamp(w.left + half, (w.right - half).max(w.left + half));
         let dx = self.target_x - self.x;
-        let speed = self.traits.speed * s * (0.85 + self.happiness / 400.0);
+        let mut speed = self.traits.speed * s * (0.85 + self.happiness / 400.0);
+        if self.pending == Arrive::Come {
+            speed *= 1.8;
+        }
         if dx.abs() < 1.0 || self.state_t > self.state_len {
             self.y = 0.0;
             self.hop_phase = 0.0;
+            let arrived = self.pending;
             let len = self.rng.range(1.0, 3.0);
             self.set(State::Idle, len);
+            match arrived {
+                Arrive::Come => {
+                    self.heart(s);
+                    self.say(Sound::Hello);
+                    self.squash(-0.3);
+                    self.set(State::Happy, 1.4);
+                }
+                Arrive::Chime => {
+                    self.facing_right = false;
+                    self.spawn(FxKind::Bell, 0.0, 3.0 * s, 0.0, 2.0 * s, 1.8);
+                    self.say(Sound::Chime);
+                    self.squash(-0.3);
+                    self.set(State::Happy, 1.8);
+                }
+                Arrive::Nothing => {}
+            }
             return;
         }
         self.facing_right = dx > 0.0;
@@ -873,7 +1091,11 @@ impl Pet {
         let len = if w.night { self.state_len * 1.8 } else { self.state_len };
         if self.state_t > len {
             self.squash(-0.2);
-            self.set(State::Fidget, self.fidget_secs);
+            if self.rng.chance(0.6) {
+                self.start_stretch();
+            } else {
+                self.set(State::Fidget, self.fidget_secs);
+            }
         }
     }
 
@@ -893,17 +1115,80 @@ impl Pet {
             State::Dance => "dance",
             State::Drag | State::Fall => "drag",
             State::Work => "work",
+            State::Trick | State::Giggle | State::Juggle => "happy",
+            State::Dizzy => "blink",
+            State::Peek | State::Look => {
+                if self.blink_t > 0.0 {
+                    "blink"
+                } else {
+                    "idle"
+                }
+            }
+            State::Zoomies | State::Chase => "walk",
+            State::Butterfly => {
+                if self.y > 0.0 {
+                    "happy"
+                } else {
+                    "walk"
+                }
+            }
+            State::Stretch => {
+                if self.step == 0 {
+                    "happy"
+                } else {
+                    "blink"
+                }
+            }
+            State::Sneeze => {
+                if self.step == 0 {
+                    "idle"
+                } else {
+                    "blink"
+                }
+            }
+        };
+        let t = match self.state {
+            State::Zoomies => self.anim_t * 2.4,
+            State::Chase => self.anim_t * 1.8,
+            _ => self.anim_t,
         };
 
         // squash and stretch: a damped wobble after landings and jumps
         let k = (-self.squash_t * 9.0).exp() * (self.squash_t * 28.0).cos();
         let a = self.squash_amp * k;
         let (mut sx, mut sy) = (1.0 + a * 0.5, 1.0 - a * 0.6);
-        if self.state == State::Sleep {
-            // slow breathing
-            let b = (self.t * 1.8).sin() * 0.03;
-            sx += b * 0.5;
-            sy -= b;
+        match self.state {
+            State::Sleep => {
+                // slow breathing
+                let b = (self.t * 1.8).sin() * 0.03;
+                sx += b * 0.5;
+                sy -= b;
+            }
+            State::Giggle => {
+                let g = (self.t * 32.0).sin() * 0.07;
+                sx += g;
+                sy -= g * 0.5;
+            }
+            State::Trick if self.trick == 2 => sx += (self.state_t * 22.0).sin() * 0.12,
+            State::Trick if self.trick == 3 && self.step == 0 => {
+                sx *= 1.12;
+                sy *= 0.82;
+            }
+            State::Stretch if self.step == 0 => {
+                let k = (self.state_t / 0.9).min(1.0);
+                sx *= 1.0 - 0.07 * k;
+                sy *= 1.0 + 0.14 * k;
+            }
+            State::Stretch => {
+                sx *= 1.1;
+                sy *= 0.92;
+            }
+            State::Sneeze if self.step == 0 => {
+                let k = (self.state_t / 0.7).min(1.0);
+                sx *= 1.0 - 0.04 * k;
+                sy *= 1.0 + 0.1 * k;
+            }
+            _ => {}
         }
 
         let mut x = self.x;
@@ -911,14 +1196,18 @@ impl Pet {
             // a little sway on top of the hopping
             x += (self.t * 5.0).sin() * 1.2 * self.scale;
         }
+        if self.state == State::Dizzy {
+            x += (self.t * 6.0).sin() * 1.5 * self.scale;
+        }
 
-        let mut y = self.y;
+        // below zero means ducked down behind the taskbar
+        let mut y = self.y - self.sink;
         if self.traits.float {
             // ghosts hover a little above the floor and bob
             y += (2.0 + (self.t * 2.2).sin()) * self.scale;
         }
 
-        Pose { anim, t: self.anim_t, flip: self.facing_right, sx, sy, alpha: self.alpha, x, y }
+        Pose { anim, t, flip: self.facing_right, sx, sy, alpha: self.alpha, x, y }
     }
 }
 
@@ -941,6 +1230,10 @@ mod tests {
             beat: false,
             wander: true,
             playful: true,
+            play_alone: true,
+            peek: true,
+            taskbar: true,
+            click: None,
         }
     }
 
@@ -1179,5 +1472,176 @@ mod tests {
         assert_eq!(p.state, State::Happy);
         assert!(p.facing_right);
         assert!(p.fx.iter().any(|f| f.kind == FxKind::Heart));
+    }
+
+    #[test]
+    fn double_click_does_a_trick_and_lands() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.click(w.scale);
+        p.click(w.scale);
+        assert_eq!(p.state, State::Trick);
+        assert!(p.sounds.contains(&Sound::Whee));
+        run(&mut p, &w, 4.0);
+        assert_eq!(p.y, 0.0);
+        assert_ne!(p.state, State::Trick);
+    }
+
+    #[test]
+    fn a_flurry_of_clicks_tickles() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        for _ in 0..4 {
+            p.click(w.scale);
+        }
+        assert_eq!(p.state, State::Giggle);
+        assert!(p.sounds.contains(&Sound::Giggle));
+        run(&mut p, &w, 3.0);
+        assert_ne!(p.state, State::Giggle);
+    }
+
+    #[test]
+    fn a_big_toss_bounces_and_leaves_it_dizzy() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_drag((p.x, 30.0));
+        p.drag_to((600.0, 500.0), w.dt);
+        p.end_drag();
+        p.sounds.clear();
+        let mut bounced = false;
+        for _ in 0..30 * 4 {
+            p.tick(&w);
+            bounced |= p.state == State::Fall && p.sounds.contains(&Sound::Land);
+            if p.state != State::Fall {
+                break;
+            }
+        }
+        assert!(bounced, "{:?}", p.sounds);
+        assert_eq!(p.state, State::Dizzy);
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Dizzy));
+        run(&mut p, &w, 3.0);
+        assert_ne!(p.state, State::Dizzy);
+        assert!(!p.fx.iter().any(|f| f.kind == FxKind::Dizzy));
+    }
+
+    #[test]
+    fn peeks_out_of_the_taskbar_and_comes_back() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        let start = p.x;
+        p.start_peek();
+        let mut hidden = false;
+        for _ in 0..30 * 8 {
+            p.tick(&w);
+            assert!(p.y >= 0.0);
+            hidden |= p.pose().y < -p.height(w.scale);
+            if p.state != State::Peek {
+                break;
+            }
+        }
+        assert!(hidden);
+        assert_ne!(p.state, State::Peek);
+        assert_eq!(p.sink, 0.0);
+        assert!((p.x - start).abs() > 100.0);
+    }
+
+    #[test]
+    fn juggles_a_ball_and_drops_it_at_the_end() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_juggle(w.scale);
+        let wanted = p.hits_wanted;
+        for _ in 0..30 * 16 {
+            p.tick(&w);
+            if p.state != State::Juggle {
+                break;
+            }
+        }
+        assert_ne!(p.state, State::Juggle);
+        assert_eq!(p.hits, wanted);
+        run(&mut p, &w, 1.0);
+        assert!(!p.fx.iter().any(|f| f.kind == FxKind::Ball));
+    }
+
+    #[test]
+    fn follows_a_butterfly_then_looks_around() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_butterfly();
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Butterfly));
+        let start = p.x;
+        let mut moved = false;
+        for _ in 0..30 * 10 {
+            p.tick(&w);
+            moved |= (p.x - start).abs() > 30.0;
+            if p.state != State::Butterfly {
+                break;
+            }
+        }
+        assert!(moved);
+        assert_eq!(p.state, State::Look);
+    }
+
+    #[test]
+    fn two_pets_play_tag() {
+        let w = world(ToolState::Idle);
+        let mut a = Pet::new("a", Traits::default(), (20, 18), 1.0, 500.0, 1);
+        let mut b = Pet::new("b", Traits::default(), (20, 18), 1.0, 900.0, 2);
+        assert!(a.tag(true, b.x));
+        assert!(b.tag(false, a.x));
+        let (mut swaps, mut cool) = (0, 0.0);
+        for _ in 0..30 * 14 {
+            a.buddy_at(b.x);
+            b.buddy_at(a.x);
+            a.tick(&w);
+            b.tick(&w);
+            cool += w.dt;
+            if (a.x - b.x).abs() < 10.0 * w.scale && cool > 0.8 {
+                a.swap_tag();
+                b.swap_tag();
+                swaps += 1;
+                cool = 0.0;
+            }
+        }
+        assert!(swaps >= 1);
+        assert_ne!(a.in_tag(), b.in_tag());
+    }
+
+    #[test]
+    fn comes_over_when_called() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.come(300.0);
+        assert_eq!(p.state, State::Walk);
+        let mut came = false;
+        for _ in 0..30 * 12 {
+            p.tick(&w);
+            if p.state == State::Happy {
+                came = true;
+                break;
+            }
+        }
+        assert!(came);
+        assert!((p.x - 300.0).abs() < 70.0);
+    }
+
+    #[test]
+    fn jumps_at_a_click_on_the_taskbar_nearby() {
+        let mut p = pet();
+        let mut w = world(ToolState::Idle);
+        w.click = Some((p.x + 40.0, -10.0));
+        p.tick(&w);
+        assert_eq!(p.state, State::Look);
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Alert));
+
+        // a click far away, or with the switch off, goes unnoticed
+        let mut p = pet();
+        w.click = Some((p.x + 900.0, -10.0));
+        p.tick(&w);
+        assert_ne!(p.state, State::Look);
+        w.click = Some((p.x, -10.0));
+        w.taskbar = false;
+        p.tick(&w);
+        assert_ne!(p.state, State::Look);
     }
 }

@@ -75,9 +75,14 @@ pub fn write_file(path: &std::path::Path, text: &str) {
 }
 
 pub fn local_hour() -> u16 {
+    local_time().0
+}
+
+/// The hour and minute on the clock.
+pub fn local_time() -> (u16, u16) {
     let mut t = SYSTEMTIME { wYear: 0, wMonth: 0, wDayOfWeek: 0, wDay: 0, wHour: 0, wMinute: 0, wSecond: 0, wMilliseconds: 0 };
     unsafe { GetLocalTime(&mut t) };
-    t.wHour
+    (t.wHour, t.wMinute)
 }
 
 pub fn open_url(url: &str) {
