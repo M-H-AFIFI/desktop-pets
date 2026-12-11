@@ -25,6 +25,12 @@ function Shot($name) {
     try {
         $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
         $bmp.Save((Join-Path $OutDir "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+        $ms = New-Object System.IO.MemoryStream
+        $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+        Write-Host "SHOT-BEGIN $name"
+        $s64 = [Convert]::ToBase64String($ms.ToArray())
+        for ($i = 0; $i -lt $s64.Length; $i += 4000) { Write-Host ("SHOT " + $s64.Substring($i, [math]::Min(4000, $s64.Length - $i))) }
+        Write-Host "SHOT-END $name"
     } catch {
         Write-Host "No screenshot ($name): $_"
     } finally {
@@ -83,6 +89,9 @@ Start-Process -FilePath $Exe -Wait
 Start-Sleep -Seconds 3
 $rows += Sample "Settings window open"
 Shot "settings"
+$ws = New-Object -ComObject WScript.Shell
+$null = $ws.AppActivate("Desktop Pets"); Start-Sleep 1; $ws.SendKeys("{RIGHT}"); Start-Sleep 2; Shot "settings-general"
+$null = $ws.AppActivate("Desktop Pets"); Start-Sleep 1; $ws.SendKeys("{RIGHT}"); Start-Sleep 2; Shot "settings-about"
 
 Start-Sleep -Seconds 30
 $rows += Sample "A minute later, Settings still open"
