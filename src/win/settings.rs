@@ -54,6 +54,8 @@ enum Hit {
     HideFullscreen,
     Ghost,
     Break(u32),
+    Sounds,
+    Volume(usize),
     ToolPrev(Tool),
     ToolNext(Tool),
     CopyHooks(Tool),
@@ -520,6 +522,24 @@ fn draw_general(ui: &mut Ui, a: &App) {
         &BREAK_CHOICES.map(Hit::Break),
         false,
     );
+
+    // sounds get a card of their own
+    y += row + 16.0;
+    ui.card(x, y, w, row * 2.0);
+    row_label(ui, y, row, "Pet sounds");
+    ui.toggle(right - 40.0, y + 15.0, a.cfg.sounds, Hit::Sounds);
+    y += row;
+    ui.divider(x + 20.0, y, w - 40.0);
+    row_label(ui, y, row, "Sound volume");
+    ui.segmented(
+        right - 3.0 * 74.0 - 8.0,
+        y + 8.0,
+        74.0,
+        &["Quiet", "Medium", "Loud"],
+        a.cfg.sound_volume,
+        &[Hit::Volume(0), Hit::Volume(1), Hit::Volume(2)],
+        false,
+    );
 }
 
 fn draw_coding(ui: &mut Ui, a: &App, copied: Option<(Tool, Instant)>) {
@@ -783,6 +803,17 @@ fn act(a: &mut App, hit: Hit) {
         Hit::Break(m) => {
             a.cfg.break_minutes = m;
             a.save_config();
+        }
+        Hit::Sounds => {
+            a.cfg.sounds = !a.cfg.sounds;
+            a.save_config();
+            a.preview_sound();
+        }
+        Hit::Volume(i) => {
+            a.cfg.sound_volume = i;
+            a.cfg.sounds = true;
+            a.save_config();
+            a.preview_sound();
         }
         Hit::ToolPrev(tool) | Hit::ToolNext(tool) => {
             let step = if matches!(hit, Hit::ToolNext(_)) { 1 } else { -1 };

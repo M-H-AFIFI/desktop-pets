@@ -13,6 +13,7 @@ mod music;
 mod pet;
 mod raster;
 mod rng;
+mod sound;
 mod sprite;
 mod version;
 #[cfg(windows)]

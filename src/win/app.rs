@@ -20,13 +20,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use super::audio::Meter;
 use super::dib::Dib;
 use super::util::{self, wide};
-use super::{settings, theme, tray, update};
+use super::{settings, sfx, theme, tray, update};
 use crate::activity::{Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Saved};
 use crate::music::Groove;
 use crate::pet::{Pet, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
+use crate::sound::Sound;
 use crate::sprite::{self, Sheet};
 use crate::version;
 
@@ -133,6 +134,7 @@ pub struct App {
     rng: Rng,
     meter: Meter,
     groove: Groove,
+    sfx: sfx::Player,
     /// seconds since the speakers last played something
     quiet_t: f32,
     /// you've stepped away from the computer
@@ -230,6 +232,7 @@ pub fn run() {
             rng: Rng::new(seed),
             meter: Meter::default(),
             groove: Groove::default(),
+            sfx: sfx::Player::new(),
             quiet_t: 0.0,
             away: false,
             active_t: 0.0,
@@ -497,6 +500,9 @@ impl App {
 
         if self.paused || self.hidden {
             self.set_frame_rate(IDLE_MS);
+            for p in &mut self.pets {
+                p.pet.sounds.clear();
+            }
             return;
         }
         self.set_frame_rate(FRAME_MS);
@@ -537,6 +543,32 @@ impl App {
             self.greetings();
         }
         self.break_reminder(dt);
+        self.speak(now);
+    }
+
+    /// Plays what the pets want to say this frame, if sounds are on.
+    fn speak(&mut self, now: f64) {
+        let volume = self.cfg.volume();
+        for i in 0..self.pets.len() {
+            let said = std::mem::take(&mut self.pets[i].pet.sounds);
+            if volume <= 0.0 {
+                continue;
+            }
+            let voice = self.pets[i].pet.voice();
+            for s in said {
+                let pitch = voice * self.rng.range(0.97, 1.03);
+                let seed = self.rng.next_u64();
+                self.sfx.play(now, s, pitch, volume, seed);
+            }
+        }
+    }
+
+    /// A sample of the pet sounds at the chosen volume, for Settings.
+    pub fn preview_sound(&mut self) {
+        let now = self.now();
+        let volume = self.cfg.volume();
+        self.sfx.stop();
+        self.sfx.play(now, Sound::Boop, 1.0, volume, 7);
     }
 
     /// How loud the speakers are and whether this frame is on a beat, when
@@ -548,7 +580,12 @@ impl App {
             self.quiet_t += dt;
             return (0.0, false);
         }
-        let (level, beat) = self.groove.feed(self.meter.peak(dt), dt);
+        let mut peak = self.meter.peak(dt);
+        if self.sfx.busy(self.now()) {
+            // that's the pets themselves, not music
+            peak = 0.0;
+        }
+        let (level, beat) = self.groove.feed(peak, dt);
         if level > 0.0 {
             self.quiet_t = 0.0;
         } else {
@@ -830,6 +867,7 @@ impl App {
     }
 
     fn quit(&mut self) {
+        self.sfx.stop();
         self.save_state();
         tray::remove(self.host);
         if let Some(s) = &self.settings {

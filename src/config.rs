@@ -97,6 +97,10 @@ pub struct Config {
     /// Clicks pass through the pets entirely.
     pub ghost: bool,
     pub check_updates: bool,
+    /// The pets make little sounds.
+    pub sounds: bool,
+    /// Index into `VOLUMES`.
+    pub sound_volume: usize,
     /// On or off for each of `Behavior::ALL`.
     pub behaviors: [bool; Behavior::ALL.len()],
 }
@@ -115,6 +119,8 @@ pub fn default_tool_pet(tool: Tool) -> &'static str {
 pub const SIZE_MIN: u32 = 2;
 pub const SIZE_MAX: u32 = 6;
 pub const BREAK_CHOICES: [u32; 4] = [0, 30, 45, 60];
+/// Pet sound volumes: the name in the settings file and how loud it plays.
+pub const VOLUMES: [(&str, f32); 3] = [("quiet", 0.3), ("medium", 0.6), ("loud", 1.0)];
 
 impl Default for Config {
     fn default() -> Config {
@@ -127,6 +133,8 @@ impl Default for Config {
             break_minutes: 0,
             ghost: false,
             check_updates: true,
+            sounds: true,
+            sound_volume: 0,
             behaviors: [true; Behavior::ALL.len()],
         }
     }
@@ -206,12 +214,30 @@ impl Config {
         if let Some(v) = map.get("check_for_updates").and_then(|v| parse_bool(v)) {
             c.check_updates = v;
         }
+        if let Some(v) = map.get("pet_sounds").and_then(|v| parse_bool(v)) {
+            c.sounds = v;
+        }
+        if let Some(v) = map.get("sound_volume") {
+            let v = v.to_ascii_lowercase();
+            if let Some(i) = VOLUMES.iter().position(|(name, _)| *name == v) {
+                c.sound_volume = i;
+            }
+        }
         for a in Behavior::ALL {
             if let Some(v) = map.get(a.key()).and_then(|v| parse_bool(v)) {
                 c.behaviors[a.index()] = v;
             }
         }
         c
+    }
+
+    /// How loud the pets' sounds play, 0 to 1; 0 when they're switched off.
+    pub fn volume(&self) -> f32 {
+        if self.sounds {
+            VOLUMES[self.sound_volume.min(VOLUMES.len() - 1)].1
+        } else {
+            0.0
+        }
     }
 
     pub fn does(&self, a: Behavior) -> bool {
@@ -234,13 +260,16 @@ impl Config {
              #\n\
              # pets               which pets are out, comma separated:\n\
              #                    mochi, ember, bolt, pip, biscuit, nori, moss,\n\
-             #                    clover, bao, fig, pebble, bramble, sesame\n\
+             #                    clover, bao, fig, pebble, bramble, sesame,\n\
+             #                    olive, lumi\n\
              # claude, codex, antigravity, opencode, hermes\n\
              #                    pet that works while that coding tool works (or none)\n\
              # size               {SIZE_MIN} to {SIZE_MAX}\n\
              # theme              system, light or dark\n\
              # break_reminder     minutes between break reminders, 0 to turn off\n\
              # click_through      true lets every click go to the window below\n\
+             # pet_sounds         true or false, little sounds when pets fall, cheer and so on\n\
+             # sound_volume       quiet, medium or loud\n\
              # dance_to_music ... sleepy_at_night\n\
              #                    true or false, the things pets do on their own\n\n\
              pets = {}\n\
@@ -251,6 +280,8 @@ impl Config {
              break_reminder = {}\n\
              click_through = {}\n\
              check_for_updates = {}\n\
+             pet_sounds = {}\n\
+             sound_volume = {}\n\
              {}",
             self.pets.join(", "),
             Tool::ALL.iter().map(|t| format!("{} = {}\n", t.key(), pet(&self.tool_pets[t.index()]))).collect::<String>(),
@@ -260,6 +291,8 @@ impl Config {
             self.break_minutes,
             self.ghost,
             self.check_updates,
+            self.sounds,
+            VOLUMES[self.sound_volume.min(VOLUMES.len() - 1)].0,
             Behavior::ALL.iter().map(|a| format!("{} = {}\n", a.key(), self.does(*a))).collect::<String>(),
         )
     }
@@ -324,6 +357,8 @@ mod tests {
             break_minutes: 45,
             ghost: true,
             check_updates: false,
+            sounds: false,
+            sound_volume: 2,
             behaviors: [true, false, true, false, false, true, false],
         };
         assert_eq!(Config::parse(&c.to_text(), &KNOWN), c);
@@ -343,6 +378,17 @@ mod tests {
         let c = Config::parse("dance_to_music = off\nwander = nope", &KNOWN);
         assert!(!c.does(Behavior::Dance));
         assert!(c.does(Behavior::Wander));
+    }
+
+    #[test]
+    fn sound_settings() {
+        let c = Config::default();
+        assert!(c.sounds);
+        assert!(c.volume() > 0.0 && c.volume() < 0.5, "starts on and quiet");
+        let c = Config::parse("pet_sounds = off\nsound_volume = loud", &KNOWN);
+        assert_eq!(c.volume(), 0.0);
+        assert_eq!(c.sound_volume, 2);
+        assert_eq!(Config::parse("sound_volume = deafening", &KNOWN).sound_volume, 0);
     }
 
     #[test]

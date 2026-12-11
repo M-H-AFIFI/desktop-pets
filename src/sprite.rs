@@ -216,7 +216,7 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
 }
 
 /// The pets that ship inside the executable, in the order the menus show them.
-pub const BUILT_IN: [(&str, &str); 13] = [
+pub const BUILT_IN: [(&str, &str); 15] = [
     ("mochi", include_str!("../pets/mochi.pet")),
     ("ember", include_str!("../pets/ember.pet")),
     ("bolt", include_str!("../pets/bolt.pet")),
@@ -230,6 +230,8 @@ pub const BUILT_IN: [(&str, &str); 13] = [
     ("pebble", include_str!("../pets/pebble.pet")),
     ("bramble", include_str!("../pets/bramble.pet")),
     ("sesame", include_str!("../pets/sesame.pet")),
+    ("olive", include_str!("../pets/olive.pet")),
+    ("lumi", include_str!("../pets/lumi.pet")),
 ];
 
 pub const EFFECTS: &str = include_str!("../pets/fx.pet");

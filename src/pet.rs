@@ -8,6 +8,7 @@
 
 use crate::activity::ToolState;
 use crate::rng::Rng;
+use crate::sound::Sound;
 use crate::sprite::Traits;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -168,6 +169,10 @@ pub struct Pet {
     pounce_cooldown: f32,
 
     pub fx: Vec<Fx>,
+    /// Sounds to play this frame; the app empties it.
+    pub sounds: Vec<Sound>,
+    /// How high it was let go from, to pick the landing sound.
+    dropped_from: f32,
     rng: Rng,
 }
 
@@ -180,6 +185,8 @@ const MUSIC_ON: f32 = 0.04;
 /// Seconds of sound before pets start dancing, and of quiet before they stop.
 const DANCE_AFTER: f32 = 1.2;
 const DANCE_UNTIL: f32 = 2.5;
+/// Dropped from higher than this (sprite pixels), a pet whistles on the way down.
+const FALL_WHISTLE: f32 = 12.0;
 
 impl Pet {
     pub fn new(id: &str, traits: Traits, size: (usize, usize), fidget_secs: f32, x: f32, seed: u64) -> Pet {
@@ -226,6 +233,8 @@ impl Pet {
             wiggle: 0.0,
             pounce_cooldown: 0.0,
             fx: Vec::new(),
+            sounds: Vec::new(),
+            dropped_from: 0.0,
             rng,
         }
     }
@@ -268,6 +277,17 @@ impl Pet {
         matches!(self.state, State::Drag | State::Fall)
     }
 
+    /// How high this pet's voice is: lively pets squeak a little higher.
+    pub fn voice(&self) -> f32 {
+        0.85 + self.traits.energy.clamp(0.0, 1.0) * 0.35
+    }
+
+    fn say(&mut self, s: Sound) {
+        if self.sounds.len() < 4 {
+            self.sounds.push(s);
+        }
+    }
+
     // ---- things the app tells the pet -------------------------------------
 
     /// The pet was clicked (pressed and released without dragging).
@@ -276,16 +296,19 @@ impl Pet {
             State::Drag | State::Fall => {}
             State::Sleep => {
                 self.spawn(FxKind::Alert, 0.0, 2.0 * scale, 0.0, 0.0, 1.2);
+                self.say(Sound::Wake);
                 self.squash(0.35);
                 self.set(State::Idle, 2.5);
             }
             State::Work | State::Waiting => {
                 // don't interrupt the typing, just say hi
                 self.heart(scale);
+                self.say(Sound::Boop);
                 self.happiness = (self.happiness + 2.0).min(100.0);
             }
             _ => {
                 self.heart(scale);
+                self.say(Sound::Boop);
                 self.happiness = (self.happiness + 3.0).min(100.0);
                 self.squash(-0.25);
                 self.set(State::Happy, 1.4);
@@ -298,6 +321,7 @@ impl Pet {
         self.grab = (at.0 - self.x, at.1 - self.y);
         self.drag_vx = 0.0;
         self.fx.retain(|f| f.kind != FxKind::Z);
+        self.say(Sound::Pickup);
         self.set(State::Drag, f32::INFINITY);
     }
 
@@ -321,6 +345,11 @@ impl Pet {
         }
         self.vx = self.drag_vx.clamp(-900.0, 900.0) * 0.5;
         self.vy = 0.0;
+        self.dropped_from = self.y / self.scale.max(0.1);
+        // a whistle on the way down, unless it was barely off the ground
+        if self.dropped_from > FALL_WHISTLE {
+            self.say(Sound::Fall);
+        }
         self.set(State::Fall, f32::INFINITY);
     }
 
@@ -340,6 +369,7 @@ impl Pet {
     pub fn remind_break(&mut self, scale: f32) {
         self.break_t = 8.0;
         self.spawn(FxKind::Cup, 0.0, 3.0 * scale, 0.0, 0.0, 8.0);
+        self.say(Sound::Chime);
         if matches!(self.state, State::Sleep | State::Walk | State::Fidget | State::Dance) {
             self.set(State::Idle, 8.0);
         }
@@ -369,6 +399,7 @@ impl Pet {
         for _ in 0..3 {
             self.heart(scale);
         }
+        self.say(Sound::Welcome);
         self.happiness = (self.happiness + 4.0).min(100.0);
         self.squash(-0.35);
         self.set(State::Happy, 2.4);
@@ -384,6 +415,7 @@ impl Pet {
             self.spawn(FxKind::Sparkle, x, (2.0 + i as f32 % 2.0 * 3.0) * scale, 0.0, 6.0 * scale, 1.6);
         }
         self.heart(scale);
+        self.say(Sound::Cheer);
         if self.state != State::Dance {
             self.y = 0.0;
             self.vy = HOP * scale * 0.8;
@@ -402,6 +434,7 @@ impl Pet {
         self.greet_cooldown = self.rng.range(90.0, 180.0);
         self.facing_right = other_x > self.x;
         self.heart(scale);
+        self.say(Sound::Hello);
         self.squash(-0.2);
         self.set(State::Happy, 1.6);
     }
@@ -451,6 +484,7 @@ impl Pet {
             for _ in 0..3 {
                 self.heart(s);
             }
+            self.say(Sound::Munch);
             if !matches!(self.state, State::Work | State::Waiting | State::Drag | State::Fall) {
                 self.squash(-0.3);
                 self.set(State::Happy, 1.6);
@@ -500,6 +534,7 @@ impl Pet {
             ToolState::Waiting => {
                 self.fx.retain(|f| f.kind != FxKind::Z);
                 self.spawn(FxKind::Alert, 0.0, 2.0 * w.scale, 0.0, 0.0, 1.5);
+                self.say(Sound::Ding);
                 self.squash(0.3);
                 self.set(State::Waiting, f32::INFINITY);
             }
@@ -509,6 +544,7 @@ impl Pet {
                     let x = (i as f32 - 1.0) * 7.0 * w.scale;
                     self.spawn(FxKind::Sparkle, x, (2.0 + i as f32 % 2.0 * 3.0) * w.scale, 0.0, 6.0 * w.scale, 1.6);
                 }
+                self.say(Sound::Cheer);
                 self.squash(-0.3);
                 self.set(State::Happy, 2.5);
             }
@@ -636,6 +672,7 @@ impl Pet {
         self.y = 0.01;
         self.squash(-0.35);
         self.spawn(FxKind::Sparkle, 0.0, 4.0 * s, 0.0, 6.0 * s, 0.9);
+        self.say(Sound::Boing);
         self.happiness = (self.happiness + 1.0).min(100.0);
         self.set(State::Happy, 1.0);
     }
@@ -651,6 +688,7 @@ impl Pet {
             self.heart_cooldown = 0.35;
             self.happiness = (self.happiness + 1.5).min(100.0);
             self.heart(w.scale);
+            self.say(Sound::Boop);
             // sleeping pets just enjoy it without waking up
             if matches!(self.state, State::Idle | State::Walk | State::Fidget) {
                 self.facing_right = w.cursor.0 > self.x;
@@ -685,6 +723,11 @@ impl Pet {
                 self.vx = 0.0;
                 self.squash(if hard { 0.4 } else { 0.25 });
                 if self.state == State::Fall {
+                    // a toss lands with a bump; a gentle set-down makes no sound
+                    if hard || self.dropped_from > FALL_WHISTLE {
+                        self.say(if hard { Sound::Thud } else { Sound::Land });
+                    }
+                    self.dropped_from = 0.0;
                     match self.last_tool {
                         ToolState::Busy => self.set(State::Work, f32::INFINITY),
                         ToolState::Waiting => self.set(State::Waiting, f32::INFINITY),
@@ -936,6 +979,30 @@ mod tests {
         assert_eq!(p.state, State::Happy);
         run(&mut p, &world(ToolState::Idle), 5.0);
         assert_ne!(p.state, State::Work);
+    }
+
+    #[test]
+    fn falls_with_a_whistle_and_lands_with_a_bump() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_drag((p.x, 30.0));
+        assert_eq!(p.sounds, vec![Sound::Pickup]);
+        p.sounds.clear();
+        p.drag_to((600.0, 400.0), w.dt);
+        p.end_drag();
+        assert_eq!(p.sounds, vec![Sound::Fall]);
+        p.sounds.clear();
+        run(&mut p, &w, 4.0);
+        assert!(p.sounds.iter().any(|s| matches!(s, Sound::Land | Sound::Thud)), "{:?}", p.sounds);
+
+        // a little hop down makes no fuss
+        let mut p = pet();
+        p.start_drag((p.x, 30.0));
+        p.drag_to((p.x, 32.0), w.dt);
+        p.sounds.clear();
+        p.end_drag();
+        run(&mut p, &w, 2.0);
+        assert!(p.sounds.is_empty(), "{:?}", p.sounds);
     }
 
     #[test]

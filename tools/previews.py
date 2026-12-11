@@ -13,7 +13,7 @@ import sys
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PETS = ["mochi", "pip", "nori", "biscuit", "ember", "moss", "bolt", "clover", "bao", "fig", "pebble", "bramble", "sesame"]
+PETS = ["mochi", "pip", "nori", "biscuit", "ember", "moss", "bolt", "clover", "bao", "fig", "pebble", "bramble", "sesame", "olive", "lumi"]
 
 BG = (246, 244, 241, 255)
 BAR = (43, 37, 48, 255)

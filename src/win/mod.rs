@@ -4,6 +4,7 @@ mod app;
 mod audio;
 mod dib;
 mod settings;
+mod sfx;
 mod theme;
 mod tray;
 mod update;
