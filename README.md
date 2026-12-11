@@ -54,10 +54,16 @@ All of these are in **Settings** (left-click the tray icon) and cost next to not
 
 ## Memory use
 
-Measured by CI on the GitHub `windows-latest` runner with the release build, two pets out:
+Measured by CI on a GitHub `windows-latest` runner (Windows Server 2025) with the 1.0.0 release build:
 
 <!-- ram:start -->
-_Measured on every build; see the latest run of the CI workflow._
+| | Working set | Private memory |
+| --- | ---: | ---: |
+| Idle, two pets out | 16.2 MB | 3.0 MB |
+| Claude Code working | 16.2 MB | 3.0 MB |
+| Settings window open | 25.5 MB | 6.8 MB |
+
+Working set counts the shared Windows libraries every app loads; private memory is roughly what Desktop Pets holds on its own.
 <!-- ram:end -->
 
 The CI job starts the app, waits, fakes a Claude Code session, opens Settings, and records the working set and private bytes at each step. You can run the same script yourself with `pwsh tools/smoke-test.ps1`.
