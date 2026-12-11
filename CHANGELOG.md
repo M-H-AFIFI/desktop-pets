@@ -12,7 +12,7 @@ The first release.
 
 ### Added
 
-- Seven original pets, each with its own personality: Mochi the cat, Pip the ghost, Nori the penguin, Biscuit the puppy, Ember the dragon, Moss the frog and Bolt the robot.
+- Twelve original pets, each with its own personality: Mochi the cat, Pip the ghost, Nori the penguin, Biscuit the puppy, Ember the dragon, Moss the frog, Bolt the robot, Clover the bunny, Bao the panda, Fig the fox, Pebble the hamster and Bramble the hedgehog.
 - Pets walk along the top of the Windows taskbar on any monitor, at any display scale. With a side, top or auto-hide taskbar they walk along the bottom of the screen.
 - Idle life: blinking, yawning, stretching, tail flicks, wandering, napping with little *z*s, and squash and stretch on every move.
 - Cursor reactions, petting with hearts, and drag and drop anywhere, including onto another monitor.

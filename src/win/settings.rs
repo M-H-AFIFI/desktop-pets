@@ -23,7 +23,7 @@ use crate::raster::{mix, Canvas};
 
 const CLASS: &str = "DesktopPetsSettings";
 const REPO: &str = "https://github.com/M-H-AFIFI/desktop-pets";
-const W: f32 = 600.0;
+const W: f32 = 720.0;
 const H: f32 = 690.0;
 const MARGIN: f32 = 28.0;
 // lives in the Controls module, which we otherwise have no use for
@@ -371,13 +371,14 @@ fn draw(s: &mut Settings, a: &App) {
 fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
     let top = 140.0;
     let gap = 12.0;
-    let cw = (W - 2.0 * MARGIN - 2.0 * gap) / 3.0;
+    let cols = 4;
+    let cw = (W - 2.0 * MARGIN - (cols - 1) as f32 * gap) / cols as f32;
     let ch = 152.0;
     let pal = ui.pal;
     let heart = a.fx.anim("heart");
     for (i, sheet) in a.sheets.iter().enumerate() {
-        let x = MARGIN + (i % 3) as f32 * (cw + gap);
-        let y = top + (i / 3) as f32 * (ch + gap);
+        let x = MARGIN + (i % cols) as f32 * (cw + gap);
+        let y = top + (i / cols) as f32 * (ch + gap);
         let on = a.cfg.pets.contains(&sheet.id);
         let hover = ui.hit(x, y, cw, ch, Hit::Pet(i));
         ui.rrect(x, y, cw, ch, 14.0, if hover { pal.surface_hover } else { pal.surface });
