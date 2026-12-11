@@ -168,8 +168,6 @@ Want to draw a new pet? Copy one of the `.pet` files, change the palette and fra
 
 Desktop Pets uses [semantic versioning](https://semver.org). Every release is built from a tag by GitHub Actions, with the `.exe` and its SHA-256 attached. See [CHANGELOG.md](CHANGELOG.md) for what changed and [RELEASING.md](RELEASING.md) for how a release is cut.
 
-> **Note:** the update check talks to this repository's public releases. While the repository is private, GitHub answers "not found" and the app quietly says it couldn't check. It starts working as soon as the repository is public, with no changes needed.
-
 ## Privacy
 
 The only network request the app ever makes is the update check: one HTTPS request to `api.github.com` for the latest release of this repository, which you can switch off. No analytics, no accounts, no telemetry.

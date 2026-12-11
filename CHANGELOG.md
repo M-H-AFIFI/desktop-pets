@@ -27,7 +27,6 @@ The first release.
 ### Notes
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
-- The repository is private for now. Until it's public, the update check can't see releases and quietly reports that it couldn't check.
 
 [Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/M-H-AFIFI/desktop-pets/releases/tag/v1.0.0
