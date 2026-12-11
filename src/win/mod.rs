@@ -1,6 +1,7 @@
 //! Everything that talks to Windows lives under here.
 
 mod app;
+mod audio;
 mod dib;
 mod settings;
 mod theme;

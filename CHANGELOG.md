@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
+More of a companion for everyone, not only for coding.
+
+### Added
+
+- Sesame, a black cat with golden eyes and a little red collar. She has her own dance moves.
+- Pets dance when music or a video is playing. They bop to the beat, flip around, toss out music notes and do a big jump every so often, then finish with a bow when the sound stops. They only look at how loud the speakers are, like the volume meter in Windows. Nothing is recorded.
+- More reactions to you: pets pounce on a wiggly cursor, curl up for a nap when you step away, greet you with hearts when you're back, and cheer you on after a long stretch of work.
+- A new Activities page in Settings to switch each of these on or off: dancing, playing with the cursor, napping while you're away, cheering you on, saying hi to each other, wandering around and getting sleepy at night.
+- A "What's new" page that opens once after updating, and from the About page any time.
+
+### Changed
+
+- The Pets page shows five pets to a row so all thirteen fit.
+- With wandering turned off, pets stay where you put them.
+
 ## [1.0.0] - 2026-12-11
 
 The first release.
@@ -28,5 +45,6 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/M-H-AFIFI/desktop-pets/releases/tag/v1.0.0

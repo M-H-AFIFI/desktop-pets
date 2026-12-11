@@ -23,6 +23,64 @@ impl Theme {
     }
 }
 
+/// Things the pets can do on their own, each of which can be turned off in
+/// Settings.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Behavior {
+    Dance,
+    Play,
+    WelcomeBack,
+    Cheer,
+    Greet,
+    Wander,
+    NightNaps,
+}
+
+impl Behavior {
+    pub const ALL: [Behavior; 7] =
+        [Behavior::Dance, Behavior::Play, Behavior::WelcomeBack, Behavior::Cheer, Behavior::Greet, Behavior::Wander, Behavior::NightNaps];
+
+    pub fn index(self) -> usize {
+        Behavior::ALL.iter().position(|a| *a == self).unwrap_or(0)
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Behavior::Dance => "dance_to_music",
+            Behavior::Play => "play_with_cursor",
+            Behavior::WelcomeBack => "welcome_back",
+            Behavior::Cheer => "cheer_you_on",
+            Behavior::Greet => "greet_each_other",
+            Behavior::Wander => "wander",
+            Behavior::NightNaps => "sleepy_at_night",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Behavior::Dance => "Dance to music and videos",
+            Behavior::Play => "Play with the cursor",
+            Behavior::WelcomeBack => "Nap while you're away",
+            Behavior::Cheer => "Cheer you on",
+            Behavior::Greet => "Say hi to each other",
+            Behavior::Wander => "Wander around",
+            Behavior::NightNaps => "Get sleepy at night",
+        }
+    }
+
+    pub fn about(self) -> &'static str {
+        match self {
+            Behavior::Dance => "Hop and groove along whenever your computer is playing sound",
+            Behavior::Play => "Wiggle the cursor near a pet and it pounces",
+            Behavior::WelcomeBack => "Curl up when you step away, then greet you when you're back",
+            Behavior::Cheer => "A little celebration after a long stretch of work",
+            Behavior::Greet => "Pets that bump into each other share a heart",
+            Behavior::Wander => "Stroll along the taskbar and follow the cursor around",
+            Behavior::NightNaps => "Nap more often late at night",
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
     /// Pets shown on the taskbar, in order.
@@ -39,6 +97,8 @@ pub struct Config {
     /// Clicks pass through the pets entirely.
     pub ghost: bool,
     pub check_updates: bool,
+    /// On or off for each of `Behavior::ALL`.
+    pub behaviors: [bool; Behavior::ALL.len()],
 }
 
 /// Who works along with each tool until you choose.
@@ -67,6 +127,7 @@ impl Default for Config {
             break_minutes: 0,
             ghost: false,
             check_updates: true,
+            behaviors: [true; Behavior::ALL.len()],
         }
     }
 }
@@ -145,7 +206,20 @@ impl Config {
         if let Some(v) = map.get("check_for_updates").and_then(|v| parse_bool(v)) {
             c.check_updates = v;
         }
+        for a in Behavior::ALL {
+            if let Some(v) = map.get(a.key()).and_then(|v| parse_bool(v)) {
+                c.behaviors[a.index()] = v;
+            }
+        }
         c
+    }
+
+    pub fn does(&self, a: Behavior) -> bool {
+        self.behaviors[a.index()]
+    }
+
+    pub fn set_does(&mut self, a: Behavior, on: bool) {
+        self.behaviors[a.index()] = on;
     }
 
     pub fn tool_pet(&self, tool: Tool) -> &str {
@@ -160,13 +234,15 @@ impl Config {
              #\n\
              # pets               which pets are out, comma separated:\n\
              #                    mochi, ember, bolt, pip, biscuit, nori, moss,\n\
-             #                    clover, bao, fig, pebble, bramble\n\
+             #                    clover, bao, fig, pebble, bramble, sesame\n\
              # claude, codex, antigravity, opencode, hermes\n\
              #                    pet that works while that coding tool works (or none)\n\
              # size               {SIZE_MIN} to {SIZE_MAX}\n\
              # theme              system, light or dark\n\
              # break_reminder     minutes between break reminders, 0 to turn off\n\
-             # click_through      true lets every click go to the window below\n\n\
+             # click_through      true lets every click go to the window below\n\
+             # dance_to_music ... sleepy_at_night\n\
+             #                    true or false, the things pets do on their own\n\n\
              pets = {}\n\
              {}\
              size = {}\n\
@@ -174,7 +250,8 @@ impl Config {
              hide_in_fullscreen = {}\n\
              break_reminder = {}\n\
              click_through = {}\n\
-             check_for_updates = {}\n",
+             check_for_updates = {}\n\
+             {}",
             self.pets.join(", "),
             Tool::ALL.iter().map(|t| format!("{} = {}\n", t.key(), pet(&self.tool_pets[t.index()]))).collect::<String>(),
             self.size,
@@ -183,6 +260,7 @@ impl Config {
             self.break_minutes,
             self.ghost,
             self.check_updates,
+            Behavior::ALL.iter().map(|a| format!("{} = {}\n", a.key(), self.does(*a))).collect::<String>(),
         )
     }
 }
@@ -193,6 +271,8 @@ pub struct Saved {
     pub happiness: BTreeMap<String, f32>,
     /// The newest release we've already told you about, so we only nag once.
     pub announced: String,
+    /// The version whose "what's new" page you've already seen.
+    pub seen_version: String,
 }
 
 impl Saved {
@@ -205,6 +285,8 @@ impl Saved {
                 }
             } else if k == "announced" {
                 s.announced = v;
+            } else if k == "seen_version" {
+                s.seen_version = v;
             }
         }
         s
@@ -217,6 +299,9 @@ impl Saved {
         }
         if !self.announced.is_empty() {
             out.push_str(&format!("announced = {}\n", self.announced));
+        }
+        if !self.seen_version.is_empty() {
+            out.push_str(&format!("seen_version = {}\n", self.seen_version));
         }
         out
     }
@@ -239,6 +324,7 @@ mod tests {
             break_minutes: 45,
             ghost: true,
             check_updates: false,
+            behaviors: [true, false, true, false, false, true, false],
         };
         assert_eq!(Config::parse(&c.to_text(), &KNOWN), c);
     }
@@ -254,6 +340,9 @@ mod tests {
         assert_eq!(Config::parse("claude = none", &KNOWN).tool_pet(Tool::Claude), "");
         assert_eq!(Config::parse("claude = ghostly", &KNOWN).tool_pet(Tool::Claude), "bolt");
         assert_eq!(Config::parse("hermes = pip", &KNOWN).tool_pet(Tool::Hermes), "pip");
+        let c = Config::parse("dance_to_music = off\nwander = nope", &KNOWN);
+        assert!(!c.does(Behavior::Dance));
+        assert!(c.does(Behavior::Wander));
     }
 
     #[test]
@@ -261,6 +350,7 @@ mod tests {
         let mut s = Saved::default();
         s.happiness.insert("mochi".into(), 64.0);
         s.announced = "v1.1.0".into();
+        s.seen_version = "1.1.0".into();
         assert_eq!(Saved::parse(&s.to_text()), s);
     }
 }

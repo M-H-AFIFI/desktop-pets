@@ -216,7 +216,7 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
 }
 
 /// The pets that ship inside the executable, in the order the menus show them.
-pub const BUILT_IN: [(&str, &str); 12] = [
+pub const BUILT_IN: [(&str, &str); 13] = [
     ("mochi", include_str!("../pets/mochi.pet")),
     ("ember", include_str!("../pets/ember.pet")),
     ("bolt", include_str!("../pets/bolt.pet")),
@@ -229,6 +229,7 @@ pub const BUILT_IN: [(&str, &str); 12] = [
     ("fig", include_str!("../pets/fig.pet")),
     ("pebble", include_str!("../pets/pebble.pet")),
     ("bramble", include_str!("../pets/bramble.pet")),
+    ("sesame", include_str!("../pets/sesame.pet")),
 ];
 
 pub const EFFECTS: &str = include_str!("../pets/fx.pet");
@@ -276,7 +277,7 @@ mod tests {
     #[test]
     fn effects_parse() {
         let fx = load_effects();
-        for name in ["heart", "z", "alert", "bubble", "sparkle", "cup"] {
+        for name in ["heart", "z", "alert", "bubble", "sparkle", "cup", "note"] {
             assert!(fx.has(name), "fx is missing @{name}");
         }
     }

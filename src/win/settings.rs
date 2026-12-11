@@ -17,13 +17,13 @@ use super::dib::Dib;
 use super::theme::{self, colorref, Palette};
 use super::util::{self, wide};
 use crate::activity::Tool;
-use crate::config::{Theme, BREAK_CHOICES, SIZE_MAX, SIZE_MIN};
+use crate::config::{Behavior, Theme, BREAK_CHOICES, SIZE_MAX, SIZE_MIN};
 use crate::hooks;
 use crate::raster::{mix, Canvas};
 
 const CLASS: &str = "DesktopPetsSettings";
 const REPO: &str = "https://github.com/M-H-AFIFI/desktop-pets";
-const W: f32 = 720.0;
+const W: f32 = 820.0;
 const H: f32 = 690.0;
 const MARGIN: f32 = 28.0;
 // lives in the Controls module, which we otherwise have no use for
@@ -32,17 +32,22 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Pets,
+    Activities,
     General,
     Coding,
     About,
+    /// "What's new", opened after an update and from About; not in the tab row
+    New,
 }
 
-const TABS: [Tab; 4] = [Tab::Pets, Tab::General, Tab::Coding, Tab::About];
+const TABS: [Tab; 5] = [Tab::Pets, Tab::Activities, Tab::General, Tab::Coding, Tab::About];
+const TAB_NAMES: [&str; 5] = ["Pets", "Activities", "General", "Coding", "About"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Hit {
     Tab(Tab),
     Pet(usize),
+    Does(Behavior),
     Theme(Theme),
     Size,
     Autostart,
@@ -57,6 +62,9 @@ enum Hit {
     CheckNow,
     CheckUpdates,
     Releases,
+    WhatsNew,
+    BringSesame,
+    GotIt,
 }
 
 #[derive(Clone, Copy)]
@@ -136,6 +144,15 @@ pub fn register(instance: HINSTANCE, icon: HICON) {
 }
 
 const STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+
+/// Opens Settings on the "What's new" page.
+pub fn open_whats_new(a: &mut App) {
+    open(a);
+    if let Some(s) = &mut a.settings {
+        s.tab = Tab::New;
+        unsafe { InvalidateRect(s.hwnd, null(), 0) };
+    }
+}
 
 pub fn open(a: &mut App) {
     unsafe {
@@ -342,12 +359,15 @@ fn draw(s: &mut Settings, a: &App) {
     ui.left(MARGIN + 50.0, 20.0, 300.0, 28.0, "Desktop Pets", Font::Title, pal.text);
     ui.left(MARGIN + 50.0, 46.0, 300.0, 20.0, "Little friends for your taskbar", Font::Small, pal.subtext);
 
-    let sel = TABS.iter().position(|&x| x == s.tab).unwrap_or(0);
+    // on "What's new" no tab is lit
+    let sel = TABS.iter().position(|&x| x == s.tab).unwrap_or(TABS.len());
     let seg = (W - 2.0 * MARGIN - 8.0) / TABS.len() as f32;
-    ui.segmented(MARGIN, 84.0, seg, &["Pets", "General", "Coding", "About"], sel, &TABS.map(Hit::Tab), true);
+    ui.segmented(MARGIN, 84.0, seg, &TAB_NAMES, sel, &TABS.map(Hit::Tab), true);
 
     match s.tab {
         Tab::Pets => draw_pets(&mut ui, a, t),
+        Tab::Activities => draw_activities(&mut ui, a),
+        Tab::New => draw_whats_new(&mut ui, a, t),
         Tab::General => draw_general(&mut ui, a),
         Tab::Coding => draw_coding(&mut ui, a, s.copied),
         Tab::About => draw_about(&mut ui, a, t),
@@ -374,7 +394,7 @@ fn draw(s: &mut Settings, a: &App) {
 fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
     let top = 140.0;
     let gap = 12.0;
-    let cols = 4;
+    let cols = 5;
     let cw = (W - 2.0 * MARGIN - (cols - 1) as f32 * gap) / cols as f32;
     let ch = 152.0;
     let pal = ui.pal;
@@ -417,9 +437,9 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
         let full = (happy / 20.0).round() as usize;
         for hi in 0..5 {
             let alpha = if hi < full { 1.0 } else { 0.22 };
-            ui.sprite(&heart.frames[0], &a.fx.palette, x + 22.0 + hi as f32 * 16.0, y + 141.0, 2.0, alpha);
+            ui.sprite(&heart.frames[0], &a.fx.palette, x + 20.0 + hi as f32 * 14.0, y + 141.0, 2.0, alpha);
         }
-        ui.toggle(x + cw - 54.0, y + 120.0, on, Hit::Pet(i));
+        ui.toggle(x + cw - 50.0, y + 120.0, on, Hit::Pet(i));
     }
     ui.center(
         MARGIN,
@@ -546,6 +566,110 @@ fn draw_coding(ui: &mut Ui, a: &App, copied: Option<(Tool, Instant)>) {
     );
 }
 
+fn draw_activities(ui: &mut Ui, a: &App) {
+    let pal = ui.pal;
+    let x = MARGIN;
+    let w = W - 2.0 * MARGIN;
+    let right = x + w - 20.0;
+    let mut y = 140.0;
+    ui.left(x + 4.0, y, 400.0, 22.0, "What your pets do", Font::Heading, pal.text);
+    ui.left(x + 4.0, y + 22.0, w, 20.0, "Turn each of these on or off. It changes right away for every pet.", Font::Small, pal.subtext);
+    y += 50.0;
+    let row = 56.0;
+    ui.card(x, y, w, row * Behavior::ALL.len() as f32);
+    for (n, b) in Behavior::ALL.into_iter().enumerate() {
+        let ry = y + row * n as f32;
+        if n > 0 {
+            ui.divider(x + 20.0, ry, w - 40.0);
+        }
+        ui.left(x + 20.0, ry + 8.0, w - 120.0, 22.0, b.title(), Font::Body, pal.text);
+        ui.left(x + 20.0, ry + 29.0, w - 120.0, 18.0, b.about(), Font::Small, pal.subtext);
+        ui.toggle(right - 40.0, ry + 17.0, a.cfg.does(b), Hit::Does(b));
+    }
+    y += row * Behavior::ALL.len() as f32 + 12.0;
+    ui.text(
+        x + 4.0,
+        y,
+        w - 8.0,
+        36.0,
+        "Dancing only looks at how loud your speakers are, like the volume meter does. Nothing is recorded or saved.",
+        Font::Small,
+        pal.subtext,
+        DT_LEFT | DT_WORDBREAK,
+    );
+}
+
+fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
+    let pal = ui.pal;
+    let x = MARGIN;
+    let w = W - 2.0 * MARGIN;
+    let mut y = 140.0;
+    ui.left(x + 4.0, y, w, 28.0, &format!("What's new in {}", env!("CARGO_PKG_VERSION")), Font::Title, pal.text);
+    ui.left(
+        x + 4.0,
+        y + 28.0,
+        w,
+        20.0,
+        "A new friend, a lot more personality, and a say in what your pets get up to.",
+        Font::Small,
+        pal.subtext,
+    );
+    y += 62.0;
+
+    // Sesame, dancing
+    let ch = 150.0;
+    ui.card(x, y, w, ch);
+    let k = ui.k;
+    ui.c.circle((x + 90.0) * k, (y + ch / 2.0) * k, 56.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
+    if let Some(i) = a.sheet_index("sesame") {
+        let sheet = &a.sheets[i];
+        ui.sprite(frame(sheet.anim("dance"), t), &sheet.palette, x + 90.0, y + ch / 2.0 + 36.0, 4.0, 1.0);
+        let tx = x + 170.0;
+        ui.left(tx, y + 22.0, w - 190.0, 24.0, "Meet Sesame", Font::Heading, pal.text);
+        ui.text(
+            tx,
+            y + 48.0,
+            w - 200.0,
+            40.0,
+            "A black cat with golden eyes and a little red collar. Sleek, a bit mysterious, and always up for a cuddle.",
+            Font::Body,
+            pal.subtext,
+            DT_LEFT | DT_WORDBREAK,
+        );
+        if a.cfg.pets.contains(&sheet.id) {
+            ui.left(tx, y + 98.0, 300.0, 32.0, "Sesame is already on your desktop.", Font::Small, pal.subtext);
+        } else {
+            ui.button(tx, y + 98.0, 160.0, "Bring Sesame out", Hit::BringSesame, true);
+        }
+    }
+    y += ch + 14.0;
+
+    let rows = [
+        ("note", "Pets dance to your music", "Play a song or a video and they bop along to the beat, with a big jump now and then."),
+        (
+            "heart",
+            "More time together",
+            "They pounce on a wiggly cursor, nap while you're away, greet you when you're back and cheer you on.",
+        ),
+        ("sparkle", "Choose what they do", "The new Activities page lets you switch each of these on or off."),
+    ];
+    let row = 62.0;
+    ui.card(x, y, w, row * rows.len() as f32);
+    for (n, (fx, title, about)) in rows.into_iter().enumerate() {
+        let ry = y + row * n as f32;
+        if n > 0 {
+            ui.divider(x + 20.0, ry, w - 40.0);
+        }
+        let anim = a.fx.anim(fx);
+        ui.sprite(frame(anim, t + n as f32 * 0.3), &a.fx.palette, x + 40.0, ry + row / 2.0 + 10.0, 3.0, 1.0);
+        ui.left(x + 72.0, ry + 10.0, w - 100.0, 22.0, title, Font::Body, pal.text);
+        ui.left(x + 72.0, ry + 32.0, w - 100.0, 20.0, about, Font::Small, pal.subtext);
+    }
+    y += row * rows.len() as f32 + 18.0;
+    ui.button(x + w - 140.0, y, 140.0, "Got it", Hit::GotIt, true);
+    ui.button(x + w - 140.0 - 12.0 - 150.0, y, 150.0, "Open Activities", Hit::Tab(Tab::Activities), false);
+}
+
 fn draw_about(ui: &mut Ui, a: &App, t: f32) {
     let pal = ui.pal;
     let cx = W / 2.0;
@@ -585,9 +709,12 @@ fn draw_about(ui: &mut Ui, a: &App, t: f32) {
     ui.toggle(x + w - 60.0, y + 85.0, a.cfg.check_updates, Hit::CheckUpdates);
 
     ui.center(0.0, 566.0, W, 20.0, "Released under the MIT License.", Font::Small, pal.subtext);
-    let hover = ui.hit(cx - 80.0, 590.0, 160.0, 20.0, Hit::Releases);
+    let hover = ui.hit(cx - 150.0, 590.0, 140.0, 20.0, Hit::WhatsNew);
     let link = if hover { mix(pal.accent, pal.text, 0.25) } else { pal.accent };
-    ui.center(0.0, 590.0, W, 20.0, "Release notes", Font::Small, link);
+    ui.center(cx - 150.0, 590.0, 140.0, 20.0, "See what's new", Font::Small, link);
+    let hover = ui.hit(cx + 10.0, 590.0, 140.0, 20.0, Hit::Releases);
+    let link = if hover { mix(pal.accent, pal.text, 0.25) } else { pal.accent };
+    ui.center(cx + 10.0, 590.0, 140.0, 20.0, "Release notes", Font::Small, link);
 }
 
 // ---- input --------------------------------------------------------------------------
@@ -632,6 +759,11 @@ fn act(a: &mut App, hit: Hit) {
             let id = a.sheets[i].id.clone();
             a.toggle_pet(&id);
         }
+        Hit::Does(b) => {
+            let on = !a.cfg.does(b);
+            a.cfg.set_does(b, on);
+            a.save_config();
+        }
         Hit::Theme(t) => {
             a.cfg.theme = t;
             a.save_config();
@@ -675,6 +807,16 @@ fn act(a: &mut App, hit: Hit) {
             a.save_config();
         }
         Hit::Releases => util::open_url(&format!("{REPO}/releases")),
+        Hit::WhatsNew | Hit::GotIt => {
+            if let Some(s) = &mut a.settings {
+                s.tab = if hit == Hit::WhatsNew { Tab::New } else { Tab::Pets };
+            }
+        }
+        Hit::BringSesame => {
+            if !a.cfg.pets.iter().any(|p| p == "sesame") {
+                a.toggle_pet("sesame");
+            }
+        }
     }
 }
 
@@ -698,7 +840,7 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         WM_ERASEBKGND => 1,
         WM_TIMER => {
             let s = a.settings.as_ref().unwrap();
-            if !matches!(s.tab, Tab::General | Tab::Coding) || s.copied.is_some() {
+            if !matches!(s.tab, Tab::General | Tab::Coding | Tab::Activities) || s.copied.is_some() {
                 InvalidateRect(hwnd, null(), 0);
             }
             0

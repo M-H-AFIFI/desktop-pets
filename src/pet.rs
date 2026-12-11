@@ -21,6 +21,8 @@ pub enum State {
     Fall,
     Work,
     Waiting,
+    /// Music or a video is playing and the pet is dancing along.
+    Dance,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,6 +34,7 @@ pub enum FxKind {
     Sparkle,
     Cup,
     Cookie,
+    Note,
 }
 
 impl FxKind {
@@ -45,6 +48,7 @@ impl FxKind {
             FxKind::Sparkle => "sparkle",
             FxKind::Cup => "cup",
             FxKind::Cookie => "cookie",
+            FxKind::Note => "note",
         }
     }
 }
@@ -89,6 +93,15 @@ pub struct World {
     pub night: bool,
     /// The coding tool assigned to this pet, if any.
     pub tool: ToolState,
+    /// How loud the sound coming out of the speakers is, 0 to 1. Stays at 0
+    /// when dancing is turned off.
+    pub music: f32,
+    /// A beat landed in the music this step.
+    pub beat: bool,
+    /// Pets may stroll around on their own.
+    pub wander: bool,
+    /// Pets pounce when the cursor is wiggled near them.
+    pub playful: bool,
 }
 
 /// What to draw this step.
@@ -145,6 +158,15 @@ pub struct Pet {
     grab: (f32, f32),
     drag_vx: f32,
 
+    /// Seconds of sound heard in a row, and of quiet since it stopped.
+    music_t: f32,
+    quiet_t: f32,
+    since_beat: f32,
+    beats: u32,
+    dance_home: f32,
+    wiggle: f32,
+    pounce_cooldown: f32,
+
     pub fx: Vec<Fx>,
     rng: Rng,
 }
@@ -153,6 +175,11 @@ pub struct Pet {
 const GRAVITY: f32 = 350.0;
 /// Upward speed of a little hop, sprite pixels per second.
 const HOP: f32 = 44.0;
+/// Speaker level that counts as something playing.
+const MUSIC_ON: f32 = 0.04;
+/// Seconds of sound before pets start dancing, and of quiet before they stop.
+const DANCE_AFTER: f32 = 1.2;
+const DANCE_UNTIL: f32 = 2.5;
 
 impl Pet {
     pub fn new(id: &str, traits: Traits, size: (usize, usize), fidget_secs: f32, x: f32, seed: u64) -> Pet {
@@ -191,6 +218,13 @@ impl Pet {
             last_tool: ToolState::Idle,
             grab: (0.0, 0.0),
             drag_vx: 0.0,
+            music_t: 0.0,
+            quiet_t: 10.0,
+            since_beat: 0.0,
+            beats: 0,
+            dance_home: x,
+            wiggle: 0.0,
+            pounce_cooldown: 0.0,
             fx: Vec::new(),
             rng,
         }
@@ -306,8 +340,56 @@ impl Pet {
     pub fn remind_break(&mut self, scale: f32) {
         self.break_t = 8.0;
         self.spawn(FxKind::Cup, 0.0, 3.0 * scale, 0.0, 0.0, 8.0);
-        if matches!(self.state, State::Sleep | State::Walk | State::Fidget) {
+        if matches!(self.state, State::Sleep | State::Walk | State::Fidget | State::Dance) {
             self.set(State::Idle, 8.0);
+        }
+    }
+
+    /// You've been away from the computer for a while: curl up and nap.
+    pub fn nap(&mut self) {
+        if matches!(self.state, State::Idle | State::Walk | State::Fidget) {
+            self.y = 0.0;
+            self.hop_phase = 0.0;
+            self.set(State::Sleep, f32::INFINITY);
+        }
+    }
+
+    /// You're back. Wake up and say hello.
+    pub fn welcome_back(&mut self, cursor_x: f32, scale: f32) {
+        match self.state {
+            State::Sleep => {
+                self.fx.retain(|f| f.kind != FxKind::Z);
+                self.spawn(FxKind::Alert, 0.0, 2.0 * scale, 0.0, 0.0, 1.0);
+            }
+            State::Idle | State::Walk | State::Fidget | State::Happy => {}
+            _ => return,
+        }
+        self.facing_right = cursor_x > self.x;
+        self.y = 0.0;
+        for _ in 0..3 {
+            self.heart(scale);
+        }
+        self.happiness = (self.happiness + 4.0).min(100.0);
+        self.squash(-0.35);
+        self.set(State::Happy, 2.4);
+    }
+
+    /// You've been typing away for a long stretch: a little cheer.
+    pub fn cheer(&mut self, scale: f32) {
+        if !matches!(self.state, State::Idle | State::Walk | State::Fidget | State::Happy | State::Dance) {
+            return;
+        }
+        for i in 0..3 {
+            let x = (i as f32 - 1.0) * 7.0 * scale;
+            self.spawn(FxKind::Sparkle, x, (2.0 + i as f32 % 2.0 * 3.0) * scale, 0.0, 6.0 * scale, 1.6);
+        }
+        self.heart(scale);
+        if self.state != State::Dance {
+            self.y = 0.0;
+            self.vy = HOP * scale * 0.8;
+            self.y = 0.01;
+            self.squash(-0.3);
+            self.set(State::Happy, 1.8);
         }
     }
 
@@ -342,8 +424,11 @@ impl Pet {
         // a point of happiness every three minutes
         self.happiness = (self.happiness - dt / 180.0).max(0.0);
 
+        self.pounce_cooldown -= dt;
         self.follow_tool(w);
         self.petting(w);
+        self.listen(w, dt);
+        self.play(w);
         self.physics(w, dt);
 
         match self.state {
@@ -356,6 +441,7 @@ impl Pet {
                     self.set(State::Idle, len);
                 }
             }
+            State::Dance => self.dance(w, dt),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
         }
 
@@ -432,6 +518,126 @@ impl Pet {
                 }
             }
         }
+    }
+
+    /// Keeps track of whether something is playing and starts the dancing.
+    fn listen(&mut self, w: &World, dt: f32) {
+        if w.music > MUSIC_ON {
+            self.music_t += dt;
+            self.quiet_t = 0.0;
+        } else {
+            self.quiet_t += dt;
+            if self.quiet_t > 1.0 {
+                self.music_t = 0.0;
+            }
+        }
+        let free = matches!(self.state, State::Idle | State::Walk | State::Fidget | State::Sleep);
+        if !free || self.music_t < DANCE_AFTER || self.break_t > 0.0 || self.treat_t > 0.0 {
+            return;
+        }
+        if self.state == State::Sleep {
+            // a good song is worth waking up for
+            self.fx.retain(|f| f.kind != FxKind::Z);
+            self.spawn(FxKind::Alert, 0.0, 2.0 * w.scale, 0.0, 0.0, 1.0);
+        }
+        if self.traits.hops >= 0.99 || self.state == State::Walk {
+            self.y = 0.0;
+            self.hop_phase = 0.0;
+        }
+        self.dance_home = self.x;
+        self.since_beat = 0.0;
+        self.beats = 0;
+        self.squash(-0.3);
+        self.note(w.scale);
+        self.set(State::Dance, f32::INFINITY);
+    }
+
+    fn note(&mut self, scale: f32) {
+        let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+        let x = side * self.rng.range(4.0, 8.0) * scale;
+        let vx = side * self.rng.range(3.0, 7.0) * scale;
+        self.spawn(FxKind::Note, x, 2.0 * scale, vx, 14.0 * scale, 1.6);
+    }
+
+    fn dance(&mut self, w: &World, dt: f32) {
+        let s = w.scale;
+        if self.quiet_t > DANCE_UNTIL {
+            // the music stopped: land, take a bow and go back to normal
+            if self.y <= 0.0 {
+                self.squash(-0.25);
+                self.set(State::Happy, 1.2);
+            }
+            return;
+        }
+        self.since_beat += dt;
+        // if the song is too soft to pick out beats, keep a steady groove
+        let beat = (w.beat && self.since_beat > 0.28) || self.since_beat > 0.75;
+        if !beat || self.y > 0.0 || self.quiet_t > 0.4 {
+            return;
+        }
+        self.since_beat = 0.0;
+        self.beats += 1;
+        let loud = (w.music * 2.5).clamp(0.3, 1.0);
+        let lively = (0.5 + self.energy()).min(1.2);
+        let mut up = HOP * s * (0.45 + 0.45 * loud * lively);
+
+        // shuffle side to side around the spot where the dancing started
+        let off = self.x - self.dance_home;
+        let dir = if off.abs() > 10.0 * s {
+            -off.signum()
+        } else if self.rng.chance(0.5) {
+            1.0
+        } else {
+            -1.0
+        };
+        self.vx = dir * self.rng.range(14.0, 30.0) * s;
+        if self.beats % 2 == 0 {
+            self.facing_right = !self.facing_right;
+        }
+        if self.beats % 4 == 0 {
+            self.note(s);
+        }
+        if self.beats % 16 == 0 {
+            // every so often, a big showy leap
+            up *= 1.6;
+            self.vx = 0.0;
+            for i in 0..3 {
+                let x = (i as f32 - 1.0) * 8.0 * s;
+                self.spawn(FxKind::Sparkle, x, 4.0 * s, 0.0, 8.0 * s, 1.2);
+            }
+        }
+        self.vy = up;
+        self.y = 0.01;
+        self.squash(-0.3);
+    }
+
+    /// Wiggle the cursor near a pet and it pounces at it.
+    fn play(&mut self, w: &World) {
+        let s = w.scale;
+        self.wiggle = (self.wiggle - w.dt * 90.0 * s).max(0.0);
+        if !w.playful || !matches!(self.state, State::Idle | State::Walk | State::Fidget) {
+            return;
+        }
+        let dx = w.cursor.0 - self.x;
+        let close = dx.abs() < 110.0 * s && w.cursor.1 < 70.0 * s && w.cursor.1 > -10.0 * s;
+        if !close || w.hovered || self.traits.shyness > 0.5 {
+            return;
+        }
+        self.wiggle += w.cursor_moved;
+        if self.wiggle < 160.0 * s || self.pounce_cooldown > 0.0 || self.y > 0.0 {
+            return;
+        }
+        self.wiggle = 0.0;
+        self.pounce_cooldown = 1.6;
+        self.facing_right = dx > 0.0;
+        self.hop_phase = 0.0;
+        self.vx = (dx * 2.2).clamp(-170.0 * s, 170.0 * s);
+        self.vy = HOP * s * 1.3;
+        self.y = 0.01;
+        self.squash(-0.35);
+        self.spawn(FxKind::Sparkle, 0.0, 4.0 * s, 0.0, 6.0 * s, 0.9);
+        self.happiness = (self.happiness + 1.0).min(100.0);
+        self.set(State::Happy, 1.0);
     }
 
     fn petting(&mut self, w: &World) {
@@ -529,6 +735,21 @@ impl Pet {
             && w.cursor.1 < 120.0 * s
             && r.chance(self.traits.curiosity * 0.5);
 
+        if !w.wander {
+            // staying put: no strolls, just naps and fidgets
+            let roll = r.f();
+            if roll < sleepy {
+                let len = r.range(10.0, 30.0) * (0.5 + self.traits.sleepiness);
+                self.set(State::Sleep, len);
+            } else if roll < sleepy + 0.2 {
+                let len = self.fidget_secs;
+                self.set(State::Fidget, len);
+            } else {
+                let len = r.range(1.5, 4.5);
+                self.set(State::Idle, len);
+            }
+            return;
+        }
         if shy_near {
             // scoot away from the cursor
             let away = if dx > 0.0 { -1.0 } else { 1.0 };
@@ -626,6 +847,7 @@ impl Pet {
             State::Sleep => "sleep",
             State::Fidget => "fidget",
             State::Happy => "happy",
+            State::Dance => "dance",
             State::Drag | State::Fall => "drag",
             State::Work => "work",
         };
@@ -641,13 +863,19 @@ impl Pet {
             sy -= b;
         }
 
+        let mut x = self.x;
+        if self.state == State::Dance {
+            // a little sway on top of the hopping
+            x += (self.t * 5.0).sin() * 1.2 * self.scale;
+        }
+
         let mut y = self.y;
         if self.traits.float {
             // ghosts hover a little above the floor and bob
             y += (2.0 + (self.t * 2.2).sin()) * self.scale;
         }
 
-        Pose { anim, t: self.anim_t, flip: self.facing_right, sx, sy, alpha: self.alpha, x: self.x, y }
+        Pose { anim, t: self.anim_t, flip: self.facing_right, sx, sy, alpha: self.alpha, x, y }
     }
 }
 
@@ -666,6 +894,10 @@ mod tests {
             hovered: false,
             night: false,
             tool,
+            music: 0.0,
+            beat: false,
+            wander: true,
+            playful: true,
         }
     }
 
@@ -789,5 +1021,96 @@ mod tests {
         assert!(!p.fx.is_empty());
         run(&mut p, &world(ToolState::Idle), 4.0);
         assert!(p.fx.iter().all(|f| f.kind == FxKind::Z || f.age < f.life));
+    }
+
+    #[test]
+    fn dances_while_music_plays_and_stops_after() {
+        let mut p = pet();
+        let mut w = world(ToolState::Idle);
+        w.music = 0.4;
+        run(&mut p, &w, 2.0);
+        assert_eq!(p.state, State::Dance);
+        let mut hopped = false;
+        for i in 0..30 * 6 {
+            w.beat = i % 15 == 0;
+            p.tick(&w);
+            hopped |= p.y > 0.0;
+            assert!(p.y >= 0.0);
+        }
+        assert!(hopped);
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Note) || p.beats >= 4);
+        // stays near the spot where it started dancing
+        assert!((p.x - p.dance_home).abs() < 60.0 * w.scale);
+        w.music = 0.0;
+        w.beat = false;
+        run(&mut p, &w, 5.0);
+        assert_ne!(p.state, State::Dance);
+        assert_eq!(p.y, 0.0);
+    }
+
+    #[test]
+    fn work_beats_dancing() {
+        let mut p = pet();
+        let mut w = world(ToolState::Idle);
+        w.music = 0.4;
+        run(&mut p, &w, 2.0);
+        assert_eq!(p.state, State::Dance);
+        w.tool = ToolState::Busy;
+        run(&mut p, &w, 1.0);
+        assert_eq!(p.state, State::Work);
+    }
+
+    #[test]
+    fn no_dancing_when_quiet() {
+        let mut p = pet();
+        run(&mut p, &world(ToolState::Idle), 120.0);
+        assert!(p.beats == 0);
+    }
+
+    #[test]
+    fn stays_put_when_wandering_is_off() {
+        let traits = Traits { energy: 1.0, curiosity: 1.0, ..Traits::default() };
+        let mut p = Pet::new("w", traits, (20, 18), 1.0, 900.0, 5);
+        let mut w = world(ToolState::Idle);
+        w.wander = false;
+        w.cursor = (600.0, 10.0);
+        for _ in 0..30 * 300 {
+            p.tick(&w);
+            assert_ne!(p.state, State::Walk);
+        }
+        assert_eq!(p.x, 900.0);
+    }
+
+    #[test]
+    fn pounces_at_a_wiggling_cursor() {
+        let mut p = pet();
+        let mut w = world(ToolState::Idle);
+        w.cursor = (960.0, 20.0);
+        w.cursor_moved = 40.0;
+        let mut jumped = false;
+        for _ in 0..30 {
+            p.tick(&w);
+            jumped |= p.y > 0.0;
+        }
+        assert!(jumped);
+        w.playful = false;
+        let mut q = pet();
+        for _ in 0..30 {
+            q.tick(&w);
+            assert_eq!(q.y, 0.0);
+        }
+    }
+
+    #[test]
+    fn naps_while_you_are_away_and_says_hi_when_back() {
+        let mut p = pet();
+        p.nap();
+        assert_eq!(p.state, State::Sleep);
+        run(&mut p, &world(ToolState::Idle), 300.0);
+        assert_eq!(p.state, State::Sleep);
+        p.welcome_back(1000.0, 3.0);
+        assert_eq!(p.state, State::Happy);
+        assert!(p.facing_right);
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Heart));
     }
 }

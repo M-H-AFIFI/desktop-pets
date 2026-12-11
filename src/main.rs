@@ -9,6 +9,7 @@
 mod activity;
 mod config;
 mod hooks;
+mod music;
 mod pet;
 mod raster;
 mod rng;

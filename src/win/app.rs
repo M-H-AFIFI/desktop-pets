@@ -9,17 +9,21 @@ use std::time::Instant;
 
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
+use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::UI::HiDpi::*;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, ReleaseCapture, SetCapture, LASTINPUTINFO};
 use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use super::audio::Meter;
 use super::dib::Dib;
 use super::util::{self, wide};
 use super::{settings, theme, tray, update};
 use crate::activity::{Activity, Tool, ToolState};
-use crate::config::{Config, Saved};
+use crate::config::{Behavior, Config, Saved};
+use crate::music::Groove;
 use crate::pet::{Pet, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
@@ -35,12 +39,17 @@ pub const COPY_OPEN: usize = 0x5045_5402;
 
 const TIMER_FRAME: usize = 1;
 const TIMER_UPDATE: usize = 2;
+const TIMER_NEWS: usize = 3;
 const FRAME_MS: u32 = 33;
 const IDLE_MS: u32 = 500;
 
 /// Pets that only came out because a coding tool started working go back in
 /// after this long with nothing to do.
 const TOOL_PET_LINGER: f32 = 20.0;
+/// No keyboard or mouse for this long (and no sound) means you've stepped away.
+const AWAY_AFTER: f32 = 300.0;
+/// A little cheer after this much steady work, in seconds.
+const CHEER_AFTER: f32 = 25.0 * 60.0;
 
 // menu command ids
 const CMD_PET: usize = 1000;
@@ -122,6 +131,14 @@ pub struct App {
     taskbar_created: u32,
     frame_ms: u32,
     rng: Rng,
+    meter: Meter,
+    groove: Groove,
+    /// seconds since the speakers last played something
+    quiet_t: f32,
+    /// you've stepped away from the computer
+    away: bool,
+    /// seconds of steady work since the last cheer
+    active_t: f32,
 }
 
 static mut APP: *mut App = null_mut();
@@ -144,6 +161,8 @@ fn saved_path() -> std::path::PathBuf {
 pub fn run() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        // the speaker meter that the dancing listens to is a COM object
+        CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
         let instance = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(null());
 
         let icon = LoadImageW(instance, 1 as _, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED) as HICON;
@@ -158,7 +177,11 @@ pub fn run() {
         if cfg_text.is_empty() {
             util::write_file(&config_path(), &cfg.to_text());
         }
-        let saved = Saved::parse(&std::fs::read_to_string(saved_path()).unwrap_or_default());
+        let saved_text = std::fs::read_to_string(saved_path()).unwrap_or_default();
+        let mut saved = Saved::parse(&saved_text);
+        // after an update, show what's new once; a fresh install just starts
+        let show_news = !saved_text.is_empty() && saved.seen_version != env!("CARGO_PKG_VERSION");
+        saved.seen_version = env!("CARGO_PKG_VERSION").to_string();
 
         let name = wide(HOST_CLASS);
         let title = wide("Desktop Pets");
@@ -205,6 +228,11 @@ pub fn run() {
             taskbar_created: RegisterWindowMessageW(msg.as_ptr()),
             frame_ms: 0,
             rng: Rng::new(seed),
+            meter: Meter::default(),
+            groove: Groove::default(),
+            quiet_t: 0.0,
+            away: false,
+            active_t: 0.0,
         });
         APP = Box::into_raw(boxed);
 
@@ -215,6 +243,10 @@ pub fn run() {
         a.set_frame_rate(FRAME_MS);
         if a.cfg.check_updates {
             SetTimer(host, TIMER_UPDATE, 10_000, None);
+        }
+        if show_news {
+            a.save_state();
+            SetTimer(host, TIMER_NEWS, 3_000, None);
         }
 
         let mut m: MSG = std::mem::zeroed();
@@ -469,7 +501,10 @@ impl App {
         }
         self.set_frame_rate(FRAME_MS);
 
-        let night = matches!(util::local_hour(), 23 | 0..=5);
+        let night = self.cfg.does(Behavior::NightNaps) && matches!(util::local_hour(), 23 | 0..=5);
+        let (music, beat) = self.listen(dt);
+        let wander = self.cfg.does(Behavior::Wander);
+        let playful = self.cfg.does(Behavior::Play);
         for i in 0..self.pets.len() {
             let tool = self.tool_state_for(&self.pets[i].pet.id.clone(), now);
             let size = self.cfg.size;
@@ -490,12 +525,82 @@ impl App {
                 hovered,
                 night,
                 tool,
+                music,
+                beat,
+                wander,
+                playful,
             };
             p.pet.tick(&world);
             self.render(i);
         }
-        self.greetings();
+        if self.cfg.does(Behavior::Greet) {
+            self.greetings();
+        }
         self.break_reminder(dt);
+    }
+
+    /// How loud the speakers are and whether this frame is on a beat, when
+    /// the pets are allowed to dance.
+    fn listen(&mut self, dt: f32) -> (f32, bool) {
+        if !self.cfg.does(Behavior::Dance) {
+            self.meter.close();
+            self.groove.reset();
+            self.quiet_t += dt;
+            return (0.0, false);
+        }
+        let (level, beat) = self.groove.feed(self.meter.peak(dt), dt);
+        if level > 0.0 {
+            self.quiet_t = 0.0;
+        } else {
+            self.quiet_t += dt;
+        }
+        (level, beat)
+    }
+
+    /// Notices when you step away from the computer and when you come back,
+    /// and cheers you on after a long stretch of work.
+    fn companion(&mut self) {
+        let idle = unsafe {
+            let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+            if GetLastInputInfo(&mut li) == 0 {
+                return;
+            }
+            GetTickCount().wrapping_sub(li.dwTime) as f32 / 1000.0
+        };
+        if self.paused || self.hidden {
+            return;
+        }
+        // watching a film isn't being away, so wait until it's quiet too
+        if !self.away && idle >= AWAY_AFTER && self.quiet_t >= 60.0 {
+            self.away = true;
+            self.active_t = 0.0;
+            if self.cfg.does(Behavior::WelcomeBack) {
+                for p in &mut self.pets {
+                    p.pet.nap();
+                }
+            }
+        } else if self.away && idle < 3.0 {
+            self.away = false;
+            if self.cfg.does(Behavior::WelcomeBack) {
+                let cx = self.cursor.x as f32;
+                for p in &mut self.pets {
+                    let s = p.floor.scale;
+                    p.pet.welcome_back(cx, s);
+                }
+            }
+        }
+
+        if idle < 60.0 {
+            self.active_t += 2.0;
+        }
+        if self.active_t >= CHEER_AFTER {
+            self.active_t = 0.0;
+            if self.cfg.does(Behavior::Cheer) && !self.pets.is_empty() {
+                let i = (self.rng.next_u64() % self.pets.len() as u64) as usize;
+                let s = self.pets[i].floor.scale;
+                self.pets[i].pet.cheer(s);
+            }
+        }
     }
 
     /// Every couple of seconds: fullscreen apps, tool pets, taskbar moves.
@@ -508,6 +613,7 @@ impl App {
             busy = matches!(state, 2..=4);
         }
         self.set_hidden(busy);
+        self.companion();
 
         self.activity.prune(now);
         // coding tool pets come out when their tool gets busy and go back in
@@ -594,7 +700,11 @@ impl App {
         let (sw, sh) = sheet.size();
         let w = ((sw + 16) as f32 * s) as i32;
         let h = ((sh + 28) as f32 * s) as i32;
-        let pose = p.pet.pose();
+        let mut pose = p.pet.pose();
+        // pets without dance moves of their own dance with their happy hop
+        if pose.anim == "dance" && !sheet.has("dance") {
+            pose.anim = "happy";
+        }
         let anim = sheet.anim(pose.anim);
         let fi = frame_index(anim.ms, anim.frames.len(), pose.t);
         let shadow = (1.0 - pose.y / (24.0 * s)).clamp(0.0, 1.0);
@@ -851,6 +961,11 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     match msg {
         WM_TIMER if wp == TIMER_FRAME => {
             a.tick();
+            0
+        }
+        WM_TIMER if wp == TIMER_NEWS => {
+            KillTimer(hwnd, TIMER_NEWS);
+            settings::open_whats_new(a);
             0
         }
         WM_TIMER if wp == TIMER_UPDATE => {

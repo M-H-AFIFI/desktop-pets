@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Mochi, Pip, Nori, Biscuit, Ember, Moss and Bolt sitting on a taskbar" width="760">
+  <img src="docs/banner.png" alt="All thirteen pets, from Mochi to Sesame, sitting on a taskbar" width="760">
 </p>
 
 <h1 align="center">Desktop Pets</h1>
 
 <p align="center">
   Small pixel pets that live on top of your Windows taskbar.<br>
-  They nap, wander, chase your cursor, and get to work when your coding tools do.
+  They nap, wander, dance to your music, keep you company, and get to work when your coding tools do.
 </p>
 
 <p align="center">
@@ -28,6 +28,7 @@ Desktop Pets is a single small `.exe` written in Rust against the plain Win32 AP
 | <img src="docs/pets/biscuit.gif" width="230" alt="Biscuit"><br>**Biscuit** the puppy<br><sub>Playful and loyal. Trots after your cursor and wags at everything.</sub> | <img src="docs/pets/ember.gif" width="230" alt="Ember"><br>**Ember** the dragon<br><sub>Hyper and curious. Chases your cursor, hops everywhere and puffs sparks when it's excited.</sub> | <img src="docs/pets/moss.gif" width="230" alt="Moss"><br>**Moss** the frog<br><sub>Calm and unbothered. Hops instead of walking and naps in the sun.</sub> |
 | <img src="docs/pets/bolt.gif" width="230" alt="Bolt"><br>**Bolt** the robot<br><sub>Tidy and diligent. Patrols the taskbar at a steady pace and loves watching code scroll by.</sub> | <img src="docs/pets/clover.gif" width="230" alt="Clover"><br>**Clover** the bunny<br><sub>Jumpy and a bit timid. Hops everywhere and flops its ears while it thinks.</sub> | <img src="docs/pets/bao.gif" width="230" alt="Bao"><br>**Bao** the panda<br><sub>Mellow and always snacking. Waddles slowly, nibbles bamboo and naps right after.</sub> |
 | <img src="docs/pets/fig.gif" width="230" alt="Fig"><br>**Fig** the fox<br><sub>Clever and a little sneaky. Darts after your cursor, then pretends it wasn't watching.</sub> | <img src="docs/pets/pebble.gif" width="230" alt="Pebble"><br>**Pebble** the hamster<br><sub>Busy and bouncy. Scurries in quick bursts and stuffs its cheeks with seeds.</sub> | <img src="docs/pets/bramble.gif" width="230" alt="Bramble"><br>**Bramble** the hedgehog<br><sub>Shy but sweet. Backs away when your cursor gets close and blushes behind its spines.</sub> |
+| <img src="docs/pets/sesame.gif" width="230" alt="Sesame"><br>**Sesame** the black cat<br><sub>Sleek and a little mysterious. Watches everything with golden eyes, then demands cuddles.</sub> | | |
 
 Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss and Clover hop, Ember can't sit still, Bramble backs away from the cursor).
 
@@ -37,13 +38,19 @@ Personality isn't just the bio. Each pet has its own walking speed, energy, slee
 - **Idle like real pets.** They blink, yawn, stretch, flick their tails, wander off, and curl up to sleep with little *z*s. Movement has squash and stretch so it feels soft rather than stiff.
 - **Notice you.** Move the mouse near a pet and it looks up; some come over, Pip hides. Click a pet to pet it and you'll get hearts. Drag one anywhere and drop it, even onto another monitor.
 - **Work when you work.** Connect Claude Code, Codex, Antigravity, OpenCode or Hermes Agent and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done.
+- **Dance to your music.** Play a song or a video and the pets start bopping along, hopping on the beat and sending up little music notes. When the sound stops, they go back to what they were doing.
+- **Play with you.** Wiggle the cursor near a pet and it crouches, wiggles and pounces.
+- **Keep you company.** Step away from the computer and the pets curl up for a nap. Come back and they wake up and run over to say hi. After a long stretch of work, one of them throws you a little celebration.
 - **Get sleepy at night.** Late in the evening they nap more and move less.
 - **Say hello.** Two pets that bump into each other on the same taskbar stop to greet.
+
+Every one of these can be switched on or off in **Settings → Activities**.
 
 ## Little extras
 
 All of these are in **Settings** (left-click the tray icon) and cost next to nothing when they're off.
 
+- **What's new.** After an update, Settings opens once to show what the new version adds. You can find it again any time under Settings → About.
 - **Treats and happiness.** Every pet has a happiness meter (the hearts in Settings). Petting and treats raise it, and it slowly drifts down if you ignore them. Happy pets have a little more bounce. Give everyone a treat from the tray menu.
 - **Break reminder.** Every 30, 45 or 60 minutes a pet brings you a cup of tea and Windows shows a gentle reminder to stand up.
 - **Hide during fullscreen.** Pets step aside while a game, a video or a presentation is fullscreen.
@@ -78,7 +85,7 @@ The CI job starts the app, waits, fakes a Claude Code session, opens Settings, a
 The `.exe` isn't code-signed yet, so SmartScreen may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. Each release lists a SHA-256 checksum if you'd like to check the download first:
 
 ```powershell
-Get-FileHash .\desktop-pets-v1.0.0-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\desktop-pets-v1.1.0-windows-x64.exe -Algorithm SHA256
 ```
 
 To uninstall, quit from the tray menu, turn off "Start with Windows" first if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
@@ -92,7 +99,7 @@ To uninstall, quit from the tray menu, turn off "Start with Windows" first if yo
 Settings live in `%APPDATA%\desktop-pets\config.ini`. It's plain text with comments, so you can also edit it by hand while the app is closed.
 
 ```ini
-pets = mochi, bolt
+pets = mochi, sesame, bolt
 claude = bolt
 codex = pip
 antigravity = ember
@@ -104,6 +111,13 @@ hide_in_fullscreen = true
 break_reminder = 0
 click_through = false
 check_for_updates = true
+dance_to_music = true
+play_with_cursor = true
+welcome_back = true
+cheer_you_on = true
+greet_each_other = true
+wander = true
+sleepy_at_night = true
 ```
 
 ## Coding buddies
@@ -159,6 +173,7 @@ cargo build --release
 | `src/pet.rs` | Behaviour: moods, wandering, reactions, squash and stretch, effects |
 | `src/sprite.rs`, `src/raster.rs` | Sprite parser and a small software rasteriser with anti-aliased shapes |
 | `src/activity.rs`, `src/hooks.rs` | Coding tool events and the hook snippets |
+| `src/music.rs` | Finds the beat in the speaker level so the pets can dance |
 | `src/win/` | Everything Windows: pet windows, tray, Settings, update check |
 | `tools/previews.py` | Renders the GIFs above and the app icon from the `.pet` files |
 
@@ -171,6 +186,8 @@ Desktop Pets uses [semantic versioning](https://semver.org). Every release is bu
 ## Privacy
 
 The only network request the app ever makes is the update check: one HTTPS request to `api.github.com` for the latest release of this repository, which you can switch off. No analytics, no accounts, no telemetry.
+
+Dancing works from how loud your speakers are, the same number the Windows volume mixer shows. The app never hears or records what's playing, and nothing about it leaves your computer. Turn off "Dance to music and videos" and it stops checking altogether.
 
 ## License
 
