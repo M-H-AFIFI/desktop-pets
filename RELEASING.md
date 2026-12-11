@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are built by GitHub Actions. Pushing a tag like `v1.0.1` runs `.github/workflows/release.yml`, which checks that the tag matches the version in `Cargo.toml`, runs the tests, builds the `.exe`, starts it to measure memory, and publishes a GitHub Release with:
+Releases are built by GitHub Actions. Pushing a tag like `v1.0.1`, or publishing a release for a new tag on GitHub's Releases page, runs `.github/workflows/release.yml`, which checks that the tag matches the version in `Cargo.toml`, runs the tests, builds the `.exe`, starts it to measure memory, and publishes a GitHub Release with:
 
 - `desktop-pets-vX.Y.Z-windows-x64.exe`
 - `desktop-pets-vX.Y.Z-windows-x64.exe.sha256`
@@ -52,6 +52,8 @@ The example cuts `v1.0.1`. For `v1.1.0` the steps are the same with the other nu
    git push origin main
    git push origin v1.0.1
    ```
+
+   Or, if you'd rather do this step in the browser: push the commit, then open **Releases → Draft a new release**, type `v1.0.1` under **Choose a tag** and pick **Create new tag: v1.0.1 on publish**, set the target to `main`, and press **Publish release**. Leave the notes empty; the workflow fills them in from the changelog and attaches the files a few minutes later.
 
 5. Watch the **Release** workflow in the Actions tab. When it finishes, open the release page, download the `.exe`, check the checksum and start it once.
 

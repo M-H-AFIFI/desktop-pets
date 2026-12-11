@@ -1,14 +1,19 @@
 name: Release
 
+# Either push a vX.Y.Z tag, or publish a release for a new vX.Y.Z tag on
+# GitHub's Releases page. Both end with the exe and checksum on the release.
 on:
   push:
     tags: ["v*.*.*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ github.event.release.tag_name || github.ref_name }}
 
 jobs:
   release:
@@ -25,7 +30,7 @@ jobs:
       - name: Tag matches Cargo.toml
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $tag = "$env:TAG".TrimStart("v")
           $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
           if ($tag -ne $ver) { throw "Tag v$tag doesn't match Cargo.toml version $ver" }
 
@@ -43,7 +48,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          $name = "desktop-pets-${{ github.ref_name }}-windows-x64.exe"
+          $name = "desktop-pets-$env:TAG-windows-x64.exe"
           Copy-Item target/release/desktop-pets.exe "dist/$name"
           $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name" | Set-Content -Encoding ascii -NoNewline "dist/$name.sha256"
@@ -53,7 +58,7 @@ jobs:
       - name: Release notes
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
+          $version = "$env:TAG".TrimStart("v")
           $lines = Get-Content CHANGELOG.md
           $start = ($lines | Select-String -Pattern "^## \[$([regex]::Escape($version))\]" | Select-Object -First 1).LineNumber
           if (-not $start) { throw "CHANGELOG.md has no section for $version" }
@@ -71,7 +76,7 @@ jobs:
 
           1. Download **$env:NAME** below.
           2. Put it somewhere it can stay, for example ``%LOCALAPPDATA%\Programs\Desktop Pets``.
-          3. Double-click it. Your pets appear on the taskbar and a paw icon shows up in the tray.
+          3. Double-click it. Your pets appear on the taskbar and Mochi shows up in the tray.
 
           The program isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**. You can check the download against the SHA-256 below first.
 
@@ -94,8 +99,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release create "${{ github.ref_name }}" `
-            "dist/$env:NAME" "dist/$env:NAME.sha256" `
-            --title "Desktop Pets ${{ github.ref_name }}" `
-            --notes-file notes.md `
-            --verify-tag
+          if ("${{ github.event_name }}" -eq "release") {
+              gh release upload "$env:TAG" "dist/$env:NAME" "dist/$env:NAME.sha256" --clobber
+              gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md
+          } else {
+              gh release create "$env:TAG" `
+                "dist/$env:NAME" "dist/$env:NAME.sha256" `
+                --title "Desktop Pets $env:TAG" `
+                --notes-file notes.md `
+                --verify-tag
+          }
