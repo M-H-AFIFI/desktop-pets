@@ -1,0 +1,981 @@
+//! The running app: one hidden host window that owns the timer and the tray
+//! icon, plus one small layered window per pet. Everything happens on the UI
+//! thread; the only other thread is the occasional update check.
+
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::ptr::{null, null_mut};
+use std::time::Instant;
+
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
+use windows_sys::Win32::UI::HiDpi::*;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+use super::dib::Dib;
+use super::util::{self, wide};
+use super::{settings, theme, tray, update};
+use crate::activity::{Activity, Tool, ToolState};
+use crate::config::{Config, Saved};
+use crate::pet::{Pet, World};
+use crate::raster::Canvas;
+use crate::rng::Rng;
+use crate::sprite::{self, Sheet};
+use crate::version;
+
+pub const HOST_CLASS: &str = "DesktopPetsHost";
+const PET_CLASS: &str = "DesktopPetsPet";
+
+/// WM_COPYDATA tags: a hook event, or a second copy asking us to show Settings.
+pub const COPY_HOOK: usize = 0x5045_5401;
+pub const COPY_OPEN: usize = 0x5045_5402;
+
+const TIMER_FRAME: usize = 1;
+const TIMER_UPDATE: usize = 2;
+const FRAME_MS: u32 = 33;
+const IDLE_MS: u32 = 500;
+
+/// Pets that only came out because a coding tool started working go back in
+/// after this long with nothing to do.
+const TOOL_PET_LINGER: f32 = 20.0;
+
+// menu command ids
+const CMD_PET: usize = 1000;
+const CMD_CLAUDE: usize = 1100;
+const CMD_ANTIGRAVITY: usize = 1200;
+const CMD_TREAT: usize = 1300;
+const CMD_PAUSE: usize = 1301;
+const CMD_SETTINGS: usize = 1302;
+const CMD_UPDATE: usize = 1303;
+const CMD_QUIT: usize = 1304;
+
+#[derive(Clone, PartialEq)]
+pub enum UpdateState {
+    Idle,
+    Checking,
+    UpToDate,
+    Available { tag: String, url: String },
+    Failed,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Balloon {
+    None,
+    Update,
+    Break,
+}
+
+/// The floor a pet walks on: the work area of its monitor.
+#[derive(Clone, Copy, PartialEq)]
+struct Floor {
+    left: f32,
+    right: f32,
+    /// Screen y of the top of the taskbar (or the bottom of the screen when
+    /// the taskbar is elsewhere or hidden).
+    y: f32,
+    scale: f32,
+}
+
+pub struct PetWin {
+    hwnd: HWND,
+    pub pet: Pet,
+    pub sheet: usize,
+    canvas: Canvas,
+    dib: Dib,
+    key: u64,
+    pos: (i32, i32),
+    size: (i32, i32),
+    floor: Floor,
+    /// Came out for a coding tool and isn't one of your chosen pets.
+    from_tool: bool,
+    idle_for: f32,
+    press: Option<POINT>,
+    dragging: bool,
+}
+
+pub struct App {
+    pub host: HWND,
+    pub instance: HINSTANCE,
+    pub icon: HICON,
+    pub sheets: Vec<Sheet>,
+    pub fx: Sheet,
+    pub cfg: Config,
+    pub saved: Saved,
+    pub pets: Vec<PetWin>,
+    pub activity: Activity,
+    pub update: UpdateState,
+    pub dark: bool,
+    pub paused: bool,
+    pub settings: Option<settings::Settings>,
+    hidden: bool,
+    start: Instant,
+    last: Instant,
+    cursor: POINT,
+    slow_t: f32,
+    save_t: f32,
+    break_t: f32,
+    balloon: Balloon,
+    taskbar_created: u32,
+    frame_ms: u32,
+    rng: Rng,
+}
+
+static mut APP: *mut App = null_mut();
+
+/// The one App. Window procedures run on the UI thread only, and callers
+/// never hold the reference across anything that runs a modal loop.
+#[allow(static_mut_refs)]
+pub fn app() -> Option<&'static mut App> {
+    unsafe { APP.as_mut() }
+}
+
+fn config_path() -> std::path::PathBuf {
+    util::data_dir().join("config.ini")
+}
+
+fn saved_path() -> std::path::PathBuf {
+    util::data_dir().join("state.ini")
+}
+
+pub fn run() {
+    unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let instance = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(null());
+
+        let icon = LoadImageW(instance, 1 as _, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED) as HICON;
+        register(instance, HOST_CLASS, Some(host_proc), icon);
+        register(instance, PET_CLASS, Some(pet_proc), icon);
+        settings::register(instance, icon);
+
+        let sheets = sprite::load_built_in();
+        let known: Vec<&str> = sheets.iter().map(|s| s.id.as_str()).collect();
+        let cfg_text = std::fs::read_to_string(config_path()).unwrap_or_default();
+        let cfg = Config::parse(&cfg_text, &known);
+        if cfg_text.is_empty() {
+            util::write_file(&config_path(), &cfg.to_text());
+        }
+        let saved = Saved::parse(&std::fs::read_to_string(saved_path()).unwrap_or_default());
+
+        let name = wide(HOST_CLASS);
+        let title = wide("Desktop Pets");
+        let host = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            name.as_ptr(),
+            title.as_ptr(),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            instance,
+            null(),
+        );
+
+        let msg = wide("TaskbarCreated");
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+        let dark = theme::resolve(cfg.theme);
+        let boxed = Box::new(App {
+            host,
+            instance,
+            icon,
+            sheets,
+            fx: sprite::load_effects(),
+            cfg,
+            saved,
+            pets: Vec::new(),
+            activity: Activity::default(),
+            update: UpdateState::Idle,
+            dark,
+            paused: false,
+            settings: None,
+            hidden: false,
+            start: Instant::now(),
+            last: Instant::now(),
+            cursor: POINT { x: 0, y: 0 },
+            slow_t: 10.0,
+            save_t: 0.0,
+            break_t: 0.0,
+            balloon: Balloon::None,
+            taskbar_created: RegisterWindowMessageW(msg.as_ptr()),
+            frame_ms: 0,
+            rng: Rng::new(seed),
+        });
+        APP = Box::into_raw(boxed);
+
+        let a = app().unwrap();
+        theme::set_menu_mode(a.dark);
+        tray::add(host, icon, &a.tip());
+        a.sync_pets();
+        a.set_frame_rate(FRAME_MS);
+        if a.cfg.check_updates {
+            SetTimer(host, TIMER_UPDATE, 10_000, None);
+        }
+
+        let mut m: MSG = std::mem::zeroed();
+        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
+            TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+    }
+}
+
+unsafe fn register(instance: HINSTANCE, class: &str, proc_: WNDPROC, icon: HICON) {
+    let name = wide(class);
+    let wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+        style: 0,
+        lpfnWndProc: proc_,
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: instance,
+        hIcon: icon,
+        hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+        hbrBackground: null_mut(),
+        lpszMenuName: null(),
+        lpszClassName: name.as_ptr(),
+        hIconSm: icon,
+    };
+    RegisterClassExW(&wc);
+}
+
+fn floor_at(p: POINT, size: u32) -> Floor {
+    unsafe {
+        let mon = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(mon, &mut mi);
+        let (mut dx, mut dy) = (96u32, 96u32);
+        if GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) != 0 {
+            dx = 96;
+        }
+        // whole pixels only, so the pixel art stays crisp at any display scale
+        let scale = (size as f32 * dx as f32 / 96.0).round().max(1.0);
+        let r = mi.rcWork;
+        Floor { left: r.left as f32, right: r.right as f32, y: r.bottom as f32, scale }
+    }
+}
+
+fn hash_f(h: &mut DefaultHasher, v: f32, steps: f32) {
+    ((v * steps).round() as i32).hash(h);
+}
+
+fn frame_index(ms: u32, n: usize, t: f32) -> usize {
+    ((t * 1000.0 / ms.max(1) as f32) as usize) % n.max(1)
+}
+
+impl App {
+    pub fn now(&self) -> f64 {
+        self.start.elapsed().as_secs_f64()
+    }
+
+    pub fn sheet_index(&self, id: &str) -> Option<usize> {
+        self.sheets.iter().position(|s| s.id == id)
+    }
+
+    pub fn tip(&self) -> String {
+        if self.paused {
+            "Desktop Pets (paused)".into()
+        } else if let UpdateState::Available { tag, .. } = &self.update {
+            format!("Desktop Pets: {tag} is available")
+        } else {
+            "Desktop Pets".into()
+        }
+    }
+
+    fn set_frame_rate(&mut self, ms: u32) {
+        if self.frame_ms != ms {
+            self.frame_ms = ms;
+            unsafe { SetTimer(self.host, TIMER_FRAME, ms, None) };
+        }
+    }
+
+    pub fn save_config(&self) {
+        util::write_file(&config_path(), &self.cfg.to_text());
+    }
+
+    pub fn save_state(&mut self) {
+        for p in &self.pets {
+            self.saved.happiness.insert(p.pet.id.clone(), p.pet.happiness);
+        }
+        util::write_file(&saved_path(), &self.saved.to_text());
+    }
+
+    /// Which pet each coding tool is paired with.
+    fn tool_pet(&self, tool: Tool) -> &str {
+        match tool {
+            Tool::Claude => &self.cfg.claude_pet,
+            Tool::Antigravity => &self.cfg.antigravity_pet,
+        }
+    }
+
+    fn tool_state_for(&self, id: &str, now: f64) -> ToolState {
+        Tool::ALL.iter().filter(|&&t| self.tool_pet(t) == id).map(|&t| self.activity.state(t, now)).max().unwrap_or(ToolState::Idle)
+    }
+
+    fn spawn_pet(&mut self, idx: usize, from_tool: bool) {
+        let sheet = &self.sheets[idx];
+        // new pets appear on the primary monitor
+        let floor = floor_at(POINT { x: 0, y: 0 }, self.cfg.size);
+        let span = floor.right - floor.left;
+        let x = floor.left + span * self.rng.range(0.3, 0.85);
+        let fidget = sheet.anim("fidget");
+        let fidget_secs = fidget.ms as f32 * fidget.frames.len() as f32 / 1000.0;
+        let mut pet = Pet::new(&sheet.id, sheet.traits.clone(), sheet.size(), fidget_secs, x, self.rng.next_u64());
+        if let Some(&h) = self.saved.happiness.get(&sheet.id) {
+            pet.happiness = h;
+        }
+        let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | if self.cfg.ghost { WS_EX_TRANSPARENT } else { 0 };
+        let class = wide(PET_CLASS);
+        let title = wide(&sheet.name);
+        let hwnd = unsafe {
+            CreateWindowExW(ex, class.as_ptr(), title.as_ptr(), WS_POPUP, 0, 0, 1, 1, null_mut(), null_mut(), self.instance, null())
+        };
+        self.pets.push(PetWin {
+            hwnd,
+            pet,
+            sheet: idx,
+            canvas: Canvas::new(1, 1),
+            dib: Dib::new(1, 1),
+            key: 0,
+            pos: (i32::MIN, 0),
+            size: (0, 0),
+            floor,
+            from_tool,
+            idle_for: 0.0,
+            press: None,
+            dragging: false,
+        });
+        let i = self.pets.len() - 1;
+        self.render(i);
+        if !self.hidden {
+            unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
+        }
+    }
+
+    fn remove_pet(&mut self, i: usize) {
+        let p = self.pets.remove(i);
+        self.saved.happiness.insert(p.pet.id.clone(), p.pet.happiness);
+        unsafe { DestroyWindow(p.hwnd) };
+    }
+
+    /// Brings the pets on screen in line with the settings.
+    pub fn sync_pets(&mut self) {
+        let now = self.now();
+        let mut i = 0;
+        while i < self.pets.len() {
+            let id = self.pets[i].pet.id.clone();
+            let chosen = self.cfg.pets.contains(&id);
+            let needed = self.tool_state_for(&id, now) != ToolState::Idle;
+            if chosen {
+                self.pets[i].from_tool = false;
+            } else if needed {
+                // still busy with a coding tool, it goes home once that's done
+                self.pets[i].from_tool = true;
+            } else {
+                self.remove_pet(i);
+                continue;
+            }
+            i += 1;
+        }
+        for id in self.cfg.pets.clone() {
+            if !self.pets.iter().any(|p| p.pet.id == id) {
+                if let Some(idx) = self.sheet_index(&id) {
+                    self.spawn_pet(idx, false);
+                }
+            }
+        }
+        let ghost = self.cfg.ghost;
+        for p in &self.pets {
+            unsafe {
+                let ex = GetWindowLongPtrW(p.hwnd, GWL_EXSTYLE) as u32;
+                let want = if ghost { ex | WS_EX_TRANSPARENT } else { ex & !WS_EX_TRANSPARENT };
+                if want != ex {
+                    SetWindowLongPtrW(p.hwnd, GWL_EXSTYLE, want as isize);
+                }
+            }
+        }
+        self.refresh_floors();
+    }
+
+    fn refresh_floors(&mut self) {
+        let size = self.cfg.size;
+        for p in &mut self.pets {
+            if p.dragging {
+                continue;
+            }
+            let at = POINT { x: p.pet.x as i32, y: p.floor.y as i32 - 1 };
+            let f = floor_at(at, size);
+            if f.scale != p.floor.scale {
+                // keep the pet the same size relative to the new scale
+                p.pet.y = p.pet.y / p.floor.scale * f.scale;
+            }
+            p.floor = f;
+        }
+    }
+
+    pub fn set_dark(&mut self) {
+        let dark = theme::resolve(self.cfg.theme);
+        if dark != self.dark {
+            self.dark = dark;
+            theme::set_menu_mode(dark);
+        }
+        if let Some(s) = &self.settings {
+            theme::set_title_bar(s.hwnd, dark);
+            unsafe { InvalidateRect(s.hwnd, null(), 0) };
+        }
+    }
+
+    fn set_hidden(&mut self, hidden: bool) {
+        if hidden == self.hidden {
+            return;
+        }
+        self.hidden = hidden;
+        for p in &self.pets {
+            unsafe { ShowWindow(p.hwnd, if hidden { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
+        }
+    }
+
+    // ---- the frame -----------------------------------------------------------
+
+    fn tick(&mut self) {
+        let now_i = Instant::now();
+        let dt = (now_i - self.last).as_secs_f32().min(0.1);
+        self.last = now_i;
+        let now = self.now();
+
+        let mut cursor = POINT { x: 0, y: 0 };
+        unsafe { GetCursorPos(&mut cursor) };
+        let moved = (((cursor.x - self.cursor.x).pow(2) + (cursor.y - self.cursor.y).pow(2)) as f32).sqrt();
+        self.cursor = cursor;
+
+        self.slow_t += dt;
+        if self.slow_t >= 2.0 {
+            self.slow_t = 0.0;
+            self.slow_tick(now);
+        }
+
+        self.save_t += dt;
+        if self.save_t > 300.0 {
+            self.save_t = 0.0;
+            self.save_state();
+        }
+
+        if self.paused || self.hidden {
+            self.set_frame_rate(IDLE_MS);
+            return;
+        }
+        self.set_frame_rate(FRAME_MS);
+
+        let night = matches!(util::local_hour(), 23 | 0..=5);
+        for i in 0..self.pets.len() {
+            let tool = self.tool_state_for(&self.pets[i].pet.id.clone(), now);
+            let size = self.cfg.size;
+            let p = &mut self.pets[i];
+            if p.dragging {
+                p.floor = floor_at(cursor, size);
+                let at = (cursor.x as f32, p.floor.y - cursor.y as f32);
+                p.pet.drag_to(at, dt);
+            }
+            let hovered = p.canvas.alpha_at(cursor.x - p.pos.0, cursor.y - p.pos.1) > 0;
+            let world = World {
+                dt,
+                scale: p.floor.scale,
+                left: p.floor.left,
+                right: p.floor.right,
+                cursor: (cursor.x as f32, p.floor.y - cursor.y as f32),
+                cursor_moved: moved,
+                hovered,
+                night,
+                tool,
+            };
+            p.pet.tick(&world);
+            self.render(i);
+        }
+        self.greetings();
+        self.break_reminder(dt);
+    }
+
+    /// Every couple of seconds: fullscreen apps, tool pets, taskbar moves.
+    fn slow_tick(&mut self, now: f64) {
+        let mut busy = false;
+        if self.cfg.hide_in_fullscreen {
+            let mut state = 0;
+            unsafe { SHQueryUserNotificationState(&mut state) };
+            // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE
+            busy = matches!(state, 2..=4);
+        }
+        self.set_hidden(busy);
+
+        self.activity.prune(now);
+        // coding tool pets come out when their tool gets busy and go back in
+        // a little while after it's done
+        for tool in Tool::ALL {
+            let id = self.tool_pet(tool).to_string();
+            if id.is_empty() || self.activity.state(tool, now) == ToolState::Idle {
+                continue;
+            }
+            if !self.pets.iter().any(|p| p.pet.id == id) {
+                if let Some(idx) = self.sheet_index(&id) {
+                    self.spawn_pet(idx, true);
+                }
+            }
+        }
+        let mut i = 0;
+        while i < self.pets.len() {
+            let id = self.pets[i].pet.id.clone();
+            if self.pets[i].from_tool && !self.pets[i].dragging {
+                if self.tool_state_for(&id, now) == ToolState::Idle {
+                    self.pets[i].idle_for += 2.0;
+                    if self.pets[i].idle_for > TOOL_PET_LINGER {
+                        self.remove_pet(i);
+                        continue;
+                    }
+                } else {
+                    self.pets[i].idle_for = 0.0;
+                }
+            }
+            i += 1;
+        }
+
+        self.refresh_floors();
+        for p in &self.pets {
+            unsafe { SetWindowPos(p.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+        }
+    }
+
+    fn greetings(&mut self) {
+        let n = self.pets.len();
+        for i in 0..n {
+            for j in i + 1..n {
+                let (a, b) = self.pets.split_at_mut(j);
+                let (a, b) = (&mut a[i], &mut b[0]);
+                if a.floor != b.floor || a.pet.y > 0.5 || b.pet.y > 0.5 {
+                    continue;
+                }
+                let s = a.floor.scale;
+                if (a.pet.x - b.pet.x).abs() < 22.0 * s && a.pet.can_greet() && b.pet.can_greet() {
+                    let (ax, bx) = (a.pet.x, b.pet.x);
+                    a.pet.greet(bx, s);
+                    b.pet.greet(ax, s);
+                }
+            }
+        }
+    }
+
+    fn break_reminder(&mut self, dt: f32) {
+        if self.cfg.break_minutes == 0 {
+            self.break_t = 0.0;
+            return;
+        }
+        self.break_t += dt;
+        if self.break_t < self.cfg.break_minutes as f32 * 60.0 {
+            return;
+        }
+        self.break_t = 0.0;
+        if let Some(p) = self.pets.first_mut() {
+            let s = p.floor.scale;
+            p.pet.remind_break(s);
+        }
+        let text = format!("You've been at it for {} minutes. Stand up, stretch and rest your eyes for a bit.", self.cfg.break_minutes);
+        tray::balloon(self.host, "Time for a short break", &text);
+        self.balloon = Balloon::Break;
+    }
+
+    /// Draws a pet and moves its window. Skips the drawing when nothing that
+    /// shows has changed, which is most frames for a sleeping pet.
+    fn render(&mut self, i: usize) {
+        let fx_sheet = &self.fx;
+        let p = &mut self.pets[i];
+        let sheet = &self.sheets[p.sheet];
+        let s = p.floor.scale;
+        let (sw, sh) = sheet.size();
+        let w = ((sw + 16) as f32 * s) as i32;
+        let h = ((sh + 28) as f32 * s) as i32;
+        let pose = p.pet.pose();
+        let anim = sheet.anim(pose.anim);
+        let fi = frame_index(anim.ms, anim.frames.len(), pose.t);
+        let shadow = (1.0 - pose.y / (24.0 * s)).clamp(0.0, 1.0);
+
+        let mut hsh = DefaultHasher::new();
+        pose.anim.hash(&mut hsh);
+        fi.hash(&mut hsh);
+        pose.flip.hash(&mut hsh);
+        hash_f(&mut hsh, pose.sx, 100.0);
+        hash_f(&mut hsh, pose.sy, 100.0);
+        hash_f(&mut hsh, pose.alpha, 40.0);
+        hash_f(&mut hsh, shadow, 20.0);
+        hash_f(&mut hsh, s, 1.0);
+        for f in &p.pet.fx {
+            let a = fx_sheet.anim(f.kind.anim());
+            (f.kind as u8).hash(&mut hsh);
+            frame_index(a.ms, a.frames.len(), f.age).hash(&mut hsh);
+            hash_f(&mut hsh, f.x, 1.0);
+            hash_f(&mut hsh, f.y, 1.0);
+            hash_f(&mut hsh, f.alpha(), 20.0);
+        }
+        let key = hsh.finish();
+
+        let x = (pose.x - w as f32 / 2.0).round() as i32;
+        let y = (p.floor.y - pose.y.round() - h as f32) as i32;
+
+        if key != p.key || (w, h) != p.size {
+            p.key = key;
+            let c = &mut p.canvas;
+            c.resize(w, h);
+            c.clear(0);
+            if shadow > 0.0 {
+                let a = (shadow * 0.18 * 255.0) as u32;
+                c.ellipse(w as f32 / 2.0, h as f32, sw as f32 * s * 0.36, 2.2 * s, (a << 24) | 0x1a1420);
+            }
+            let left = (w as f32 - sw as f32 * s) / 2.0;
+            let bottom = h as f32;
+            c.sprite(&anim.frames[fi], &sheet.palette, left, bottom, s, pose.sx, pose.sy, pose.flip, pose.alpha);
+            let top = bottom - sh as f32 * s * pose.sy;
+            for f in &p.pet.fx {
+                let a = fx_sheet.anim(f.kind.anim());
+                let fr = &a.frames[frame_index(a.ms, a.frames.len(), f.age)];
+                let fl = w as f32 / 2.0 + f.x - fr.w as f32 * s / 2.0;
+                c.sprite(fr, &fx_sheet.palette, fl.round(), (top - f.y).round(), s, 1.0, 1.0, false, f.alpha());
+            }
+            p.dib.fit(w, h);
+            p.dib.load(c);
+            p.size = (w, h);
+            p.pos = (x, y);
+            let dst = POINT { x, y };
+            let size = SIZE { cx: w, cy: h };
+            let src = POINT { x: 0, y: 0 };
+            let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: 1 };
+            unsafe { UpdateLayeredWindow(p.hwnd, null_mut(), &dst, &size, p.dib.dc, &src, 0, &blend, ULW_ALPHA) };
+        } else if (x, y) != p.pos {
+            p.pos = (x, y);
+            unsafe { SetWindowPos(p.hwnd, null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        }
+    }
+
+    // ---- things you do --------------------------------------------------------
+
+    pub fn give_treats(&mut self) {
+        for p in &mut self.pets {
+            let s = p.floor.scale;
+            p.pet.treat(s);
+        }
+    }
+
+    pub fn toggle_pet(&mut self, id: &str) {
+        if let Some(i) = self.cfg.pets.iter().position(|p| p == id) {
+            self.cfg.pets.remove(i);
+        } else {
+            self.cfg.pets.push(id.to_string());
+        }
+        self.save_config();
+        self.sync_pets();
+    }
+
+    pub fn set_tool_pet(&mut self, tool: Tool, id: &str) {
+        match tool {
+            Tool::Claude => self.cfg.claude_pet = id.to_string(),
+            Tool::Antigravity => self.cfg.antigravity_pet = id.to_string(),
+        }
+        self.save_config();
+        self.sync_pets();
+    }
+
+    pub fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+        tray::set_tip(self.host, &self.tip());
+    }
+
+    pub fn check_updates_now(&mut self) {
+        if self.update != UpdateState::Checking {
+            self.update = UpdateState::Checking;
+            update::check(self.host);
+        }
+    }
+
+    pub fn open_update(&self) {
+        match &self.update {
+            UpdateState::Available { url, .. } => util::open_url(&update::safe_url(url)),
+            _ => util::open_url(&format!("{}/latest", update::RELEASES)),
+        }
+    }
+
+    fn got_update(&mut self, outcome: update::Outcome) {
+        self.update = match outcome {
+            update::Outcome::Latest { tag, url } if version::is_newer(&tag, env!("CARGO_PKG_VERSION")) => {
+                if self.saved.announced != tag {
+                    self.saved.announced = tag.clone();
+                    self.save_state();
+                    tray::balloon(self.host, &format!("Desktop Pets {tag} is out"), "Click here to see what's new and download it.");
+                    self.balloon = Balloon::Update;
+                }
+                UpdateState::Available { tag, url }
+            }
+            update::Outcome::Latest { .. } => UpdateState::UpToDate,
+            update::Outcome::Failed => UpdateState::Failed,
+        };
+        tray::set_tip(self.host, &self.tip());
+        if let Some(s) = &self.settings {
+            unsafe { InvalidateRect(s.hwnd, null(), 0) };
+        }
+    }
+
+    fn quit(&mut self) {
+        self.save_state();
+        tray::remove(self.host);
+        if let Some(s) = &self.settings {
+            unsafe { DestroyWindow(s.hwnd) };
+        }
+        unsafe { PostQuitMessage(0) };
+    }
+}
+
+// ---- the tray menu ----------------------------------------------------------
+
+fn first_sentence(bio: &str) -> &str {
+    match bio.find(". ") {
+        Some(i) => &bio[..=i],
+        None => bio,
+    }
+}
+
+unsafe fn append(menu: HMENU, flags: u32, id: usize, text: &str) {
+    let t = wide(text);
+    AppendMenuW(menu, flags, id, t.as_ptr());
+}
+
+/// Shows the menu at the cursor and acts on the choice. The App reference is
+/// dropped while the menu is open, since the frame timer keeps running.
+pub fn show_menu() {
+    let menu;
+    let host;
+    unsafe {
+        let Some(a) = app() else { return };
+        host = a.host;
+        menu = CreatePopupMenu();
+        append(menu, MF_STRING | MF_DISABLED, 0, "Desktop Pets");
+        append(menu, MF_SEPARATOR, 0, "");
+
+        let pets = CreatePopupMenu();
+        for (i, s) in a.sheets.iter().enumerate() {
+            let on = a.cfg.pets.contains(&s.id);
+            append(pets, MF_STRING | if on { MF_CHECKED } else { 0 }, CMD_PET + i, &format!("{}\t{}", s.name, first_sentence(&s.bio)));
+        }
+        AppendMenuW(menu, MF_POPUP, pets as usize, wide("Pets").as_ptr());
+
+        for (tool, base) in [(Tool::Claude, CMD_CLAUDE), (Tool::Antigravity, CMD_ANTIGRAVITY)] {
+            let sub = CreatePopupMenu();
+            let current = a.tool_pet(tool).to_string();
+            append(sub, MF_STRING | if current.is_empty() { MF_CHECKED } else { 0 }, base, "Nobody");
+            for (i, s) in a.sheets.iter().enumerate() {
+                append(sub, MF_STRING | if current == s.id { MF_CHECKED } else { 0 }, base + 1 + i, &s.name);
+            }
+            AppendMenuW(menu, MF_POPUP, sub as usize, wide(&format!("{} buddy", tool.label())).as_ptr());
+        }
+
+        append(menu, MF_SEPARATOR, 0, "");
+        append(menu, MF_STRING, CMD_TREAT, "Give everyone a treat");
+        append(menu, MF_STRING, CMD_PAUSE, if a.paused { "Resume" } else { "Pause" });
+        append(menu, MF_STRING, CMD_SETTINGS, "Settings…");
+        if let UpdateState::Available { tag, .. } = &a.update {
+            append(menu, MF_STRING, CMD_UPDATE, &format!("Update available: {tag}"));
+        }
+        append(menu, MF_SEPARATOR, 0, "");
+        append(menu, MF_STRING, CMD_QUIT, "Quit");
+    }
+
+    let cmd = unsafe {
+        let mut pt = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut pt);
+        SetForegroundWindow(host);
+        let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, host, null());
+        PostMessageW(host, WM_NULL, 0, 0);
+        DestroyMenu(menu);
+        cmd as usize
+    };
+
+    let Some(a) = app() else { return };
+    match cmd {
+        CMD_TREAT => a.give_treats(),
+        CMD_PAUSE => {
+            let p = !a.paused;
+            a.set_paused(p);
+        }
+        CMD_SETTINGS => settings::open(a),
+        CMD_UPDATE => a.open_update(),
+        CMD_QUIT => a.quit(),
+        c if (CMD_PET..CMD_PET + a.sheets.len()).contains(&c) => {
+            let id = a.sheets[c - CMD_PET].id.clone();
+            a.toggle_pet(&id);
+        }
+        c if (CMD_CLAUDE..=CMD_CLAUDE + a.sheets.len()).contains(&c) => {
+            let id = if c == CMD_CLAUDE { String::new() } else { a.sheets[c - CMD_CLAUDE - 1].id.clone() };
+            a.set_tool_pet(Tool::Claude, &id);
+        }
+        c if (CMD_ANTIGRAVITY..=CMD_ANTIGRAVITY + a.sheets.len()).contains(&c) => {
+            let id = if c == CMD_ANTIGRAVITY { String::new() } else { a.sheets[c - CMD_ANTIGRAVITY - 1].id.clone() };
+            a.set_tool_pet(Tool::Antigravity, &id);
+        }
+        _ => {}
+    }
+    if let Some(s) = &a.settings {
+        unsafe { InvalidateRect(s.hwnd, null(), 0) };
+    }
+}
+
+// ---- window procedures --------------------------------------------------------
+
+fn parse_state(s: &str) -> Option<ToolState> {
+    Some(match s {
+        "idle" => ToolState::Idle,
+        "done" => ToolState::Done,
+        "busy" => ToolState::Busy,
+        "waiting" => ToolState::Waiting,
+        _ => return None,
+    })
+}
+
+pub fn state_key(s: ToolState) -> &'static str {
+    match s {
+        ToolState::Idle => "idle",
+        ToolState::Done => "done",
+        ToolState::Busy => "busy",
+        ToolState::Waiting => "waiting",
+    }
+}
+
+unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let Some(a) = app() else { return DefWindowProcW(hwnd, msg, wp, lp) };
+    match msg {
+        WM_TIMER if wp == TIMER_FRAME => {
+            a.tick();
+            0
+        }
+        WM_TIMER if wp == TIMER_UPDATE => {
+            // once soon after starting, then once a day
+            SetTimer(hwnd, TIMER_UPDATE, 24 * 60 * 60 * 1000, None);
+            if a.cfg.check_updates {
+                a.check_updates_now();
+            }
+            0
+        }
+        tray::MSG => {
+            match util::loword(lp as usize) {
+                // NIN_SELECT, NIN_KEYSELECT
+                0x400 | 0x401 => settings::open(a),
+                WM_CONTEXTMENU => show_menu(),
+                // NIN_BALLOONUSERCLICK
+                0x405 => {
+                    if a.balloon == Balloon::Update {
+                        a.open_update();
+                    }
+                    a.balloon = Balloon::None;
+                }
+                _ => {}
+            }
+            0
+        }
+        update::MSG => {
+            let outcome = Box::from_raw(lp as *mut update::Outcome);
+            a.got_update(*outcome);
+            0
+        }
+        WM_COPYDATA => {
+            let cds = &*(lp as *const COPYDATASTRUCT);
+            if cds.dwData == COPY_OPEN {
+                settings::open(a);
+            } else if cds.dwData == COPY_HOOK && !cds.lpData.is_null() && cds.cbData < 4096 {
+                let bytes = std::slice::from_raw_parts(cds.lpData as *const u8, cds.cbData as usize);
+                let text = String::from_utf8_lossy(bytes);
+                let mut parts = text.splitn(3, '\t');
+                if let (Some(tool), Some(state)) = (parts.next().and_then(Tool::from_key), parts.next().and_then(parse_state)) {
+                    let session = parts.next().unwrap_or("default");
+                    let now = a.now();
+                    a.activity.set(tool, session, state, now);
+                    // don't wait for the slow tick to bring a tool pet out
+                    a.slow_t = 2.0;
+                }
+            }
+            1
+        }
+        WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
+            a.set_dark();
+            a.refresh_floors();
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+        WM_QUERYENDSESSION => 1,
+        WM_ENDSESSION => {
+            a.save_state();
+            0
+        }
+        _ if msg == a.taskbar_created && msg != 0 => {
+            // Explorer restarted; the icon has to be added again
+            tray::add(hwnd, a.icon, &a.tip());
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+unsafe extern "system" fn pet_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let Some(a) = app() else { return DefWindowProcW(hwnd, msg, wp, lp) };
+    let Some(i) = a.pets.iter().position(|p| p.hwnd == hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
+    let mut cur = POINT { x: 0, y: 0 };
+    GetCursorPos(&mut cur);
+    match msg {
+        WM_MOUSEACTIVATE => MA_NOACTIVATE as isize,
+        WM_SETCURSOR => {
+            SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+            1
+        }
+        WM_LBUTTONDOWN => {
+            a.pets[i].press = Some(cur);
+            SetCapture(hwnd);
+            0
+        }
+        WM_MOUSEMOVE => {
+            let p = &mut a.pets[i];
+            if let Some(start) = p.press {
+                if !p.dragging && (cur.x - start.x).abs() + (cur.y - start.y).abs() > 4 {
+                    p.dragging = true;
+                    let at = (start.x as f32, p.floor.y - start.y as f32);
+                    p.pet.start_drag(at);
+                }
+            }
+            0
+        }
+        WM_LBUTTONUP => {
+            let size = a.cfg.size;
+            let p = &mut a.pets[i];
+            let (pressed, dragged) = (p.press.take().is_some(), p.dragging);
+            p.dragging = false;
+            if dragged {
+                p.floor = floor_at(cur, size);
+                p.pet.end_drag();
+            } else if pressed {
+                let s = p.floor.scale;
+                p.pet.click(s);
+            }
+            ReleaseCapture();
+            0
+        }
+        WM_CAPTURECHANGED => {
+            let p = &mut a.pets[i];
+            p.press = None;
+            if p.dragging {
+                p.dragging = false;
+                p.pet.end_drag();
+            }
+            0
+        }
+        WM_RBUTTONUP => {
+            show_menu();
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}

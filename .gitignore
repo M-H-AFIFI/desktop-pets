@@ -1,0 +1,11 @@
+/target
+/dist
+/smoke
+notes.md
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store

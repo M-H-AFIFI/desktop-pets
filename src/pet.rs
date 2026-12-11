@@ -1,0 +1,793 @@
+//! How a pet behaves. Nothing in here knows about Windows: the app feeds in
+//! where the floor is, where the cursor is and what the coding tools are up to,
+//! and reads back which frame to draw and where. That keeps the fun part
+//! testable on any machine.
+//!
+//! Coordinates are screen pixels. `x` is the middle of the pet and `y` is how
+//! far its feet are above the floor (the top of the taskbar), so up is positive.
+
+use crate::activity::ToolState;
+use crate::rng::Rng;
+use crate::sprite::Traits;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum State {
+    Idle,
+    Walk,
+    Sleep,
+    Fidget,
+    Happy,
+    Drag,
+    Fall,
+    Work,
+    Waiting,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FxKind {
+    Heart,
+    Z,
+    Alert,
+    Bubble,
+    Sparkle,
+    Cup,
+    Cookie,
+}
+
+impl FxKind {
+    /// Animation name in `fx.pet`.
+    pub fn anim(self) -> &'static str {
+        match self {
+            FxKind::Heart => "heart",
+            FxKind::Z => "z",
+            FxKind::Alert => "alert",
+            FxKind::Bubble => "bubble",
+            FxKind::Sparkle => "sparkle",
+            FxKind::Cup => "cup",
+            FxKind::Cookie => "cookie",
+        }
+    }
+}
+
+/// A little effect floating near the pet. Position is relative to the top
+/// middle of the pet, in screen pixels, with up positive.
+#[derive(Clone, Debug)]
+pub struct Fx {
+    pub kind: FxKind,
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub age: f32,
+    pub life: f32,
+}
+
+impl Fx {
+    /// Fades in quickly and out over the last third of its life.
+    pub fn alpha(&self) -> f32 {
+        let a = (self.age / 0.12).min(1.0);
+        let left = self.life - self.age;
+        a * (left / (self.life / 3.0)).clamp(0.0, 1.0)
+    }
+}
+
+/// Everything a pet needs to know about the outside world for one step.
+pub struct World {
+    pub dt: f32,
+    /// Sprite pixels to screen pixels.
+    pub scale: f32,
+    /// Walkable span of the floor the pet is on.
+    pub left: f32,
+    pub right: f32,
+    /// Cursor position in the same coordinates as the pet.
+    pub cursor: (f32, f32),
+    /// How far the cursor moved since the last step, in screen pixels.
+    pub cursor_moved: f32,
+    /// The cursor is over one of the pet's visible pixels.
+    pub hovered: bool,
+    /// Late at night pets get sleepy.
+    pub night: bool,
+    /// The coding tool assigned to this pet, if any.
+    pub tool: ToolState,
+}
+
+/// What to draw this step.
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub anim: &'static str,
+    /// Seconds into the animation; the renderer turns this into a frame.
+    pub t: f32,
+    /// Sprites are drawn looking left, so this is set when walking right.
+    pub flip: bool,
+    pub sx: f32,
+    pub sy: f32,
+    pub alpha: f32,
+    pub x: f32,
+    pub y: f32,
+}
+
+pub struct Pet {
+    pub id: String,
+    traits: Traits,
+    /// Sprite size in sprite pixels.
+    size: (f32, f32),
+    fidget_secs: f32,
+
+    pub x: f32,
+    pub y: f32,
+    vx: f32,
+    vy: f32,
+    facing_right: bool,
+
+    pub state: State,
+    state_t: f32,
+    state_len: f32,
+    target_x: f32,
+    anim_t: f32,
+    blink_in: f32,
+    blink_t: f32,
+    hop_phase: f32,
+    squash_t: f32,
+    squash_amp: f32,
+    alpha: f32,
+    t: f32,
+    scale: f32,
+
+    /// 0 to 100. Petting and treats raise it, time lowers it.
+    pub happiness: f32,
+    rub: f32,
+    heart_cooldown: f32,
+    z_cooldown: f32,
+    greet_cooldown: f32,
+    break_t: f32,
+    treat_t: f32,
+    last_tool: ToolState,
+    grab: (f32, f32),
+    drag_vx: f32,
+
+    pub fx: Vec<Fx>,
+    rng: Rng,
+}
+
+/// Sprite pixels per second squared.
+const GRAVITY: f32 = 350.0;
+/// Upward speed of a little hop, sprite pixels per second.
+const HOP: f32 = 44.0;
+
+impl Pet {
+    pub fn new(id: &str, traits: Traits, size: (usize, usize), fidget_secs: f32, x: f32, seed: u64) -> Pet {
+        let mut rng = Rng::new(seed);
+        let blink_in = rng.range(1.0, 4.0);
+        Pet {
+            id: id.to_string(),
+            traits,
+            size: (size.0 as f32, size.1 as f32),
+            fidget_secs,
+            x,
+            y: 0.0,
+            vx: 0.0,
+            vy: 0.0,
+            facing_right: rng.chance(0.5),
+            state: State::Idle,
+            state_t: 0.0,
+            state_len: 2.0,
+            target_x: x,
+            anim_t: 0.0,
+            blink_in,
+            blink_t: 0.0,
+            hop_phase: 0.0,
+            squash_t: 10.0,
+            squash_amp: 0.0,
+            alpha: 1.0,
+            t: 0.0,
+            scale: 1.0,
+            happiness: 70.0,
+            rub: 0.0,
+            heart_cooldown: 0.0,
+            z_cooldown: 0.0,
+            greet_cooldown: rng.range(10.0, 40.0),
+            break_t: 0.0,
+            treat_t: 0.0,
+            last_tool: ToolState::Idle,
+            grab: (0.0, 0.0),
+            drag_vx: 0.0,
+            fx: Vec::new(),
+            rng,
+        }
+    }
+
+    pub fn width(&self, scale: f32) -> f32 {
+        self.size.0 * scale
+    }
+
+    pub fn height(&self, scale: f32) -> f32 {
+        self.size.1 * scale
+    }
+
+    fn set(&mut self, state: State, len: f32) {
+        self.state = state;
+        self.state_t = 0.0;
+        self.state_len = len;
+        self.anim_t = 0.0;
+    }
+
+    fn squash(&mut self, amount: f32) {
+        self.squash_t = 0.0;
+        self.squash_amp = amount;
+    }
+
+    fn spawn(&mut self, kind: FxKind, x: f32, y: f32, vx: f32, vy: f32, life: f32) {
+        // keep the list short; old effects simply make way
+        if self.fx.len() >= 12 {
+            self.fx.remove(0);
+        }
+        self.fx.push(Fx { kind, x, y, vx, vy, age: 0.0, life });
+    }
+
+    fn heart(&mut self, scale: f32) {
+        let x = self.rng.range(-5.0, 5.0) * scale;
+        let vx = self.rng.range(-6.0, 6.0) * scale;
+        self.spawn(FxKind::Heart, x, 1.0 * scale, vx, 16.0 * scale, 1.3);
+    }
+
+    fn busy(&self) -> bool {
+        matches!(self.state, State::Drag | State::Fall)
+    }
+
+    // ---- things the app tells the pet -------------------------------------
+
+    /// The pet was clicked (pressed and released without dragging).
+    pub fn click(&mut self, scale: f32) {
+        match self.state {
+            State::Drag | State::Fall => {}
+            State::Sleep => {
+                self.spawn(FxKind::Alert, 0.0, 2.0 * scale, 0.0, 0.0, 1.2);
+                self.squash(0.35);
+                self.set(State::Idle, 2.5);
+            }
+            State::Work | State::Waiting => {
+                // don't interrupt the typing, just say hi
+                self.heart(scale);
+                self.happiness = (self.happiness + 2.0).min(100.0);
+            }
+            _ => {
+                self.heart(scale);
+                self.happiness = (self.happiness + 3.0).min(100.0);
+                self.squash(-0.25);
+                self.set(State::Happy, 1.4);
+            }
+        }
+    }
+
+    /// Picks the pet up. `at` is where the cursor grabbed it.
+    pub fn start_drag(&mut self, at: (f32, f32)) {
+        self.grab = (at.0 - self.x, at.1 - self.y);
+        self.drag_vx = 0.0;
+        self.fx.retain(|f| f.kind != FxKind::Z);
+        self.set(State::Drag, f32::INFINITY);
+    }
+
+    pub fn drag_to(&mut self, at: (f32, f32), dt: f32) {
+        if self.state != State::Drag {
+            return;
+        }
+        let nx = at.0 - self.grab.0;
+        if dt > 0.0 {
+            // smoothed so a toss feels like a toss and not a twitch
+            self.drag_vx = self.drag_vx * 0.6 + (nx - self.x) / dt * 0.4;
+        }
+        self.facing_right = nx > self.x + 0.5 || (self.facing_right && nx >= self.x - 0.5);
+        self.x = nx;
+        self.y = (at.1 - self.grab.1).max(0.0);
+    }
+
+    pub fn end_drag(&mut self) {
+        if self.state != State::Drag {
+            return;
+        }
+        self.vx = self.drag_vx.clamp(-900.0, 900.0) * 0.5;
+        self.vy = 0.0;
+        self.set(State::Fall, f32::INFINITY);
+    }
+
+    /// Gives the pet a treat from the tray menu.
+    pub fn treat(&mut self, scale: f32) {
+        if self.busy() {
+            return;
+        }
+        self.treat_t = 1.4;
+        self.spawn(FxKind::Cookie, 0.0, 3.0 * scale, 0.0, 0.0, 1.4);
+        if self.state == State::Sleep {
+            self.set(State::Idle, 1.0);
+        }
+    }
+
+    /// Break reminder: the pet holds up a coffee cup for a while.
+    pub fn remind_break(&mut self, scale: f32) {
+        self.break_t = 8.0;
+        self.spawn(FxKind::Cup, 0.0, 3.0 * scale, 0.0, 0.0, 8.0);
+        if matches!(self.state, State::Sleep | State::Walk | State::Fidget) {
+            self.set(State::Idle, 8.0);
+        }
+    }
+
+    /// Two pets bumped into each other. `other_x` is where the other one is.
+    pub fn can_greet(&self) -> bool {
+        self.greet_cooldown <= 0.0 && matches!(self.state, State::Idle | State::Walk)
+    }
+
+    pub fn greet(&mut self, other_x: f32, scale: f32) {
+        self.greet_cooldown = self.rng.range(90.0, 180.0);
+        self.facing_right = other_x > self.x;
+        self.heart(scale);
+        self.squash(-0.2);
+        self.set(State::Happy, 1.6);
+    }
+
+    // ---- the main step ----------------------------------------------------
+
+    pub fn tick(&mut self, w: &World) {
+        let dt = w.dt.min(0.1);
+        let s = w.scale;
+        self.scale = s;
+        self.t += dt;
+        self.state_t += dt;
+        self.anim_t += dt;
+        self.squash_t += dt;
+        self.heart_cooldown -= dt;
+        self.z_cooldown -= dt;
+        self.greet_cooldown -= dt;
+        self.break_t -= dt;
+        self.treat_t -= dt;
+        // a point of happiness every three minutes
+        self.happiness = (self.happiness - dt / 180.0).max(0.0);
+
+        self.follow_tool(w);
+        self.petting(w);
+        self.physics(w, dt);
+
+        match self.state {
+            State::Idle => self.idle(w),
+            State::Walk => self.walk(w, dt),
+            State::Sleep => self.sleep(w),
+            State::Fidget | State::Happy => {
+                if self.state_t >= self.state_len {
+                    let len = self.rng.range(1.0, 3.0);
+                    self.set(State::Idle, len);
+                }
+            }
+            State::Work | State::Waiting | State::Drag | State::Fall => {}
+        }
+
+        // treats are eaten after a moment
+        if self.treat_t <= 0.0 && self.treat_t > -dt {
+            self.happiness = (self.happiness + 15.0).min(100.0);
+            for _ in 0..3 {
+                self.heart(s);
+            }
+            if !matches!(self.state, State::Work | State::Waiting | State::Drag | State::Fall) {
+                self.squash(-0.3);
+                self.set(State::Happy, 1.6);
+            }
+        }
+
+        // a waiting pet keeps a bubble up so you notice it
+        if self.state == State::Waiting && !self.fx.iter().any(|f| f.kind == FxKind::Bubble) {
+            self.spawn(FxKind::Bubble, 4.0 * s, 3.0 * s, 0.0, 0.0, 2.4);
+        }
+
+        // shy pets go see-through when the cursor comes close
+        let near = self.cursor_near(w, 26.0 * s);
+        let want = if self.traits.shyness > 0.5 && near && !w.hovered && self.state != State::Drag { 0.45 } else { 1.0 };
+        self.alpha += (want - self.alpha) * (dt * 4.0).min(1.0);
+
+        // blinking
+        self.blink_t -= dt;
+        self.blink_in -= dt;
+        if self.blink_in <= 0.0 {
+            self.blink_t = 0.14;
+            self.blink_in = self.rng.range(2.0, 6.0);
+        }
+
+        for f in &mut self.fx {
+            f.age += dt;
+            f.x += f.vx * dt;
+            f.y += f.vy * dt;
+        }
+        self.fx.retain(|f| f.age < f.life);
+    }
+
+    fn follow_tool(&mut self, w: &World) {
+        let tool = w.tool;
+        if tool == self.last_tool {
+            return;
+        }
+        self.last_tool = tool;
+        if self.busy() {
+            return; // picked up; we'll catch up when it lands
+        }
+        match tool {
+            ToolState::Busy => {
+                self.fx.retain(|f| f.kind != FxKind::Z && f.kind != FxKind::Bubble);
+                self.set(State::Work, f32::INFINITY);
+            }
+            ToolState::Waiting => {
+                self.fx.retain(|f| f.kind != FxKind::Z);
+                self.spawn(FxKind::Alert, 0.0, 2.0 * w.scale, 0.0, 0.0, 1.5);
+                self.squash(0.3);
+                self.set(State::Waiting, f32::INFINITY);
+            }
+            ToolState::Done => {
+                self.fx.retain(|f| f.kind != FxKind::Bubble);
+                for i in 0..3 {
+                    let x = (i as f32 - 1.0) * 7.0 * w.scale;
+                    self.spawn(FxKind::Sparkle, x, (2.0 + i as f32 % 2.0 * 3.0) * w.scale, 0.0, 6.0 * w.scale, 1.6);
+                }
+                self.squash(-0.3);
+                self.set(State::Happy, 2.5);
+            }
+            ToolState::Idle => {
+                if matches!(self.state, State::Work | State::Waiting) {
+                    self.set(State::Idle, 1.5);
+                }
+            }
+        }
+    }
+
+    fn petting(&mut self, w: &World) {
+        if !w.hovered || self.busy() {
+            self.rub = (self.rub - w.dt * 60.0 * w.scale).max(0.0);
+            return;
+        }
+        self.rub += w.cursor_moved;
+        if self.rub > 30.0 * w.scale && self.heart_cooldown <= 0.0 {
+            self.rub = 0.0;
+            self.heart_cooldown = 0.35;
+            self.happiness = (self.happiness + 1.5).min(100.0);
+            self.heart(w.scale);
+            // sleeping pets just enjoy it without waking up
+            if matches!(self.state, State::Idle | State::Walk | State::Fidget) {
+                self.facing_right = w.cursor.0 > self.x;
+                self.set(State::Happy, 1.2);
+            } else if self.state == State::Happy {
+                self.state_len = self.state_len.max(self.state_t + 0.8);
+            }
+        }
+    }
+
+    fn physics(&mut self, w: &World, dt: f32) {
+        let s = w.scale;
+        let half = self.width(s) / 2.0;
+        let (lo, hi) = (w.left + half, (w.right - half).max(w.left + half));
+
+        if self.state == State::Drag {
+            return;
+        }
+        if self.state == State::Fall || self.y > 0.0 && self.state != State::Walk {
+            self.vy -= GRAVITY * s * dt;
+            self.y += self.vy * dt;
+            self.x += self.vx * dt;
+            self.vx *= (1.0 - dt * 2.5).max(0.0);
+            if self.x < lo || self.x > hi {
+                self.x = self.x.clamp(lo, hi);
+                self.vx = -self.vx * 0.4;
+            }
+            if self.y <= 0.0 {
+                let hard = self.vy < -250.0;
+                self.y = 0.0;
+                self.vy = 0.0;
+                self.vx = 0.0;
+                self.squash(if hard { 0.4 } else { 0.25 });
+                if self.state == State::Fall {
+                    match self.last_tool {
+                        ToolState::Busy => self.set(State::Work, f32::INFINITY),
+                        ToolState::Waiting => self.set(State::Waiting, f32::INFINITY),
+                        _ => {
+                            let len = self.rng.range(0.8, 2.0);
+                            self.set(State::Idle, len)
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        // the taskbar moved or the monitor changed size
+        self.x = self.x.clamp(lo, hi);
+    }
+
+    fn cursor_near(&self, w: &World, dist: f32) -> bool {
+        let dx = w.cursor.0 - self.x;
+        let dy = w.cursor.1 - (self.y + self.height(w.scale) / 2.0);
+        dx * dx + dy * dy < dist * dist
+    }
+
+    fn energy(&self) -> f32 {
+        // a happy pet is a livelier pet
+        self.traits.energy * (0.6 + self.happiness / 160.0)
+    }
+
+    fn idle(&mut self, w: &World) {
+        let s = w.scale;
+        // look at the cursor when it's around
+        let dx = w.cursor.0 - self.x;
+        if dx.abs() < 80.0 * s && w.cursor.1 < 40.0 * s && self.traits.curiosity > 0.3 {
+            self.facing_right = dx > 0.0;
+        }
+        if self.state_t < self.state_len || self.break_t > 0.0 {
+            return;
+        }
+        let mut sleepy = self.traits.sleepiness * 0.22;
+        if w.night {
+            sleepy *= 2.5;
+        }
+        let shy_near = self.traits.shyness > 0.5 && self.cursor_near(w, 40.0 * s);
+        let energy = self.energy();
+        let r = &mut self.rng;
+        let curious = self.traits.curiosity > 0.0
+            && dx.abs() > 30.0 * s
+            && dx.abs() < 400.0 * s
+            && w.cursor.1 < 120.0 * s
+            && r.chance(self.traits.curiosity * 0.5);
+
+        if shy_near {
+            // scoot away from the cursor
+            let away = if dx > 0.0 { -1.0 } else { 1.0 };
+            self.target_x = self.x + away * r.range(40.0, 90.0) * s;
+            self.set(State::Walk, 20.0);
+        } else if curious {
+            self.target_x = w.cursor.0 - dx.signum() * 14.0 * s;
+            self.set(State::Walk, 20.0);
+        } else {
+            let roll = r.f();
+            if roll < sleepy {
+                let len = r.range(10.0, 30.0) * (0.5 + self.traits.sleepiness);
+                self.set(State::Sleep, len);
+            } else if roll < sleepy + energy * 0.6 {
+                let dist = r.range(25.0, 120.0) * s;
+                let dir = if r.chance(0.5) { 1.0 } else { -1.0 };
+                self.target_x = self.x + dir * dist;
+                self.set(State::Walk, 20.0);
+            } else if roll < sleepy + energy * 0.6 + 0.15 {
+                let len = self.fidget_secs;
+                self.set(State::Fidget, len);
+            } else {
+                let len = r.range(1.5, 4.5);
+                self.set(State::Idle, len);
+            }
+        }
+        let half = self.width(s) / 2.0;
+        self.target_x = self.target_x.clamp(w.left + half, (w.right - half).max(w.left + half));
+    }
+
+    fn walk(&mut self, w: &World, dt: f32) {
+        let s = w.scale;
+        let dx = self.target_x - self.x;
+        let speed = self.traits.speed * s * (0.85 + self.happiness / 400.0);
+        if dx.abs() < 1.0 || self.state_t > self.state_len {
+            self.y = 0.0;
+            self.hop_phase = 0.0;
+            let len = self.rng.range(1.0, 3.0);
+            self.set(State::Idle, len);
+            return;
+        }
+        self.facing_right = dx > 0.0;
+        let step = (speed * dt).min(dx.abs());
+        self.x += step * dx.signum();
+
+        if self.traits.hops >= 0.99 {
+            // hoppers move in a string of little arcs
+            let before = self.hop_phase;
+            self.hop_phase = (self.hop_phase + dt * speed / (9.0 * s)) % 1.0;
+            self.y = (self.hop_phase * std::f32::consts::PI).sin() * 5.0 * s;
+            if self.hop_phase < before {
+                self.squash(0.15);
+            }
+        } else if self.y <= 0.0 {
+            self.y = 0.0;
+            if self.rng.chance(self.traits.hops * dt * 0.8) {
+                self.vy = HOP * s;
+                self.y = 0.01;
+                self.squash(-0.25);
+            }
+        } else {
+            self.vy -= GRAVITY * s * dt;
+            self.y = (self.y + self.vy * dt).max(0.0);
+            if self.y == 0.0 {
+                self.squash(0.2);
+            }
+        }
+    }
+
+    fn sleep(&mut self, w: &World) {
+        let s = w.scale;
+        if self.z_cooldown <= 0.0 {
+            self.z_cooldown = 1.3;
+            let side = if self.facing_right { -1.0 } else { 1.0 };
+            self.spawn(FxKind::Z, side * 5.0 * s, 0.0, side * 5.0 * s, 9.0 * s, 2.2);
+        }
+        // stay asleep longer at night
+        let len = if w.night { self.state_len * 1.8 } else { self.state_len };
+        if self.state_t > len {
+            self.squash(-0.2);
+            self.set(State::Fidget, self.fidget_secs);
+        }
+    }
+
+    pub fn pose(&self) -> Pose {
+        let anim = match self.state {
+            State::Idle | State::Waiting => {
+                if self.blink_t > 0.0 {
+                    "blink"
+                } else {
+                    "idle"
+                }
+            }
+            State::Walk => "walk",
+            State::Sleep => "sleep",
+            State::Fidget => "fidget",
+            State::Happy => "happy",
+            State::Drag | State::Fall => "drag",
+            State::Work => "work",
+        };
+
+        // squash and stretch: a damped wobble after landings and jumps
+        let k = (-self.squash_t * 9.0).exp() * (self.squash_t * 28.0).cos();
+        let a = self.squash_amp * k;
+        let (mut sx, mut sy) = (1.0 + a * 0.5, 1.0 - a * 0.6);
+        if self.state == State::Sleep {
+            // slow breathing
+            let b = (self.t * 1.8).sin() * 0.03;
+            sx += b * 0.5;
+            sy -= b;
+        }
+
+        let mut y = self.y;
+        if self.traits.float {
+            // ghosts hover a little above the floor and bob
+            y += (2.0 + (self.t * 2.2).sin()) * self.scale;
+        }
+
+        Pose { anim, t: self.anim_t, flip: self.facing_right, sx, sy, alpha: self.alpha, x: self.x, y }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn world(tool: ToolState) -> World {
+        World {
+            dt: 1.0 / 30.0,
+            scale: 3.0,
+            left: 0.0,
+            right: 1920.0,
+            cursor: (5000.0, 5000.0),
+            cursor_moved: 0.0,
+            hovered: false,
+            night: false,
+            tool,
+        }
+    }
+
+    fn pet() -> Pet {
+        Pet::new("test", Traits::default(), (20, 18), 1.0, 900.0, 7)
+    }
+
+    fn run(p: &mut Pet, w: &World, secs: f32) {
+        for _ in 0..(secs / w.dt) as usize {
+            p.tick(w);
+        }
+    }
+
+    #[test]
+    fn stays_on_the_floor_and_inside_the_screen() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        for _ in 0..30 * 600 {
+            p.tick(&w);
+            let half = p.width(w.scale) / 2.0;
+            assert!(p.x >= half - 0.01 && p.x <= w.right - half + 0.01, "x = {}", p.x);
+            assert!(p.y >= 0.0);
+        }
+    }
+
+    #[test]
+    fn works_while_the_tool_is_busy() {
+        let mut p = pet();
+        run(&mut p, &world(ToolState::Busy), 1.0);
+        assert_eq!(p.state, State::Work);
+        assert_eq!(p.pose().anim, "work");
+        run(&mut p, &world(ToolState::Waiting), 0.5);
+        assert_eq!(p.state, State::Waiting);
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Bubble));
+        run(&mut p, &world(ToolState::Done), 0.5);
+        assert_eq!(p.state, State::Happy);
+        run(&mut p, &world(ToolState::Idle), 5.0);
+        assert_ne!(p.state, State::Work);
+    }
+
+    #[test]
+    fn drag_and_drop_lands() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_drag((p.x, 30.0));
+        p.drag_to((600.0, 400.0), w.dt);
+        assert_eq!(p.state, State::Drag);
+        assert!(p.y > 300.0);
+        p.end_drag();
+        run(&mut p, &w, 4.0);
+        assert_eq!(p.y, 0.0);
+        assert_ne!(p.state, State::Fall);
+    }
+
+    #[test]
+    fn dropped_while_busy_goes_back_to_work() {
+        let mut p = pet();
+        let w = world(ToolState::Busy);
+        run(&mut p, &w, 0.2);
+        p.start_drag((p.x, 10.0));
+        p.drag_to((300.0, 200.0), w.dt);
+        p.end_drag();
+        run(&mut p, &w, 3.0);
+        assert_eq!(p.state, State::Work);
+    }
+
+    #[test]
+    fn petting_makes_hearts_and_happiness() {
+        let mut p = pet();
+        let before = p.happiness;
+        let mut w = world(ToolState::Idle);
+        w.hovered = true;
+        w.cursor = (p.x, 20.0);
+        w.cursor_moved = 15.0;
+        run(&mut p, &w, 2.0);
+        assert!(p.happiness > before);
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Heart));
+    }
+
+    #[test]
+    fn clicking_a_sleeping_pet_wakes_it() {
+        let mut p = pet();
+        p.set(State::Sleep, 100.0);
+        p.click(3.0);
+        assert_eq!(p.state, State::Idle);
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Alert));
+    }
+
+    #[test]
+    fn treats_raise_happiness() {
+        let mut p = pet();
+        p.happiness = 10.0;
+        p.treat(3.0);
+        run(&mut p, &world(ToolState::Idle), 2.0);
+        assert!(p.happiness > 20.0);
+    }
+
+    #[test]
+    fn sleepy_pets_sleep_more_at_night() {
+        let traits = Traits { sleepiness: 0.8, energy: 0.2, ..Traits::default() };
+        let count = |night: bool| {
+            let mut p = Pet::new("s", traits.clone(), (20, 18), 1.0, 900.0, 3);
+            let mut w = world(ToolState::Idle);
+            w.night = night;
+            let mut asleep = 0;
+            for _ in 0..30 * 1200 {
+                p.tick(&w);
+                if p.state == State::Sleep {
+                    asleep += 1;
+                }
+            }
+            asleep
+        };
+        assert!(count(true) > count(false));
+    }
+
+    #[test]
+    fn effects_expire() {
+        let mut p = pet();
+        p.click(3.0);
+        assert!(!p.fx.is_empty());
+        run(&mut p, &world(ToolState::Idle), 4.0);
+        assert!(p.fx.iter().all(|f| f.kind == FxKind::Z || f.age < f.life));
+    }
+}

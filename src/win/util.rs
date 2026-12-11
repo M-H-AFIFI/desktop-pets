@@ -1,0 +1,223 @@
+//! Small Win32 helpers that don't belong anywhere in particular.
+
+use std::path::PathBuf;
+use std::ptr::{null, null_mut};
+
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Storage::FileSystem::*;
+use windows_sys::Win32::System::Console::*;
+use windows_sys::Win32::System::DataExchange::*;
+use windows_sys::Win32::System::LibraryLoader::*;
+use windows_sys::Win32::System::Memory::*;
+use windows_sys::Win32::System::Registry::*;
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+/// UTF-16 with a trailing nul, for passing to the W functions.
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+pub fn from_wide(buf: &[u16]) -> String {
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..end])
+}
+
+/// Copies `s` into a fixed-size UTF-16 field, truncating if needed.
+pub fn fill_wide(dst: &mut [u16], s: &str) {
+    let mut n = 0;
+    for c in s.encode_utf16() {
+        if n + 1 >= dst.len() {
+            break;
+        }
+        dst[n] = c;
+        n += 1;
+    }
+    dst[n] = 0;
+}
+
+pub fn exe_path() -> String {
+    let mut buf = vec![0u16; 1024];
+    let n = unsafe { GetModuleFileNameW(null_mut(), buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    String::from_utf16_lossy(&buf[..n])
+}
+
+/// The 8.3 form of a path, so it can go on a command line without quotes.
+/// Falls back to the long path if short names are turned off on that drive.
+pub fn short_path(path: &str) -> String {
+    if !path.contains(' ') {
+        return path.to_string();
+    }
+    let long = wide(path);
+    let mut buf = vec![0u16; 1024];
+    let n = unsafe { GetShortPathNameW(long.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if n == 0 || n >= buf.len() {
+        return path.to_string();
+    }
+    String::from_utf16_lossy(&buf[..n])
+}
+
+/// `%APPDATA%\desktop-pets`, created on first use.
+pub fn data_dir() -> PathBuf {
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let dir = base.join("desktop-pets");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// Writes through a temporary file so a crash never leaves half a config.
+pub fn write_file(path: &std::path::Path, text: &str) {
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+pub fn local_hour() -> u16 {
+    let mut t = SYSTEMTIME { wYear: 0, wMonth: 0, wDayOfWeek: 0, wDay: 0, wHour: 0, wMinute: 0, wSecond: 0, wMilliseconds: 0 };
+    unsafe { GetLocalTime(&mut t) };
+    t.wHour
+}
+
+pub fn open_url(url: &str) {
+    // only ever hand web addresses to the shell
+    if !url.starts_with("https://") {
+        return;
+    }
+    let verb = wide("open");
+    let url = wide(url);
+    unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), url.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+}
+
+pub fn copy_text(owner: HWND, text: &str) -> bool {
+    let data = wide(text);
+    let bytes = data.len() * 2;
+    unsafe {
+        if OpenClipboard(owner) == 0 {
+            return false;
+        }
+        EmptyClipboard();
+        let mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        let mut ok = false;
+        if !mem.is_null() {
+            let p = GlobalLock(mem) as *mut u16;
+            if !p.is_null() {
+                std::ptr::copy_nonoverlapping(data.as_ptr(), p, data.len());
+                GlobalUnlock(mem);
+                // CF_UNICODETEXT; the clipboard owns the memory from here on
+                ok = !SetClipboardData(13, mem).is_null();
+            }
+        }
+        CloseClipboard();
+        ok
+    }
+}
+
+// ---- registry ---------------------------------------------------------------
+
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_VALUE: &str = "DesktopPets";
+
+fn reg_string(key: &str, value: &str) -> Option<String> {
+    let (k, v) = (wide(key), wide(value));
+    let mut buf = vec![0u16; 1024];
+    let mut size = (buf.len() * 2) as u32;
+    let err =
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, k.as_ptr(), v.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut size) };
+    (err == ERROR_SUCCESS).then(|| from_wide(&buf))
+}
+
+fn reg_dword(key: &str, value: &str) -> Option<u32> {
+    let (k, v) = (wide(key), wide(value));
+    let mut out = 0u32;
+    let mut size = 4u32;
+    let err = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, k.as_ptr(), v.as_ptr(), RRF_RT_REG_DWORD, null_mut(), (&mut out as *mut u32).cast(), &mut size)
+    };
+    (err == ERROR_SUCCESS).then_some(out)
+}
+
+pub fn autostart_enabled() -> bool {
+    reg_string(RUN_KEY, RUN_VALUE).is_some()
+}
+
+pub fn set_autostart(on: bool) {
+    let (k, v) = (wide(RUN_KEY), wide(RUN_VALUE));
+    unsafe {
+        if on {
+            let cmd = wide(&format!("\"{}\"", exe_path()));
+            RegSetKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), v.as_ptr(), REG_SZ, cmd.as_ptr().cast(), (cmd.len() * 2) as u32);
+        } else {
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), v.as_ptr());
+        }
+    }
+}
+
+/// Whether apps should use the dark theme, as set in Windows personalisation.
+pub fn system_prefers_dark() -> bool {
+    reg_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme") == Some(0)
+}
+
+// ---- console output for the command line modes -----------------------------
+
+/// Prints to whatever is listening: a pipe or file if stdout is redirected,
+/// otherwise the console we were started from. We're a GUI program, so there
+/// is no console of our own.
+pub fn print(text: &str) {
+    unsafe {
+        let mut out = GetStdHandle(STD_OUTPUT_HANDLE);
+        let redirected = !out.is_null() && out != INVALID_HANDLE_VALUE && GetFileType(out) != FILE_TYPE_UNKNOWN;
+        if !redirected {
+            if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+                return;
+            }
+            let name = wide("CONOUT$");
+            out = CreateFileW(name.as_ptr(), GENERIC_WRITE, FILE_SHARE_WRITE, null(), OPEN_EXISTING, 0, null_mut());
+            if out == INVALID_HANDLE_VALUE {
+                return;
+            }
+        }
+        let bytes = text.as_bytes();
+        let mut written = 0;
+        WriteFile(out, bytes.as_ptr(), bytes.len() as u32, &mut written, null_mut());
+    }
+}
+
+/// Reads hook input from stdin, but only if something was actually piped in.
+/// Reading an interactive console would block forever.
+pub fn read_piped_stdin(limit: usize) -> String {
+    unsafe {
+        let h = GetStdHandle(STD_INPUT_HANDLE);
+        if h.is_null() || h == INVALID_HANDLE_VALUE {
+            return String::new();
+        }
+        let kind = GetFileType(h);
+        if kind != FILE_TYPE_PIPE && kind != FILE_TYPE_DISK {
+            return String::new();
+        }
+        let mut data = Vec::new();
+        let mut buf = [0u8; 4096];
+        while data.len() < limit {
+            let mut n = 0u32;
+            if ReadFile(h, buf.as_mut_ptr(), buf.len() as u32, &mut n, null_mut()) == 0 || n == 0 {
+                break;
+            }
+            data.extend_from_slice(&buf[..n as usize]);
+        }
+        data.truncate(limit);
+        String::from_utf8_lossy(&data).into_owned()
+    }
+}
+
+pub fn loword(v: usize) -> u32 {
+    (v & 0xffff) as u32
+}
+
+pub fn get_x(l: LPARAM) -> i32 {
+    (l & 0xffff) as i16 as i32
+}
+
+pub fn get_y(l: LPARAM) -> i32 {
+    ((l >> 16) & 0xffff) as i16 as i32
+}

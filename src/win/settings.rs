@@ -1,0 +1,799 @@
+//! The Settings window. It's drawn by hand: shapes and pets go through the
+//! same rasteriser as the pets, text goes through GDI on top. No common
+//! controls means it looks the same in light and dark and costs almost
+//! nothing when it's closed.
+
+use std::ptr::{null, null_mut};
+use std::time::Instant;
+
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::UI::HiDpi::*;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+use super::app::{app, App, UpdateState};
+use super::dib::Dib;
+use super::theme::{self, colorref, Palette};
+use super::util::{self, wide};
+use crate::activity::Tool;
+use crate::config::{Theme, BREAK_CHOICES, SIZE_MAX, SIZE_MIN};
+use crate::hooks;
+use crate::raster::{mix, Canvas};
+
+const CLASS: &str = "DesktopPetsSettings";
+const REPO: &str = "https://github.com/M-H-AFIFI/desktop-pets";
+const W: f32 = 600.0;
+const H: f32 = 690.0;
+const MARGIN: f32 = 28.0;
+// lives in the Controls module, which we otherwise have no use for
+const WM_MOUSELEAVE: u32 = 0x02A3;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Pets,
+    General,
+    About,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Hit {
+    Tab(Tab),
+    Pet(usize),
+    Theme(Theme),
+    Size,
+    Autostart,
+    HideFullscreen,
+    Ghost,
+    Break(u32),
+    ToolPrev(Tool),
+    ToolNext(Tool),
+    CopyHooks(Tool),
+    Repo,
+    GetUpdate,
+    CheckNow,
+    CheckUpdates,
+    Releases,
+}
+
+#[derive(Clone, Copy)]
+enum Font {
+    Big,
+    Title,
+    Heading,
+    Body,
+    Small,
+}
+
+struct Fonts([HFONT; 5]);
+
+impl Fonts {
+    fn new(k: f32) -> Fonts {
+        let make = |px: f32, weight: i32| unsafe {
+            let face = wide("Segoe UI");
+            // CLEARTYPE_QUALITY
+            CreateFontW(-((px * k).round() as i32), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face.as_ptr())
+        };
+        Fonts([make(26.0, 600), make(20.0, 600), make(14.5, 600), make(13.0, 400), make(12.0, 400)])
+    }
+
+    fn get(&self, f: Font) -> HFONT {
+        self.0[f as usize]
+    }
+}
+
+impl Drop for Fonts {
+    fn drop(&mut self) {
+        for f in self.0 {
+            unsafe { DeleteObject(f) };
+        }
+    }
+}
+
+struct Text {
+    r: RECT,
+    s: String,
+    font: Font,
+    color: u32,
+    flags: u32,
+}
+
+pub struct Settings {
+    pub hwnd: HWND,
+    dib: Dib,
+    canvas: Canvas,
+    dpi: u32,
+    fonts: Fonts,
+    tab: Tab,
+    hits: Vec<(RECT, Hit)>,
+    hover: Option<Hit>,
+    pressed: Option<Hit>,
+    sliding: bool,
+    copied: Option<(Tool, Instant)>,
+    t0: Instant,
+}
+
+pub fn register(instance: HINSTANCE, icon: HICON) {
+    let name = wide(CLASS);
+    let wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+        style: CS_HREDRAW | CS_VREDRAW,
+        lpfnWndProc: Some(proc_),
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: instance,
+        hIcon: icon,
+        hCursor: unsafe { LoadCursorW(null_mut(), IDC_ARROW) },
+        hbrBackground: null_mut(),
+        lpszMenuName: null(),
+        lpszClassName: name.as_ptr(),
+        hIconSm: icon,
+    };
+    unsafe { RegisterClassExW(&wc) };
+}
+
+const STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+
+pub fn open(a: &mut App) {
+    unsafe {
+        if let Some(s) = &a.settings {
+            ShowWindow(s.hwnd, SW_RESTORE);
+            SetForegroundWindow(s.hwnd);
+            return;
+        }
+        let mut cur = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut cur);
+        let mon = MonitorFromPoint(cur, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(mon, &mut mi);
+        let (mut dpi, mut dy) = (96, 96);
+        GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dpi, &mut dy);
+        let k = dpi as f32 / 96.0;
+        let mut r = RECT { left: 0, top: 0, right: (W * k) as i32, bottom: (H * k) as i32 };
+        AdjustWindowRectExForDpi(&mut r, STYLE, 0, 0, dpi);
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        let wa = mi.rcWork;
+        let x = wa.left + (wa.right - wa.left - w) / 2;
+        let y = wa.top + ((wa.bottom - wa.top - h) / 2).max(0);
+
+        let class = wide(CLASS);
+        let title = wide("Desktop Pets");
+        let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), STYLE, x, y, w, h, null_mut(), null_mut(), a.instance, null());
+        if hwnd.is_null() {
+            return;
+        }
+        theme::set_title_bar(hwnd, a.dark);
+        a.settings = Some(Settings {
+            hwnd,
+            dib: Dib::new(1, 1),
+            canvas: Canvas::new(1, 1),
+            dpi: GetDpiForWindow(hwnd),
+            fonts: Fonts::new(GetDpiForWindow(hwnd) as f32 / 96.0),
+            tab: Tab::Pets,
+            hits: Vec::new(),
+            hover: None,
+            pressed: None,
+            sliding: false,
+            copied: None,
+            t0: Instant::now(),
+        });
+        // repaint a few times a second so the pets in the cards move
+        SetTimer(hwnd, 1, 120, None);
+        ShowWindow(hwnd, SW_SHOW);
+        SetForegroundWindow(hwnd);
+    }
+}
+
+// ---- drawing ------------------------------------------------------------------
+
+struct Ui<'a> {
+    c: &'a mut Canvas,
+    k: f32,
+    pal: Palette,
+    texts: Vec<Text>,
+    hits: Vec<(RECT, Hit)>,
+    hover: Option<Hit>,
+}
+
+fn rect(x: f32, y: f32, w: f32, h: f32) -> RECT {
+    RECT { left: x.round() as i32, top: y.round() as i32, right: (x + w).round() as i32, bottom: (y + h).round() as i32 }
+}
+
+impl Ui<'_> {
+    fn hit(&mut self, x: f32, y: f32, w: f32, h: f32, hit: Hit) -> bool {
+        let k = self.k;
+        self.hits.push((rect(x * k, y * k, w * k, h * k), hit));
+        self.hover == Some(hit)
+    }
+
+    fn text(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32, flags: u32) {
+        let k = self.k;
+        self.texts.push(Text { r: rect(x * k, y * k, w * k, h * k), s: s.to_string(), font, color, flags });
+    }
+
+    fn left(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32) {
+        self.text(x, y, w, h, s, font, color, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
+
+    fn center(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32) {
+        self.text(x, y, w, h, s, font, color, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
+
+    fn rrect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, color: u32) {
+        let k = self.k;
+        self.c.round_rect(x * k, y * k, w * k, h * k, r * k, color);
+    }
+
+    fn stroke(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, t: f32, color: u32) {
+        let k = self.k;
+        self.c.round_rect_stroke(x * k, y * k, w * k, h * k, r * k, t * k, color);
+    }
+
+    fn card(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        let (surface, border) = (self.pal.surface, self.pal.border);
+        self.rrect(x, y, w, h, 12.0, surface);
+        self.stroke(x, y, w, h, 12.0, 1.0, border);
+    }
+
+    fn divider(&mut self, x: f32, y: f32, w: f32) {
+        let k = self.k;
+        let c = self.pal.border;
+        self.c.fill_rect((x * k) as i32, (y * k) as i32, (w * k) as i32, k.max(1.0) as i32, c);
+    }
+
+    fn toggle(&mut self, x: f32, y: f32, on: bool, hit: Hit) {
+        let hover = self.hit(x - 6.0, y - 6.0, 52.0, 34.0, hit);
+        let mut track = if on { self.pal.accent } else { self.pal.track };
+        if hover {
+            track = mix(track, self.pal.text, 0.08);
+        }
+        self.rrect(x, y, 40.0, 22.0, 11.0, track);
+        let kx = if on { x + 29.0 } else { x + 11.0 };
+        let k = self.k;
+        self.c.circle(kx * k, (y + 11.0) * k, 8.0 * k, 0xFFFFFFFF);
+    }
+
+    /// Pills in a row; `accent` styles the selected one in the accent colour.
+    fn segmented(&mut self, x: f32, y: f32, seg_w: f32, labels: &[&str], selected: usize, hits: &[Hit], accent: bool) {
+        let n = labels.len() as f32;
+        let h = 32.0;
+        let (bg, surface, border, text, sub) = (self.pal.bg, self.pal.surface, self.pal.border, self.pal.text, self.pal.subtext);
+        if accent {
+            self.rrect(x, y, seg_w * n + 8.0, h + 4.0, 12.0, surface);
+            self.stroke(x, y, seg_w * n + 8.0, h + 4.0, 12.0, 1.0, border);
+        } else {
+            self.rrect(x, y, seg_w * n + 8.0, h + 4.0, 10.0, bg);
+        }
+        for (i, label) in labels.iter().enumerate() {
+            let sx = x + 4.0 + seg_w * i as f32;
+            let hover = self.hit(sx, y + 2.0, seg_w, h, hits[i]);
+            let color = if i == selected {
+                if accent {
+                    let a = self.pal.accent;
+                    self.rrect(sx, y + 2.0, seg_w, h, 9.0, a);
+                    self.pal.accent_text
+                } else {
+                    self.rrect(sx, y + 2.0, seg_w, h, 8.0, surface);
+                    self.stroke(sx, y + 2.0, seg_w, h, 8.0, 1.0, border);
+                    text
+                }
+            } else {
+                if hover {
+                    let c = mix(if accent { surface } else { bg }, text, 0.06);
+                    self.rrect(sx, y + 2.0, seg_w, h, 8.0, c);
+                }
+                sub
+            };
+            let font = if accent { Font::Heading } else { Font::Body };
+            self.center(sx, y + 2.0, seg_w, h, label, font, color);
+        }
+    }
+
+    fn button(&mut self, x: f32, y: f32, w: f32, label: &str, hit: Hit, primary: bool) {
+        let hover = self.hit(x, y, w, 32.0, hit);
+        let (fill, fg) = if primary { (self.pal.accent, self.pal.accent_text) } else { (self.pal.bg, self.pal.text) };
+        let fill = if hover { mix(fill, self.pal.text, 0.07) } else { fill };
+        self.rrect(x, y, w, 32.0, 8.0, fill);
+        if !primary {
+            let b = self.pal.border;
+            self.stroke(x, y, w, 32.0, 8.0, 1.0, b);
+        }
+        self.center(x, y, w, 32.0, label, Font::Body, fg);
+    }
+
+    fn sprite(&mut self, f: &crate::sprite::Frame, palette: &[u32], cx: f32, bottom: f32, scale: f32, alpha: f32) {
+        let k = self.k;
+        let s = (scale * k).round().max(1.0);
+        let left = (cx * k - f.w as f32 * s / 2.0).round();
+        self.c.sprite(f, palette, left, (bottom * k).round(), s, 1.0, 1.0, false, alpha);
+    }
+}
+
+fn frame(anim: &crate::sprite::Anim, t: f32) -> &crate::sprite::Frame {
+    let i = ((t * 1000.0 / anim.ms.max(1) as f32) as usize) % anim.frames.len();
+    &anim.frames[i]
+}
+
+fn first_sentence(bio: &str) -> &str {
+    match bio.find(". ") {
+        Some(i) => &bio[..=i],
+        None => bio,
+    }
+}
+
+fn draw(s: &mut Settings, a: &App) {
+    let mut cr = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    unsafe { GetClientRect(s.hwnd, &mut cr) };
+    let (w, h) = (cr.right.max(1), cr.bottom.max(1));
+    let pal = theme::palette(a.dark);
+    s.canvas.resize(w, h);
+    s.canvas.clear(pal.bg);
+    let t = s.t0.elapsed().as_secs_f32();
+
+    let mut ui = Ui { c: &mut s.canvas, k: s.dpi as f32 / 96.0, pal, texts: Vec::new(), hits: Vec::new(), hover: s.hover };
+
+    // header
+    let mochi = &a.sheets[a.sheet_index("mochi").unwrap_or(0)];
+    ui.sprite(frame(mochi.anim("idle"), t), &mochi.palette, MARGIN + 20.0, 62.0, 2.0, 1.0);
+    ui.left(MARGIN + 50.0, 20.0, 300.0, 28.0, "Desktop Pets", Font::Title, pal.text);
+    ui.left(MARGIN + 50.0, 46.0, 300.0, 20.0, "Little friends for your taskbar", Font::Small, pal.subtext);
+
+    let tabs = [Tab::Pets, Tab::General, Tab::About];
+    let sel = tabs.iter().position(|&x| x == s.tab).unwrap_or(0);
+    let seg = (W - 2.0 * MARGIN - 8.0) / 3.0;
+    ui.segmented(MARGIN, 84.0, seg, &["Pets", "General", "About"], sel, &tabs.map(Hit::Tab), true);
+
+    match s.tab {
+        Tab::Pets => draw_pets(&mut ui, a, t),
+        Tab::General => draw_general(&mut ui, a, s.copied),
+        Tab::About => draw_about(&mut ui, a, t),
+    }
+
+    s.hits = ui.hits;
+    let texts = ui.texts;
+
+    s.dib.fit(w, h);
+    s.dib.load(&s.canvas);
+    unsafe {
+        let dc = s.dib.dc;
+        SetBkMode(dc, TRANSPARENT as _);
+        for tx in &texts {
+            SelectObject(dc, s.fonts.get(tx.font));
+            SetTextColor(dc, colorref(tx.color));
+            let mut r = tx.r;
+            let ws: Vec<u16> = tx.s.encode_utf16().collect();
+            DrawTextW(dc, ws.as_ptr(), ws.len() as i32, &mut r, tx.flags | DT_NOPREFIX);
+        }
+    }
+}
+
+fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
+    let top = 140.0;
+    let gap = 12.0;
+    let cw = (W - 2.0 * MARGIN - 2.0 * gap) / 3.0;
+    let ch = 152.0;
+    let pal = ui.pal;
+    let heart = a.fx.anim("heart");
+    for (i, sheet) in a.sheets.iter().enumerate() {
+        let x = MARGIN + (i % 3) as f32 * (cw + gap);
+        let y = top + (i / 3) as f32 * (ch + gap);
+        let on = a.cfg.pets.contains(&sheet.id);
+        let hover = ui.hit(x, y, cw, ch, Hit::Pet(i));
+        ui.rrect(x, y, cw, ch, 14.0, if hover { pal.surface_hover } else { pal.surface });
+        if on {
+            ui.stroke(x, y, cw, ch, 14.0, 2.0, pal.accent);
+        } else {
+            ui.stroke(x, y, cw, ch, 14.0, 1.0, pal.border);
+        }
+        // chosen pets look around, the rest nap until you pick them
+        let (anim, alpha) = if on { ("idle", 1.0) } else { ("sleep", 0.75) };
+        // stagger the animations so the cards don't move in lockstep
+        ui.sprite(frame(sheet.anim(anim), t + i as f32 * 0.37), &sheet.palette, x + cw / 2.0, y + 70.0, 3.0, alpha);
+        ui.center(x + 8.0, y + 74.0, cw - 16.0, 22.0, &sheet.name, Font::Heading, pal.text);
+        ui.text(
+            x + 12.0,
+            y + 96.0,
+            cw - 24.0,
+            30.0,
+            first_sentence(&sheet.bio),
+            Font::Small,
+            pal.subtext,
+            DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS,
+        );
+
+        // happiness, one heart per fifth
+        let happy = a
+            .pets
+            .iter()
+            .find(|p| p.pet.id == sheet.id)
+            .map(|p| p.pet.happiness)
+            .or_else(|| a.saved.happiness.get(&sheet.id).copied())
+            .unwrap_or(70.0);
+        let full = (happy / 20.0).round() as usize;
+        for hi in 0..5 {
+            let alpha = if hi < full { 1.0 } else { 0.22 };
+            ui.sprite(&heart.frames[0], &a.fx.palette, x + 22.0 + hi as f32 * 16.0, y + 141.0, 2.0, alpha);
+        }
+        ui.toggle(x + cw - 54.0, y + 120.0, on, Hit::Pet(i));
+    }
+    ui.center(
+        MARGIN,
+        640.0,
+        W - 2.0 * MARGIN,
+        20.0,
+        "Click a pet to bring it out or send it home. Hearts show how happy it is.",
+        Font::Small,
+        pal.subtext,
+    );
+}
+
+fn row_label(ui: &mut Ui, y: f32, h: f32, label: &str) {
+    let c = ui.pal.text;
+    ui.left(MARGIN + 20.0, y, 280.0, h, label, Font::Body, c);
+}
+
+fn draw_general(ui: &mut Ui, a: &App, copied: Option<(Tool, Instant)>) {
+    let pal = ui.pal;
+    let x = MARGIN;
+    let w = W - 2.0 * MARGIN;
+    let right = x + w - 20.0;
+    let row = 52.0;
+    let mut y = 140.0;
+    ui.card(x, y, w, row * 6.0);
+
+    // theme
+    row_label(ui, y, row, "Theme");
+    let themes = [Theme::System, Theme::Light, Theme::Dark];
+    let sel = themes.iter().position(|&t| t == a.cfg.theme).unwrap_or(0);
+    ui.segmented(right - 3.0 * 74.0 - 8.0, y + 8.0, 74.0, &["System", "Light", "Dark"], sel, &themes.map(Hit::Theme), false);
+    y += row;
+    ui.divider(x + 20.0, y, w - 40.0);
+
+    // size slider
+    row_label(ui, y, row, "Pet size");
+    let tw = 200.0;
+    let tx = right - tw;
+    let steps = (SIZE_MAX - SIZE_MIN) as f32;
+    let at = (a.cfg.size - SIZE_MIN) as f32 / steps;
+    let hover = ui.hit(tx - 10.0, y + 10.0, tw + 20.0, 32.0, Hit::Size);
+    ui.rrect(tx, y + 24.0, tw, 4.0, 2.0, pal.track);
+    ui.rrect(tx, y + 24.0, tw * at, 4.0, 2.0, pal.accent);
+    for i in 0..=(SIZE_MAX - SIZE_MIN) {
+        let dx = tx + tw * i as f32 / steps;
+        let k = ui.k;
+        let c = if i as f32 / steps <= at { pal.accent } else { pal.track };
+        ui.c.circle(dx * k, (y + 26.0) * k, 3.0 * k, c);
+    }
+    let k = ui.k;
+    let kx = tx + tw * at;
+    ui.c.circle(kx * k, (y + 26.0) * k, if hover { 10.0 } else { 9.0 } * k, pal.accent);
+    ui.c.circle(kx * k, (y + 26.0) * k, 6.0 * k, pal.surface);
+    ui.left(tx - 70.0, y, 60.0, row, &format!("{}x", a.cfg.size), Font::Body, pal.subtext);
+    y += row;
+    ui.divider(x + 20.0, y, w - 40.0);
+
+    let toggles = [
+        ("Start with Windows", util::autostart_enabled(), Hit::Autostart),
+        ("Hide during fullscreen games and videos", a.cfg.hide_in_fullscreen, Hit::HideFullscreen),
+        ("Let clicks pass through the pets", a.cfg.ghost, Hit::Ghost),
+    ];
+    for (label, on, hit) in toggles {
+        row_label(ui, y, row, label);
+        ui.toggle(right - 40.0, y + 15.0, on, hit);
+        y += row;
+        ui.divider(x + 20.0, y, w - 40.0);
+    }
+
+    row_label(ui, y, row, "Break reminder");
+    let sel = BREAK_CHOICES.iter().position(|&m| m == a.cfg.break_minutes).unwrap_or(0);
+    ui.segmented(
+        right - 4.0 * 60.0 - 8.0,
+        y + 8.0,
+        60.0,
+        &["Off", "30 min", "45 min", "60 min"],
+        sel,
+        &BREAK_CHOICES.map(Hit::Break),
+        false,
+    );
+    y += row;
+
+    // coding buddies
+    y += 18.0;
+    ui.left(x + 4.0, y, 300.0, 22.0, "Coding buddies", Font::Heading, pal.text);
+    ui.left(x + 4.0, y + 22.0, w, 20.0, "A pet that gets to work when your coding tool does.", Font::Small, pal.subtext);
+    y += 50.0;
+    let brow = 56.0;
+    ui.card(x, y, w, brow * 2.0);
+    for (n, tool) in Tool::ALL.into_iter().enumerate() {
+        let ry = y + brow * n as f32;
+        if n > 0 {
+            ui.divider(x + 20.0, ry, w - 40.0);
+        }
+        row_label(ui, ry, brow, tool.label());
+        let bw = 150.0;
+        let is_copied = matches!(copied, Some((t, at)) if t == tool && at.elapsed().as_secs_f32() < 2.0);
+        ui.button(right - bw, ry + 12.0, bw, if is_copied { "Copied" } else { "Copy hook setup" }, Hit::CopyHooks(tool), false);
+
+        let id = match tool {
+            Tool::Claude => &a.cfg.claude_pet,
+            Tool::Antigravity => &a.cfg.antigravity_pet,
+        };
+        let name = a.sheet_index(id).map_or("Nobody", |i| a.sheets[i].name.as_str());
+        let px = right - bw - 16.0 - 150.0;
+        ui.button(px, ry + 12.0, 32.0, "‹", Hit::ToolPrev(tool), false);
+        ui.center(px + 32.0, ry + 12.0, 86.0, 32.0, name, Font::Body, pal.text);
+        ui.button(px + 118.0, ry + 12.0, 32.0, "›", Hit::ToolNext(tool), false);
+    }
+    y += brow * 2.0 + 10.0;
+    ui.text(
+        x + 4.0,
+        y,
+        w - 8.0,
+        36.0,
+        "Paste the Claude Code setup into ~/.claude/settings.json and the Antigravity setup into ~/.gemini/config/hooks.json.",
+        Font::Small,
+        pal.subtext,
+        DT_LEFT | DT_WORDBREAK,
+    );
+}
+
+fn draw_about(ui: &mut Ui, a: &App, t: f32) {
+    let pal = ui.pal;
+    let cx = W / 2.0;
+    let k = ui.k;
+    ui.c.circle(cx * k, 206.0 * k, 66.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
+    let mochi = &a.sheets[a.sheet_index("mochi").unwrap_or(0)];
+    ui.sprite(frame(mochi.anim("idle"), t), &mochi.palette, cx, 256.0, 6.0, 1.0);
+
+    ui.center(0.0, 282.0, W, 36.0, "Desktop Pets", Font::Big, pal.text);
+    ui.center(0.0, 318.0, W, 22.0, &format!("Version {}", env!("CARGO_PKG_VERSION")), Font::Body, pal.subtext);
+    ui.center(0.0, 342.0, W, 22.0, "Made by M.H. Afifi", Font::Body, pal.text);
+    let hover = ui.hit(cx - 150.0, 366.0, 300.0, 22.0, Hit::Repo);
+    let link = if hover { mix(pal.accent, pal.text, 0.25) } else { pal.accent };
+    ui.center(0.0, 366.0, W, 22.0, "github.com/M-H-AFIFI/desktop-pets", Font::Body, link);
+
+    let x = MARGIN;
+    let w = W - 2.0 * MARGIN;
+    let y = 410.0;
+    ui.card(x, y, w, 128.0);
+    let (title, sub) = match &a.update {
+        UpdateState::Available { tag, .. } => {
+            (format!("Version {} is available", tag.trim_start_matches('v')), "A newer release is out on GitHub.".to_string())
+        }
+        UpdateState::UpToDate => ("You're up to date".into(), "This is the newest release.".into()),
+        UpdateState::Checking => ("Checking for updates…".into(), "Asking GitHub for the latest release.".into()),
+        UpdateState::Failed => ("Couldn't check for updates".into(), "GitHub didn't answer. Try again later.".into()),
+        UpdateState::Idle => ("Updates".into(), "Not checked yet.".into()),
+    };
+    ui.left(x + 20.0, y + 12.0, 330.0, 22.0, &title, Font::Heading, pal.text);
+    ui.left(x + 20.0, y + 34.0, 330.0, 20.0, &sub, Font::Small, pal.subtext);
+    match a.update {
+        UpdateState::Available { .. } => ui.button(x + w - 20.0 - 130.0, y + 16.0, 130.0, "Get update", Hit::GetUpdate, true),
+        _ => ui.button(x + w - 20.0 - 130.0, y + 16.0, 130.0, "Check now", Hit::CheckNow, false),
+    }
+    ui.divider(x + 20.0, y + 64.0, w - 40.0);
+    row_label(ui, y + 64.0, 64.0, "Check for updates when the app starts");
+    ui.toggle(x + w - 60.0, y + 85.0, a.cfg.check_updates, Hit::CheckUpdates);
+
+    ui.center(0.0, 566.0, W, 20.0, "Released under the MIT License.", Font::Small, pal.subtext);
+    let hover = ui.hit(cx - 80.0, 590.0, 160.0, 20.0, Hit::Releases);
+    let link = if hover { mix(pal.accent, pal.text, 0.25) } else { pal.accent };
+    ui.center(0.0, 590.0, W, 20.0, "Release notes", Font::Small, link);
+}
+
+// ---- input --------------------------------------------------------------------------
+
+fn hit_at(s: &Settings, x: i32, y: i32) -> Option<Hit> {
+    // later entries sit on top (a toggle inside a card)
+    s.hits.iter().rev().find(|(r, _)| x >= r.left && x < r.right && y >= r.top && y < r.bottom).map(|&(_, h)| h)
+}
+
+fn size_from_x(s: &Settings, x: i32) -> Option<u32> {
+    let (r, _) = s.hits.iter().find(|(_, h)| *h == Hit::Size)?;
+    let k = s.dpi as f32 / 96.0;
+    let (x0, x1) = (r.left as f32 + 10.0 * k, r.right as f32 - 10.0 * k);
+    let t = ((x as f32 - x0) / (x1 - x0)).clamp(0.0, 1.0);
+    Some(SIZE_MIN + (t * (SIZE_MAX - SIZE_MIN) as f32).round() as u32)
+}
+
+fn set_size(a: &mut App, size: u32) {
+    if a.cfg.size != size {
+        a.cfg.size = size;
+        a.save_config();
+        a.sync_pets();
+    }
+}
+
+fn cycle(a: &App, current: &str, step: i32) -> String {
+    let mut ids: Vec<&str> = vec![""];
+    ids.extend(a.sheets.iter().map(|s| s.id.as_str()));
+    let i = ids.iter().position(|&x| x == current).unwrap_or(0) as i32;
+    let n = ids.len() as i32;
+    ids[((i + step).rem_euclid(n)) as usize].to_string()
+}
+
+fn act(a: &mut App, hit: Hit) {
+    match hit {
+        Hit::Tab(t) => {
+            if let Some(s) = &mut a.settings {
+                s.tab = t;
+            }
+        }
+        Hit::Pet(i) => {
+            let id = a.sheets[i].id.clone();
+            a.toggle_pet(&id);
+        }
+        Hit::Theme(t) => {
+            a.cfg.theme = t;
+            a.save_config();
+            a.set_dark();
+        }
+        Hit::Size => {}
+        Hit::Autostart => util::set_autostart(!util::autostart_enabled()),
+        Hit::HideFullscreen => {
+            a.cfg.hide_in_fullscreen = !a.cfg.hide_in_fullscreen;
+            a.save_config();
+        }
+        Hit::Ghost => {
+            a.cfg.ghost = !a.cfg.ghost;
+            a.save_config();
+            a.sync_pets();
+        }
+        Hit::Break(m) => {
+            a.cfg.break_minutes = m;
+            a.save_config();
+        }
+        Hit::ToolPrev(tool) | Hit::ToolNext(tool) => {
+            let step = if matches!(hit, Hit::ToolNext(_)) { 1 } else { -1 };
+            let current = match tool {
+                Tool::Claude => a.cfg.claude_pet.clone(),
+                Tool::Antigravity => a.cfg.antigravity_pet.clone(),
+            };
+            let next = cycle(a, &current, step);
+            a.set_tool_pet(tool, &next);
+        }
+        Hit::CopyHooks(tool) => {
+            let exe = util::exe_path();
+            let text = match tool {
+                Tool::Claude => hooks::claude_settings(&exe),
+                Tool::Antigravity => hooks::antigravity_hooks(&util::short_path(&exe)),
+            };
+            if let Some(s) = &mut a.settings {
+                if util::copy_text(s.hwnd, &text) {
+                    s.copied = Some((tool, Instant::now()));
+                }
+            }
+        }
+        Hit::Repo => util::open_url(REPO),
+        Hit::GetUpdate => a.open_update(),
+        Hit::CheckNow => a.check_updates_now(),
+        Hit::CheckUpdates => {
+            a.cfg.check_updates = !a.cfg.check_updates;
+            a.save_config();
+        }
+        Hit::Releases => util::open_url(&format!("{REPO}/releases")),
+    }
+}
+
+unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let Some(a) = app() else { return DefWindowProcW(hwnd, msg, wp, lp) };
+    if a.settings.as_ref().map(|s| s.hwnd) != Some(hwnd) {
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+    let (x, y) = (util::get_x(lp), util::get_y(lp));
+    match msg {
+        WM_PAINT => {
+            let mut s = a.settings.take().unwrap();
+            draw(&mut s, a);
+            let mut ps: PAINTSTRUCT = std::mem::zeroed();
+            let dc = BeginPaint(hwnd, &mut ps);
+            BitBlt(dc, 0, 0, s.dib.w, s.dib.h, s.dib.dc, 0, 0, SRCCOPY);
+            EndPaint(hwnd, &ps);
+            a.settings = Some(s);
+            0
+        }
+        WM_ERASEBKGND => 1,
+        WM_TIMER => {
+            let s = a.settings.as_ref().unwrap();
+            if s.tab != Tab::General || s.copied.is_some() {
+                InvalidateRect(hwnd, null(), 0);
+            }
+            0
+        }
+        WM_MOUSEMOVE => {
+            let s = a.settings.as_mut().unwrap();
+            if s.sliding {
+                if let Some(v) = size_from_x(s, x) {
+                    set_size(a, v);
+                }
+                InvalidateRect(hwnd, null(), 0);
+                return 0;
+            }
+            let h = hit_at(s, x, y);
+            if h != s.hover {
+                s.hover = h;
+                InvalidateRect(hwnd, null(), 0);
+                let mut tme = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                TrackMouseEvent(&mut tme);
+            }
+            0
+        }
+        WM_MOUSELEAVE => {
+            let s = a.settings.as_mut().unwrap();
+            if s.hover.take().is_some() {
+                InvalidateRect(hwnd, null(), 0);
+            }
+            0
+        }
+        WM_SETCURSOR if util::loword(lp as usize) == HTCLIENT => {
+            let hand = a.settings.as_ref().unwrap().hover.is_some();
+            SetCursor(LoadCursorW(null_mut(), if hand { IDC_HAND } else { IDC_ARROW }));
+            1
+        }
+        WM_LBUTTONDOWN => {
+            let s = a.settings.as_mut().unwrap();
+            let h = hit_at(s, x, y);
+            s.pressed = h;
+            SetCapture(hwnd);
+            if h == Some(Hit::Size) {
+                s.sliding = true;
+                if let Some(v) = size_from_x(s, x) {
+                    set_size(a, v);
+                }
+                InvalidateRect(hwnd, null(), 0);
+            }
+            0
+        }
+        WM_LBUTTONUP => {
+            let s = a.settings.as_mut().unwrap();
+            let pressed = s.pressed.take();
+            let was_sliding = std::mem::take(&mut s.sliding);
+            let h = hit_at(s, x, y);
+            ReleaseCapture();
+            if !was_sliding {
+                if let Some(h) = h.filter(|&h| Some(h) == pressed) {
+                    act(a, h);
+                }
+            }
+            if let Some(s) = &a.settings {
+                InvalidateRect(s.hwnd, null(), 0);
+            }
+            0
+        }
+        WM_KEYDOWN => {
+            let s = a.settings.as_mut().unwrap();
+            let order = [Tab::Pets, Tab::General, Tab::About];
+            let i = order.iter().position(|&t| t == s.tab).unwrap_or(0);
+            match wp as u16 {
+                VK_ESCAPE => {
+                    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                }
+                VK_LEFT => s.tab = order[(i + 2) % 3],
+                VK_RIGHT | VK_TAB => s.tab = order[(i + 1) % 3],
+                _ => return DefWindowProcW(hwnd, msg, wp, lp),
+            }
+            InvalidateRect(hwnd, null(), 0);
+            0
+        }
+        WM_DPICHANGED => {
+            let s = a.settings.as_mut().unwrap();
+            s.dpi = (wp >> 16) as u32 & 0xffff;
+            s.fonts = Fonts::new(s.dpi as f32 / 96.0);
+            let r = &*(lp as *const RECT);
+            SetWindowPos(hwnd, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            InvalidateRect(hwnd, null(), 0);
+            0
+        }
+        WM_DESTROY => {
+            a.settings = None;
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}

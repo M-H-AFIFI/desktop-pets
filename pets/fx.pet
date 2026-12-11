@@ -1,0 +1,106 @@
+# Little effects drawn above the pets: hearts, sleep z's, thought bubbles.
+name = fx
+
+color k 3d2f47
+color p ff7f9e
+color w ffffff
+color z b9adff
+color y ffd65c
+color F fff6c2
+color e 3d2f47
+color f ff8a4c
+color b 8a5a3c
+color c e0a96d
+
+@heart 100
+.kk.kk.
+kppkppk
+kpwpppk
+kpppppk
+.kpppk.
+..kpk..
+...k...
+
+@z 100
+zzzz
+..z.
+.z..
+zzzz
+
+@alert 100
+kkk
+kyk
+kyk
+kyk
+kkk
+kyk
+kkk
+
+@bubble 100
+.kkkkkkkkk.
+kwwwwwwwwwk
+kwewwwwwwwk
+kwwwwwwwwwk
+.kkkkkkkkk.
+..kwk......
+...k.......
+
+.kkkkkkkkk.
+kwwwwwwwwwk
+kwewwewwwwk
+kwwwwwwwwwk
+.kkkkkkkkk.
+..kwk......
+...k.......
+
+.kkkkkkkkk.
+kwwwwwwwwwk
+kwewwewwewk
+kwwwwwwwwwk
+.kkkkkkkkk.
+..kwk......
+...k.......
+
+@sparkle 100
+..y..
+..y..
+yyFyy
+..y..
+..y..
+
+.....
+.y.y.
+..F..
+.y.y.
+.....
+
+@spark 100
+.f.
+fFf
+.f.
+
+@cup 350
+..z.z..
+.z.z...
+..z.z..
+kkkkk..
+kbbbkk.
+kwwwk.k
+kwwwkk.
+.kkk...
+
+.z.z...
+..z.z..
+.z.z...
+kkkkk..
+kbbbkk.
+kwwwk.k
+kwwwkk.
+.kkk...
+
+@cookie 100
+.kkkk.
+kccbck
+kcccbk
+kcbcck
+.kkkk.
