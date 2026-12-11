@@ -2,18 +2,24 @@ name: Release
 
 # Either push a vX.Y.Z tag, or publish a release for a new vX.Y.Z tag on
 # GitHub's Releases page. Both end with the exe and checksum on the release.
+# Running it by hand rebuilds the files of a release that already exists.
 on:
   push:
     tags: ["v*.*.*"]
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to rebuild, for example v1.0.0"
+        required: true
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
-  TAG: ${{ github.event.release.tag_name || github.ref_name }}
+  TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
 
 jobs:
   release:
@@ -99,7 +105,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          if ("${{ github.event_name }}" -eq "release") {
+          if ("${{ github.event_name }}" -ne "push") {
               gh release upload "$env:TAG" "dist/$env:NAME" "dist/$env:NAME.sha256" --clobber
               gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md
           } else {
