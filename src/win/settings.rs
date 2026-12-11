@@ -737,7 +737,7 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
     y += ch + 14.0;
 
     let rows = [
-        ("star", "Six new friends", "Kai the ninja turtle, Rio the parrot, Gummy, Toast, Nimbus and Zib are on the Pets page."),
+        ("star", "Six new friends", "Kai the ninja turtle, Rio the parrot, Gummy, Toast, Nimbus and Blip are on the Pets page."),
         ("note", "A voice for every pet", "Each pet sounds like itself. Turn sounds on or down under General."),
         ("question", "Hide and peek", "Pets duck behind the taskbar, pop up somewhere else and jump at clicks nearby."),
         ("heart", "Tricks and games", "Double-click a pet for a trick, toss it to watch it bounce, or press Play time."),

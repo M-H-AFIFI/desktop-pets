@@ -249,7 +249,7 @@ pub const BUILT_IN: [(&str, &str); 21] = [
     ("gummy", include_str!("../pets/gummy.pet")),
     ("toast", include_str!("../pets/toast.pet")),
     ("nimbus", include_str!("../pets/nimbus.pet")),
-    ("zib", include_str!("../pets/zib.pet")),
+    ("blip", include_str!("../pets/blip.pet")),
 ];
 
 pub const EFFECTS: &str = include_str!("../pets/fx.pet");
