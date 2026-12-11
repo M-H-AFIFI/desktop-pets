@@ -1,0 +1,159 @@
+<p align="center">
+  <img src="docs/banner.png" alt="Mochi, Pip, Nori, Biscuit, Ember, Moss and Bolt sitting on a taskbar" width="760">
+</p>
+
+<h1 align="center">Desktop Pets</h1>
+
+<p align="center">
+  Small pixel pets that live on top of your Windows taskbar.<br>
+  They nap, wander, chase your cursor, and get to work when your coding tools do.
+</p>
+
+<p align="center">
+  <a href="https://github.com/M-H-AFIFI/desktop-pets/releases/latest"><img src="https://img.shields.io/github/v/release/M-H-AFIFI/desktop-pets?label=download" alt="Latest release"></a>
+  <a href="https://github.com/M-H-AFIFI/desktop-pets/actions/workflows/ci.yml"><img src="https://github.com/M-H-AFIFI/desktop-pets/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-4f6bed" alt="Windows 10 and 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
+</p>
+
+---
+
+Desktop Pets is a single small `.exe` written in Rust against the plain Win32 API. There's no browser engine, no runtime to install and nothing running in the background except the pets themselves. Each pet is its own tiny see-through window, so clicks on the empty space around a pet go straight through to whatever is behind it.
+
+## Meet the pets
+
+| | | |
+| :---: | :---: | :---: |
+| <img src="docs/pets/mochi.gif" width="230" alt="Mochi"><br>**Mochi** the cat<br><sub>Lazy and warm. Naps whenever it can and only gets moving when you do.</sub> | <img src="docs/pets/pip.gif" width="230" alt="Pip"><br>**Pip** the ghost<br><sub>Shy and gentle. Fades out when your cursor gets close, then peeks back. Floats instead of walking.</sub> | <img src="docs/pets/nori.gif" width="230" alt="Nori"><br>**Nori** the penguin<br><sub>Curious and a bit clumsy. Waddles everywhere and slips on nothing.</sub> |
+| <img src="docs/pets/biscuit.gif" width="230" alt="Biscuit"><br>**Biscuit** the puppy<br><sub>Playful and loyal. Trots after your cursor and wags at everything.</sub> | <img src="docs/pets/ember.gif" width="230" alt="Ember"><br>**Ember** the dragon<br><sub>Hyper and curious. Chases your cursor, hops everywhere and puffs sparks when it's excited.</sub> | <img src="docs/pets/moss.gif" width="230" alt="Moss"><br>**Moss** the frog<br><sub>Calm and unbothered. Hops instead of walking and naps in the sun.</sub> |
+| <img src="docs/pets/bolt.gif" width="230" alt="Bolt"><br>**Bolt** the robot<br><sub>Tidy and diligent. Patrols the taskbar at a steady pace and loves watching code scroll by.</sub> | | |
+
+Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss hops, Ember can't sit still).
+
+## What they do
+
+- **Live on the taskbar.** Pets walk along the top edge of the taskbar on whichever monitor they're on, and follow it when you resize the taskbar or change monitors. If your taskbar is on the side or top, or set to auto-hide, they walk along the bottom of the screen instead. The pixel art stays crisp at any display scale.
+- **Idle like real pets.** They blink, yawn, stretch, flick their tails, wander off, and curl up to sleep with little *z*s. Movement has squash and stretch so it feels soft rather than stiff.
+- **Notice you.** Move the mouse near a pet and it looks up; some come over, Pip hides. Click a pet to pet it and you'll get hearts. Drag one anywhere and drop it, even onto another monitor.
+- **Work when you work.** Connect Claude Code or Antigravity and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done.
+- **Get sleepy at night.** Late in the evening they nap more and move less.
+- **Say hello.** Two pets that bump into each other on the same taskbar stop to greet.
+
+## Little extras
+
+All of these are in **Settings** (left-click the tray icon) and cost next to nothing when they're off.
+
+- **Treats and happiness.** Every pet has a happiness meter (the hearts in Settings). Petting and treats raise it, and it slowly drifts down if you ignore them. Happy pets have a little more bounce. Give everyone a treat from the tray menu.
+- **Break reminder.** Every 30, 45 or 60 minutes a pet brings you a cup of tea and Windows shows a gentle reminder to stand up.
+- **Hide during fullscreen.** Pets step aside while a game, a video or a presentation is fullscreen.
+- **Ghost mode.** Lets every click pass through the pets, for when you want them around but out of the way.
+- **Size.** Five sizes, from tiny to chunky.
+- **Light and dark themes.** Follows Windows, or pick one. The tray menu and title bar follow along.
+- **Start with Windows.** One switch; it only writes a single value under your user's `Run` key.
+- **Update check.** Once at start-up (and once a day) the app asks GitHub whether there's a newer release and, if there is, offers it in the tray and in Settings → About. You can turn this off.
+
+## Memory use
+
+Measured by CI on the GitHub `windows-latest` runner with the release build, two pets out:
+
+<!-- ram:start -->
+_Measured on every build; see the latest run of the CI workflow._
+<!-- ram:end -->
+
+The CI job starts the app, waits, fakes a Claude Code session, opens Settings, and records the working set and private bytes at each step. You can run the same script yourself with `pwsh tools/smoke-test.ps1`.
+
+## Install
+
+1. Download `desktop-pets-vX.Y.Z-windows-x64.exe` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest).
+2. Put it somewhere it can stay, for example `%LOCALAPPDATA%\Programs\Desktop Pets\`.
+3. Double-click it.
+
+The `.exe` isn't code-signed yet, so SmartScreen may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. Each release lists a SHA-256 checksum if you'd like to check the download first:
+
+```powershell
+Get-FileHash .\desktop-pets-v1.0.0-windows-x64.exe -Algorithm SHA256
+```
+
+To uninstall, quit from the tray menu, turn off "Start with Windows" first if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
+
+## Using it
+
+- **Left-click the tray icon** to open Settings.
+- **Right-click the tray icon** (or a pet) for the quick menu: choose pets, pick a coding buddy, give treats, pause, quit.
+- **Click a pet** to pet it. **Drag** to move it.
+
+Settings live in `%APPDATA%\desktop-pets\config.ini`. It's plain text with comments, so you can also edit it by hand while the app is closed.
+
+```ini
+pets = mochi, bolt
+claude = bolt
+antigravity = none
+size = 3
+theme = system
+hide_in_fullscreen = true
+break_reminder = 0
+click_through = false
+check_for_updates = true
+```
+
+## Coding buddies
+
+Desktop Pets listens for hook events from your coding tools. The tool runs `desktop-pets.exe hook …` on each event; that tiny process passes a one-line message to the running app and exits. Nothing is sent anywhere else, and if the app isn't running the hook does nothing.
+
+Open **Settings → General → Coding buddies**, pick a pet for each tool and press **Copy hook setup**. Or print both snippets from a terminal:
+
+```powershell
+desktop-pets.exe hooks
+```
+
+### Claude Code
+
+Paste the snippet into `~/.claude/settings.json` (merge it with any `hooks` you already have). It registers async hooks for prompt submit, tool use, permission prompts and stop, so your pet starts working when Claude does, asks for attention when Claude is waiting on you, and relaxes when it's finished. The hooks run asynchronously, so they never slow Claude down.
+
+### Antigravity
+
+Save the snippet as `~/.gemini/config/hooks.json`. It does the same for Antigravity's agent: busy while it plans and calls tools, done when it stops.
+
+If you move the `.exe`, copy the setup again so the path in the hooks is right.
+
+## Building from source
+
+You need [Rust](https://rustup.rs) 1.80 or newer.
+
+```powershell
+git clone https://github.com/M-H-AFIFI/desktop-pets
+cd desktop-pets
+cargo build --release
+.\target\release\desktop-pets.exe
+```
+
+`cargo test` runs on any OS; the pet behaviour, sprite parser, config, hook parsing and version logic don't depend on Windows. You can also cross-compile from Linux with `rustup target add x86_64-pc-windows-gnu` and the MinGW toolchain.
+
+### How it's put together
+
+| Path | What's there |
+| --- | --- |
+| `pets/*.pet` | The pets: palette, personality and every animation frame as plain text, one character per pixel |
+| `src/pet.rs` | Behaviour: moods, wandering, reactions, squash and stretch, effects |
+| `src/sprite.rs`, `src/raster.rs` | Sprite parser and a small software rasteriser with anti-aliased shapes |
+| `src/activity.rs`, `src/hooks.rs` | Coding tool events and the hook snippets |
+| `src/win/` | Everything Windows: pet windows, tray, Settings, update check |
+| `tools/previews.py` | Renders the GIFs above and the app icon from the `.pet` files |
+
+Want to draw a new pet? Copy one of the `.pet` files, change the palette and frames, add it to the list in `src/sprite.rs`, and run `python tools/previews.py` to see it. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Releases
+
+Desktop Pets uses [semantic versioning](https://semver.org). Every release is built from a tag by GitHub Actions, with the `.exe` and its SHA-256 attached. See [CHANGELOG.md](CHANGELOG.md) for what changed and [RELEASING.md](RELEASING.md) for how a release is cut.
+
+> **Note:** the update check talks to this repository's public releases. While the repository is private, GitHub answers "not found" and the app quietly says it couldn't check. It starts working as soon as the repository is public, with no changes needed.
+
+## Privacy
+
+The only network request the app ever makes is the update check: one HTTPS request to `api.github.com` for the latest release of this repository, which you can switch off. No analytics, no accounts, no telemetry.
+
+## License
+
+[MIT](LICENSE) © 2026 M.H. Afifi
+
+The pets and their animations are original artwork made for this project and are covered by the same license.

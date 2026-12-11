@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to Desktop Pets are listed here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-11
+
+The first release.
+
+### Added
+
+- Seven original pets, each with its own personality: Mochi the cat, Pip the ghost, Nori the penguin, Biscuit the puppy, Ember the dragon, Moss the frog and Bolt the robot.
+- Pets walk along the top of the Windows taskbar on any monitor, at any display scale. With a side, top or auto-hide taskbar they walk along the bottom of the screen.
+- Idle life: blinking, yawning, stretching, tail flicks, wandering, napping with little *z*s, and squash and stretch on every move.
+- Cursor reactions, petting with hearts, and drag and drop anywhere, including onto another monitor.
+- Claude Code and Antigravity integration through hooks. The pet you choose for each tool works at a tiny laptop while the tool is busy, asks for attention when it's waiting on you, and celebrates when it's done.
+- Settings window with Pets, General and About pages, in light and dark themes that can follow Windows.
+- Tray icon and menu for choosing pets and coding buddies, giving treats, pausing and quitting.
+- Happiness meter, treats, sleepier pets at night, greetings between pets, an optional break reminder, hiding during fullscreen apps, a click-through mode, five sizes and a "Start with Windows" switch.
+- Update check against GitHub Releases at start-up, with a "click to update" prompt in the tray and in Settings. It can be turned off.
+- Plain-text config at `%APPDATA%\desktop-pets\config.ini`.
+- `desktop-pets.exe hooks` prints ready-to-paste hook setup for both tools.
+
+### Notes
+
+- The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
+- The repository is private for now. Until it's public, the update check can't see releases and quietly reports that it couldn't check.
+
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/M-H-AFIFI/desktop-pets/releases/tag/v1.0.0
