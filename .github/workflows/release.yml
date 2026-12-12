@@ -251,6 +251,7 @@ jobs:
               gh release view "$env:TAG" *> $null
               if ($LASTEXITCODE -eq 0) {
                   Write-Host "Release $env:TAG already exists; its own run uploads the files."
+                  "OTHER_RUN=1" | Add-Content $env:GITHUB_ENV
                   exit 0
               }
               gh release create "$env:TAG" `
@@ -263,7 +264,10 @@ jobs:
 
       # The app installs updates by these exact names, so a release is only
       # done when every one of them is there.
+      # Left to the release's own run when that's the one uploading, since
+      # this one can finish first and find nothing there yet.
       - name: Every download is on the release
+        if: env.OTHER_RUN != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
