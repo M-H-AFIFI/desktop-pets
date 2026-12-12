@@ -20,6 +20,7 @@ use crate::sound::Sound;
 use crate::sprite::{self, Sheet};
 
 mod sys;
+mod update;
 
 #[cfg(target_os = "macos")]
 mod mac;
@@ -83,6 +84,7 @@ pub enum Cmd {
     Autostart,
     CheckUpdates,
     CheckNow,
+    Install,
     OpenRelease,
     Folder,
     Quit,
@@ -135,6 +137,7 @@ enum UpdateState {
     Checking,
     UpToDate,
     Available { tag: String, url: String },
+    Installing { tag: String, url: String },
     Failed,
 }
 
@@ -173,6 +176,7 @@ struct App<B: Backend> {
     activity: Activity,
     update: UpdateState,
     updates: Option<Receiver<Option<(String, String)>>>,
+    install: Option<(Receiver<Option<String>>, std::path::PathBuf)>,
     inbox: Receiver<String>,
     paused: bool,
     hidden: bool,
@@ -302,6 +306,7 @@ impl<B: Backend> App<B> {
             activity: Activity::default(),
             update: UpdateState::Idle,
             updates: None,
+            install: None,
             inbox,
             paused: false,
             hidden: false,
@@ -403,6 +408,8 @@ impl<B: Backend> App<B> {
             "Desktop Pets (paused)".into()
         } else if let UpdateState::Available { tag, .. } = &self.update {
             format!("Desktop Pets: {tag} is available")
+        } else if let UpdateState::Installing { tag, .. } = &self.update {
+            format!("Desktop Pets: updating to {tag}")
         } else {
             let line = crate::pet::feelings(self.pets.iter().map(|p| (self.sheets[p.sheet].name.as_str(), p.pet.mood)));
             if line.is_empty() {
@@ -1017,6 +1024,13 @@ impl<B: Backend> App<B> {
     // ---- updates ----------------------------------------------------------------
 
     fn check_updates(&mut self, dt: f32) {
+        if let Some((rx, target)) = &self.install {
+            if let Ok(failed) = rx.try_recv() {
+                let target = target.clone();
+                self.install = None;
+                self.installed(failed, &target);
+            }
+        }
         if let Some(rx) = &self.updates {
             if let Ok(found) = rx.try_recv() {
                 self.updates = None;
@@ -1038,7 +1052,7 @@ impl<B: Backend> App<B> {
     }
 
     fn check_now(&mut self, asked: bool) {
-        if self.update == UpdateState::Checking {
+        if matches!(self.update, UpdateState::Checking | UpdateState::Installing { .. }) {
             return;
         }
         // a check you asked for always says how it went
@@ -1055,10 +1069,12 @@ impl<B: Backend> App<B> {
                 if self.saved.announced != tag {
                     self.saved.announced = tag.clone();
                     self.save_state();
-                    sys::notify(
-                        &format!("Desktop Pets {tag} is out"),
-                        "Pick Get the update in the tray menu to download it from the release page.",
-                    );
+                    let how = if update::target().is_some() {
+                        "Pick Update now in the tray menu and the pets will be back on the new version in a minute."
+                    } else {
+                        "Pick Get the update in the tray menu to download it from the release page."
+                    };
+                    sys::notify(&format!("Desktop Pets {tag} is out"), how);
                 }
                 UpdateState::Available { tag, url }
             }
@@ -1066,6 +1082,37 @@ impl<B: Backend> App<B> {
             None if asked => UpdateState::Failed,
             None => UpdateState::Idle,
         };
+        self.menu_dirty = true;
+    }
+
+    fn start_install(&mut self) {
+        let UpdateState::Available { tag, url } = &self.update else { return };
+        let Some(target) = update::target() else {
+            sys::open(&safe_url(url));
+            return;
+        };
+        let work = sys::data_dir().join("update");
+        self.install = Some((update::install(tag.clone(), target.clone(), work), target));
+        self.update = UpdateState::Installing { tag: tag.clone(), url: url.clone() };
+        self.menu_dirty = true;
+    }
+
+    fn installed(&mut self, failed: Option<String>, target: &std::path::Path) {
+        let UpdateState::Installing { tag, url } = std::mem::replace(&mut self.update, UpdateState::Idle) else { return };
+        match failed {
+            None => {
+                update::relaunch(target);
+                self.quit = true;
+            }
+            Some(why) => {
+                sys::notify(
+                    "The update didn't go in",
+                    &format!("Desktop Pets is still on {}: {why}. The release page has the download.", env!("CARGO_PKG_VERSION")),
+                );
+                sys::open(&safe_url(&url));
+                self.update = UpdateState::Available { tag, url };
+            }
+        }
         self.menu_dirty = true;
     }
 
@@ -1181,6 +1228,7 @@ impl<B: Backend> App<B> {
                 self.save_config();
             }
             Cmd::CheckNow => self.check_now(true),
+            Cmd::Install => self.start_install(),
             Cmd::OpenRelease => match &self.update {
                 UpdateState::Available { url, .. } => sys::open(&safe_url(url)),
                 _ => sys::open(&format!("{RELEASES}/latest")),
@@ -1251,7 +1299,12 @@ impl<B: Backend> App<B> {
         items.push(Item::Sub("Options".into(), options));
 
         match &self.update {
+            UpdateState::Available { tag, .. } if update::target().is_some() => {
+                items.push(Item::Action(format!("Update now to {tag}"), Some(Cmd::Install)));
+                items.push(Item::Action(format!("What's new in {tag}"), Some(Cmd::OpenRelease)));
+            }
             UpdateState::Available { tag, .. } => items.push(Item::Action(format!("Get the update to {tag}"), Some(Cmd::OpenRelease))),
+            UpdateState::Installing { tag, .. } => items.push(Item::Action(format!("Updating to {tag}…"), None)),
             UpdateState::Checking => items.push(Item::Action("Looking for updates…".into(), None)),
             UpdateState::UpToDate => items.push(Item::Action("You have the newest version".into(), Some(Cmd::CheckNow))),
             UpdateState::Failed => items.push(Item::Action("Couldn't look for updates. Try again".into(), Some(Cmd::CheckNow))),

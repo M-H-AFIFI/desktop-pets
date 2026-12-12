@@ -1,7 +1,9 @@
 #!/bin/sh
 # Installs Desktop Pets for you alone: no sudo, nothing outside your home.
-#   ./install.sh            install or update
-#   ./install.sh --remove   uninstall (your pets' settings stay)
+#   ./install.sh              install or update, then ask whether to start it
+#   ./install.sh --start      install or update and start it without asking
+#   ./install.sh --no-start   install or update and leave it closed
+#   ./install.sh --remove     uninstall (your pets' settings stay)
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -27,9 +29,19 @@ chmod 644 "$apps/desktop-pets.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" >/dev/null 2>&1 || true
 
 echo "Desktop Pets is installed. Find it in your apps, or run: $bin/desktop-pets"
-printf "Start it now? [Y/n] "
-read -r answer || answer=n
-case "$answer" in
-    n|N|no|No) ;;
-    *) nohup "$bin/desktop-pets" >/dev/null 2>&1 & ;;
-esac
+start=${1:-}
+if [ -z "$start" ]; then
+    if [ -t 0 ]; then
+        printf "Start it now? [Y/n] "
+        read -r answer || answer=n
+        case "$answer" in
+            n|N|no|No) start=--no-start ;;
+            *) start=--start ;;
+        esac
+    else
+        start=--start
+    fi
+fi
+if [ "$start" = "--start" ]; then
+    nohup "$bin/desktop-pets" >/dev/null 2>&1 &
+fi

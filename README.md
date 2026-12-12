@@ -101,6 +101,16 @@ To uninstall, open **Settings → Apps → Installed apps** in Windows, find Des
 
 **Portable copy.** Each release also has `desktop-pets-vX.Y.Z-windows-x64.exe`, a single file that runs without installing. Put it somewhere it can stay and double-click it. If you choose **Update now** in a portable copy, it installs Desktop Pets the usual way and opens the installed copy, so you can delete the portable `.exe` afterwards. To remove it, quit from the tray menu, turn off "Start with Windows" if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
 
+### Linux and macOS in one line
+
+Paste this into a terminal. It downloads the latest release, checks it against its SHA-256, installs it for you alone (no `sudo`) and starts the pets. Running it again updates them.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/M-H-AFIFI/desktop-pets/main/installer/get.sh | sh
+```
+
+On macOS it updates the copy in Applications if you have one there, and otherwise puts the app in `~/Applications`. Prefer to do it by hand? The steps are below.
+
 ### Linux
 
 1. Download `desktop-pets-vX.Y.Z-linux-x64.tar.gz` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest) and unpack it.
@@ -123,10 +133,11 @@ The pets, their animations, voices, games, coding buddies and joining in with yo
 
 - Settings live in the tray menu instead of a Settings window.
 - The pets don't dance to music.
-- Updates aren't installed for you: when one is out, the tray menu takes you to the release page.
 - On macOS, the app knows which app is in front but not its window titles, so a YouTube tab looks like any other browser tab.
 
 **Coming from 1.1.0?** 1.1.0 can't install updates by itself, so run the latest setup once. If you were using the portable `.exe`, you can delete it afterwards, and copy the coding buddy setup again from Settings → Coding so the hooks point to the installed copy.
+
+Updates install themselves on all three. When one is out, pick **Update now** in the tray menu: the new version is downloaded, checked against its SHA-256 and swapped in, and the pets restart on it. If the app can't replace itself (say it's running from a read-only folder), the menu takes you to the release page instead.
 
 ## Using it
 
