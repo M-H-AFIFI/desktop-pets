@@ -28,6 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
       # The app looks for files named after the tag, so a tag without the
       # "v" or with another version would publish a release it can't use.
       - name: Tag is vX.Y.Z and matches Cargo.toml
@@ -41,6 +44,22 @@ jobs:
             echo "::error::Tag $TAG doesn't match Cargo.toml version $ver."
             exit 1
           fi
+      # 1.4.0 went out from a tag made before the last changes reached main,
+      # and nobody got them, since the version number was already taken.
+      # A release has to carry everything that's on main.
+      - name: Tag has everything on main
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          git fetch --quiet origin main
+          missing=$(git log --oneline HEAD..origin/main)
+          if [ -n "$missing" ]; then
+            echo "::error::$TAG was made before these commits on main, so the release wouldn't have them. Delete the $TAG release and tag, then publish it again from main."
+            echo "$missing"
+            exit 1
+          fi
+      - name: Changelog has a section for this version
+        run: |
+          grep -q "^## \[${TAG#v}\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for ${TAG#v}."; exit 1; }
       - name: Toolchain
         run: |
           rustup toolchain install stable --profile minimal
@@ -61,6 +80,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - name: Toolchain
         run: |
           rustup toolchain install stable --profile minimal
@@ -80,6 +101,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Toolchain
         run: |
@@ -219,7 +242,7 @@ jobs:
           if ("${{ github.event_name }}" -ne "push") {
               gh release upload "$env:TAG" "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" `
                 "dist/$env:LINUX" "dist/$env:LINUX.sha256" "dist/$env:MAC" "dist/$env:MAC.sha256" --clobber
-              gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md
+              gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md --draft=false --latest
           } else {
               # A release published on the Releases page also pushes its tag,
               # and the run for that release attaches the files itself.
@@ -235,3 +258,33 @@ jobs:
                 --notes-file notes.md `
                 --verify-tag
           }
+
+      # The app installs updates by these exact names, so a release is only
+      # done when every one of them is there.
+      - name: Every download is on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $have = gh release view "$env:TAG" --json assets --jq '.assets[].name'
+          $want = @($env:SETUP, $env:NAME, $env:LINUX, $env:MAC)
+          $want += $want | ForEach-Object { "$_.sha256" }
+          $gone = $want | Where-Object { $have -notcontains $_ }
+          if ($gone) { throw "The release is missing: $($gone -join ', ')" }
+          Write-Host "All $($want.Count) files are on $env:TAG."
+
+  # If anything above fails after the release was published, it goes back to
+  # a draft. Then the app never offers an update that has nothing to install,
+  # and fixing it is a matter of publishing the draft again once it's sorted.
+  hide-broken:
+    name: Hide a broken release
+    needs: [linux, macos, release]
+    if: failure() && github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Back to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true
+          echo "::error::$TAG didn't build, so it's a draft again and nobody is offered it. Fix the problem, then delete the draft and its tag and publish again."
