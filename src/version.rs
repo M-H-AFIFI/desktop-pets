@@ -46,6 +46,20 @@ pub fn plain_tag(tag: &str) -> bool {
     parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|c| c.is_ascii_digit()))
 }
 
+/// True when the release GitHub describes in `json` already has `file` and
+/// its checksum. A release that's still building, or one whose build broke,
+/// has neither, and offering it would only end in a failed download.
+pub fn has_download(json: &str, tag: &str, file: &str) -> bool {
+    let listed = |name: &str| json.contains(&format!("/releases/download/{tag}/{name}\""));
+    listed(file) && listed(&format!("{file}.sha256"))
+}
+
+/// The tag of the running build, for when the newest release can't be
+/// installed yet and there's nothing newer to offer.
+pub fn running_tag() -> String {
+    format!("v{}", env!("CARGO_PKG_VERSION"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,6 +85,20 @@ mod tests {
         assert!(!is_newer("v1.1.0-beta.1", "1.1.0"));
         assert!(is_newer("v1.1.0", "1.1.0-beta.1"));
         assert!(!is_newer("garbage", "1.0.0"));
+    }
+
+    #[test]
+    fn a_release_without_its_download_is_not_offered() {
+        let url = "https://github.com/M-H-AFIFI/desktop-pets/releases/download/v1.5.0";
+        let full = format!(
+            r#"{{"tag_name":"v1.5.0","assets":[{{"browser_download_url":"{url}/a-setup.exe"}},{{"browser_download_url": "{url}/a-setup.exe.sha256"}}]}}"#
+        );
+        assert!(has_download(&full, "v1.5.0", "a-setup.exe"));
+        let no_sum = format!(r#"{{"assets":[{{"browser_download_url":"{url}/a-setup.exe"}}]}}"#);
+        assert!(!has_download(&no_sum, "v1.5.0", "a-setup.exe"));
+        assert!(!has_download(r#"{"tag_name":"v1.5.0","assets":[]}"#, "v1.5.0", "a-setup.exe"));
+        assert!(!has_download(&full, "v1.5.0", "a-setup"));
+        assert!(running_tag().starts_with('v'));
     }
 
     #[test]

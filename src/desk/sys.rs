@@ -431,8 +431,12 @@ pub fn latest_release() -> Receiver<Option<(String, String)>> {
             .output();
         let found = out.ok().filter(|o| o.status.success()).and_then(|o| {
             let json = String::from_utf8_lossy(&o.stdout).into_owned();
-            let tag = crate::activity::json_field(&json, "tag_name")?.to_string();
+            let mut tag = crate::activity::json_field(&json, "tag_name")?.to_string();
             let url = crate::activity::json_field(&json, "html_url").unwrap_or_default().to_string();
+            // Nothing to offer until this platform's download is up.
+            if !crate::version::has_download(&json, &tag, &super::update::asset(&tag)) {
+                tag = crate::version::running_tag();
+            }
             Some((tag, url))
         });
         let _ = tx.send(found);

@@ -14,7 +14,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, SW_SHOWNORMAL, W
 use super::util::wide;
 use crate::activity::json_field;
 use crate::sha256::{parse_sum, Sha256};
-use crate::version::plain_tag;
+use crate::version::{has_download, plain_tag, running_tag};
 
 pub const MSG: u32 = WM_APP + 2;
 pub const RELEASES: &str = "https://github.com/M-H-AFIFI/desktop-pets/releases";
@@ -108,8 +108,12 @@ fn latest() -> Option<(String, String)> {
         &mut |_, _| {},
     )?;
     let text = String::from_utf8_lossy(&body);
-    let tag = json_field(&text, "tag_name")?.to_string();
+    let mut tag = json_field(&text, "tag_name")?.to_string();
     let url = json_field(&text, "html_url").map(safe_url).unwrap_or_else(|| format!("{RELEASES}/latest"));
+    // A release whose setup isn't up yet isn't one we can install.
+    if !has_download(&text, &tag, &setup_name(&tag)) {
+        tag = running_tag();
+    }
     Some((tag, url))
 }
 

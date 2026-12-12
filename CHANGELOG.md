@@ -39,6 +39,7 @@ Onyx and the hobbies were meant for 1.4.0 but didn't make it into its downloads.
 ### Fixed
 
 - Releases are built from the exact commit the tag points to, and the release build refuses a tag made before the latest changes reached main. If any download is missing once the build finishes, the release goes back to a draft instead of staying up half empty. This is what let 1.4.0 go out without Onyx.
+- The app only offers an update once that release's download for your system is actually up, so a release that's still building, or one whose build failed, never shows up as an update you can't install.
 
 ## [1.4.0] - 2026-12-12
 
