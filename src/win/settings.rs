@@ -737,7 +737,7 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
         y + 28.0,
         w,
         20.0,
-        "Pom and Onyx join the gang, pets have moods and hobbies now, and they join in with more of your apps.",
+        "Onyx and Bizzy join the gang, pets have hobbies, and they join in with lots more of your apps.",
         Font::Small,
         pal.subtext,
     );
@@ -749,24 +749,25 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
     let k = ui.k;
     let (mx, my) = (x + 104.0, y + ch / 2.0);
     ui.c.circle(mx * k, my * k, 70.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
-    let new_pets = [("pom", "Pom"), ("onyx", "Onyx")];
+    let new_pets = [("onyx", "Onyx"), ("bizzy", "Bizzy")];
     let found = new_pets.map(|(id, _)| a.sheets.iter().position(|s| s.id == id));
     for (n, i) in found.iter().enumerate() {
         if let Some(sheet) = i.map(|i| &a.sheets[i]) {
-            // Pom bounces, Onyx sits and wags, a beat apart
-            let (anim, hop) = if n == 0 { ("happy", (t * 3.0).sin().abs()) } else { ("idle", 0.0) };
+            // Onyx sits and wags while Bizzy hovers beside it
+            let hop = if n == 1 { 1.6 + (t * 6.5).sin() * 0.3 } else { 0.0 };
+            let anim = "idle";
             let cx = mx - 34.0 + 68.0 * n as f32;
             ui.sprite(frame(sheet.anim(anim), t + n as f32 * 0.4), &sheet.palette, cx, my + 30.0 - hop * 8.0, 3.0, 1.0);
         }
     }
     let tx = x + 210.0;
-    ui.left(tx, y + 20.0, w - 230.0, 24.0, "Meet Pom and Onyx", Font::Heading, pal.text);
+    ui.left(tx, y + 20.0, w - 230.0, 24.0, "Meet Onyx and Bizzy", Font::Heading, pal.text);
     ui.text(
         tx,
         y + 46.0,
         w - 240.0,
         40.0,
-        "Pom is a round mint puff that bounces and rolls everywhere. Onyx is a black wolf pup with ice-blue eyes who howls at the moon.",
+        "Onyx is a black wolf pup with ice-blue eyes who howls at the moon. Bizzy is a round little bee who flies along above the taskbar.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
@@ -784,14 +785,10 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
     y += ch + 14.0;
 
     let rows = [
-        ("heart", "Moods", "Pets get cheerful, bored, lonely, sleepy or grumpy. Hover the tray icon to see how they feel."),
-        ("flower", "Hobbies", "Football, paper planes, gardening, reading and humming. Grumpy ones need a treat."),
-        (
-            "notepad",
-            "More apps to join in with",
-            "They paint while you draw, write while you write, read with you and keep quiet on calls.",
-        ),
-        ("note", "Sixteen new sounds", "Howls, kicks, coos, hums, snores and more, all a little softer than before."),
+        ("bell", "Updates come to you", "A small card pops up when there's a new version. One click and it's done."),
+        ("block", "Hobbies", "Football, paper planes, gardening, jump rope, block towers and tea time."),
+        ("letter", "More apps to join in with", "Email, spreadsheets, learning, photos, shopping, drawing, writing and calls."),
+        ("star", "A style of their own", "Every pet celebrates in its own way, with new sounds to go with it."),
     ];
     let row = 56.0;
     ui.card(x, y, w, row * rows.len() as f32);

@@ -6,21 +6,52 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-12
+
+Onyx and Bizzy join the gang, pets pick up hobbies and join in with a lot more of your apps, and Desktop Pets now tells you when there's an update and installs it for you.
+
+Onyx and the hobbies were meant for 1.4.0 but didn't make it into its downloads. They're all here now, and the release checks below make sure that can't happen again.
+
+### Added
+
+- Bizzy, a round little bee who can never sit still. Bizzy flies along well above the taskbar with a quick bob, weaves up and down on the way somewhere, hums while it works and only lands for a nap or when you pick it up.
+- Onyx, a black wolf pup with ice-blue eyes and a pale grey chest. Onyx trots along the taskbar like it's on patrol, wags its bushy tail, and at night sits back and howls at the moon.
+- An update card. When a new version is out, a small card with one of your pets slides in above the clock on Windows and asks if you'd like it now. **Update now** downloads it, checks it and restarts on the new version, with no reinstalling. **Later** puts it away until the next time the app starts. On Linux and macOS you get the same question as a notification or a small dialog.
+- Hobbies. Pets kick a ball along the taskbar and score, fold paper planes and run after them, plant a seed and water it until it flowers, skip with a jump rope, stack a tower of blocks until it topples, and sit down for a cup of tea and a cookie.
+- More apps to join in with:
+  - Email (Outlook, Thunderbird, Apple Mail, Gmail and others): they send little letters off and cheer when one arrives.
+  - Spreadsheets (Excel, Google Sheets, Numbers, LibreOffice Calc, Airtable): they count along on an abacus.
+  - Learning (Duolingo, Khan Academy, Coursera, Anki, Quizlet and more): they study flash cards and light up when they get one right.
+  - Photos (Lightroom, the Photos app, Google Photos, Instagram, darktable): they set up a little camera and pose for it.
+  - Shopping (Amazon, eBay, AliExpress, Etsy, Noon and more): they carry a shopping bag and pay with coins.
+  - Drawing (Krita, GIMP, Photoshop, Figma, Canva): they paint at a little easel.
+  - Writing (Word, Google Docs, Notion, Obsidian): they scribble in a notepad.
+  - Reading a PDF or an e-book: they read a book of their own.
+  - Calls on Zoom, Teams, Webex or Google Meet: they sit quietly with a little mute sign and make no sound until it's over. macOS doesn't share window titles, so there a call is only spotted in apps made just for calls, like FaceTime or Webex.
+- Each pet celebrates in its own way when it finishes something: Onyx howls, Bolt dings, Ember puffs smoke, Pip floats up with a little whee, Bizzy leaves a sparkly trail, and every other pet has a style of its own too.
+- New sounds: Bizzy's buzzy voice, a camera click, a coin, a little "aha", blocks clattering, a sip of tea, a howl, a kick, a swoosh, a drip and a scribble.
+
+### Changed
+
+- Pets stay inside their cards on the Pets page and in What's new, so nothing they do spills over the edges.
+- The README previews turn the right way when a pet walks to the right, the same as in the app.
+
+### Fixed
+
+- Releases are built from the exact commit the tag points to, and the release build refuses a tag made before the latest changes reached main. If any download is missing once the build finishes, the release goes back to a draft instead of staying up half empty. This is what let 1.4.0 go out without Onyx.
+
 ## [1.4.0] - 2026-12-12
 
-Pom and Onyx join the gang, pets have moods and hobbies, and they join in with more of your apps. There's a lot more to see and hear, and Linux and macOS now update themselves.
+Pom joins the gang, pets have moods, and there's a lot more to see and hear. Linux and macOS now update themselves.
 
 ### Added
 
 - Pom, a soft, round mint puff with a little sprout on top. Pom bounces along, rolls when it's in a hurry, squishes flat when it lands and talks in breathy little puffs.
-- Onyx, a black wolf pup with ice-blue eyes and a pale grey chest. Onyx trots along the taskbar like it's on patrol, wags its bushy tail, and at night sits back and howls at the moon.
 - Blip, a tiny green space blob with one big eye and an antenna that glows while it's awake. It throws its arms up at anything new and talks in spacey warbles.
 - Moods. Each pet is cheerful, content, bored, lonely, sleepy or grumpy, depending on how its day is going. Leave them alone for a while and they get bored, then lonely. Toss them around too hard and they get grumpy until you give them a treat. Late at night they get sleepy. Hover the tray icon to see how everyone feels.
 - Things to do that fit the mood: reading a little book, humming a tune, twirling on the spot, sighing under a small cloud, stomping off in a huff, and hiccups after a treat that come in threes.
-- Hobbies. Pets kick a ball along the taskbar and score, fold paper planes and run after them, and plant a seed, water it and watch it come up as a flower.
-- More apps to join in with. Pets paint at a little easel while you draw in apps like Krita, GIMP, Photoshop, Figma or Canva, scribble in a notepad while you write in Word, Google Docs, Notion or Obsidian, and read a book of their own while you read a PDF or an e-book. On a Zoom, Teams, Webex or Google Meet call they sit quietly with a little mute sign and make no sound until it's over. This works on Windows, Linux and macOS, though macOS doesn't share window titles, so there a call is only spotted in apps made just for calls, like FaceTime or Webex.
 - Rolling. Round pets like Pom roll along when they're in a hurry and pop back upright at the end.
-- Sixteen new sounds: hums, sighs, coos, huffs, gasps, whirls, rolls, page turns, hiccups, snores, squishes, howls, kicks, swooshes, drips and scribbles.
+- Eleven new sounds: hums, sighs, coos, huffs, gasps, whirls, rolls, page turns, hiccups, snores and squishes.
 - Update now on Linux and macOS. When an update is out, the tray menu downloads it, checks it against its SHA-256, swaps it in and restarts the pets on the new version. If it can't, it opens the release page as before.
 - A one-line installer for Linux and macOS: `curl -fsSL https://raw.githubusercontent.com/M-H-AFIFI/desktop-pets/main/installer/get.sh | sh`. Run it again to update.
 
@@ -32,7 +63,7 @@ Pom and Onyx join the gang, pets have moods and hobbies, and they join in with m
 - Pets gasp instead of boing when you click the taskbar next to them.
 - The tray tooltip says how the pets are feeling.
 - `install.sh` on Linux takes `--start` or `--no-start` and no longer waits for an answer when there's nobody at the keyboard.
-- The Pets page fits all 23 pets on one screen, six to a row.
+- The Pets page fits all 22 pets on one screen, six to a row.
 - The release build stops early when a release's tag doesn't start with v or doesn't match the app's version, so a mistyped tag can't publish a release with nothing to download.
 
 ## [1.3.0] - 2026-12-11
@@ -130,7 +161,8 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.1.0...v1.2.0
