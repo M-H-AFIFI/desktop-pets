@@ -158,6 +158,7 @@ impl Pet {
                     f.life = f.life.min(f.age + 1.4);
                 }
                 FxKind::Popcorn | FxKind::Pad | FxKind::Flake => f.life = f.life.min(f.age + 0.5),
+                FxKind::Book => f.life = f.life.min(f.age + 0.3),
                 FxKind::Soap => f.life = f.life.min(f.age + 1.5),
                 _ => {}
             }
@@ -307,7 +308,7 @@ impl Pet {
             self.wake_up();
             self.say(Sound::Wake);
         } else {
-            self.say(Sound::Boing);
+            self.say(Sound::Gasp);
             self.hop(0.7);
         }
         self.look_around(false);

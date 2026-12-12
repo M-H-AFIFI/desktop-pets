@@ -2,8 +2,6 @@
 //! icon, plus one small layered window per pet. Everything happens on the UI
 //! thread; the only other thread is the occasional update check.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use std::ptr::{null, null_mut};
 use std::time::Instant;
 
@@ -25,6 +23,7 @@ use super::util::{self, wide};
 use super::{settings, sfx, theme, tray, trayicon, update};
 use crate::activity::{Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Saved};
+use crate::draw::Look;
 use crate::music::Groove;
 use crate::pet::{Pet, World};
 use crate::raster::Canvas;
@@ -186,6 +185,8 @@ pub struct App {
     /// two pets about to start a game of tag, and how soon
     tag_soon: Option<(String, String, f32)>,
     tag: Option<Tag>,
+    /// what the tray tooltip says right now
+    tip_shown: String,
 }
 
 /// A game of tag between two pets, found by their ids.
@@ -299,6 +300,7 @@ pub fn run() {
             chimed: Some(util::local_time().0),
             tag_soon: None,
             tag: None,
+            tip_shown: String::new(),
         });
         APP = Box::into_raw(boxed);
 
@@ -365,14 +367,6 @@ fn floor_at(p: POINT, size: u32) -> Floor {
     }
 }
 
-fn hash_f(h: &mut DefaultHasher, v: f32, steps: f32) {
-    ((v * steps).round() as i32).hash(h);
-}
-
-fn frame_index(ms: u32, n: usize, t: f32) -> usize {
-    ((t * 1000.0 / ms.max(1) as f32) as usize) % n.max(1)
-}
-
 impl App {
     pub fn now(&self) -> f64 {
         self.start.elapsed().as_secs_f64()
@@ -390,7 +384,12 @@ impl App {
         } else if let UpdateState::Downloading { tag, pct, .. } = &self.update {
             format!("Desktop Pets: downloading {tag}, {pct}%")
         } else {
-            "Desktop Pets".into()
+            let line = crate::pet::feelings(self.pets.iter().map(|p| (self.sheets[p.sheet].name.as_str(), p.pet.mood)));
+            if line.is_empty() {
+                "Desktop Pets".into()
+            } else {
+                format!("Desktop Pets: {line}")
+            }
         }
     }
 
@@ -915,6 +914,12 @@ impl App {
     }
 
     fn slow_tick(&mut self, now: f64) {
+        // moods change slowly, so the tooltip only needs a look now and then
+        let tip = self.tip();
+        if tip != self.tip_shown {
+            tray::set_tip(self.host, &tip);
+            self.tip_shown = tip;
+        }
         let mut busy = false;
         if self.cfg.hide_in_fullscreen {
             let mut state = 0;
@@ -1008,68 +1013,16 @@ impl App {
     /// Draws a pet and moves its window. Skips the drawing when nothing that
     /// shows has changed, which is most frames for a sleeping pet.
     fn render(&mut self, i: usize) {
-        let fx_sheet = &self.fx;
         let p = &mut self.pets[i];
-        let sheet = &self.sheets[p.sheet];
-        let s = p.floor.scale;
-        let (sw, sh) = sheet.size();
-        // room on each side for toys and butterflies, and above for hops and stars
-        let w = ((sw + 36) as f32 * s) as i32;
-        let h = ((sh + 30) as f32 * s) as i32;
-        let mut pose = p.pet.pose();
-        // pets without dance moves of their own dance with their happy hop
-        if pose.anim == "dance" && !sheet.has("dance") {
-            pose.anim = "happy";
-        }
-        let anim = sheet.anim(pose.anim);
-        let fi = frame_index(anim.ms, anim.frames.len(), pose.t);
-        // below zero the pet is ducking behind the taskbar: the window stays on
-        // the floor and the part that's gone down is cut off
-        let sink = (-pose.y).max(0.0);
-        let shadow = if sink > 0.0 { 1.0 - sink / (sh as f32 * s * 0.4) } else { 1.0 - pose.y / (24.0 * s) }.clamp(0.0, 1.0);
-
-        let mut hsh = DefaultHasher::new();
-        pose.anim.hash(&mut hsh);
-        fi.hash(&mut hsh);
-        pose.flip.hash(&mut hsh);
-        hash_f(&mut hsh, pose.sx, 100.0);
-        hash_f(&mut hsh, pose.sy, 100.0);
-        hash_f(&mut hsh, pose.alpha, 40.0);
-        hash_f(&mut hsh, shadow, 20.0);
-        hash_f(&mut hsh, s, 1.0);
-        hash_f(&mut hsh, sink, 1.0);
-        for f in &p.pet.fx {
-            let a = fx_sheet.anim(f.kind.anim());
-            (f.kind as u8).hash(&mut hsh);
-            frame_index(a.ms, a.frames.len(), f.age).hash(&mut hsh);
-            hash_f(&mut hsh, f.x, 1.0);
-            hash_f(&mut hsh, f.y, 1.0);
-            hash_f(&mut hsh, f.alpha(), 20.0);
-        }
-        let key = hsh.finish();
-
-        let x = (pose.x - w as f32 / 2.0).round() as i32;
-        let y = (p.floor.y - pose.y.max(0.0).round() - h as f32) as i32;
+        let look = Look::new(&self.sheets[p.sheet], &self.fx, p.pet.pose(), &p.pet.fx, p.floor.scale);
+        let (w, h) = (look.w, look.h);
+        let key = look.key();
+        let (x, y) = look.origin(p.floor.y);
 
         if key != p.key || (w, h) != p.size {
             p.key = key;
             let c = &mut p.canvas;
-            c.resize(w, h);
-            c.clear(0);
-            if shadow > 0.0 {
-                let a = (shadow * 0.18 * 255.0) as u32;
-                c.ellipse(w as f32 / 2.0, h as f32, sw as f32 * s * 0.36, 2.2 * s, (a << 24) | 0x1a1420);
-            }
-            let left = (w as f32 - sw as f32 * s) / 2.0;
-            let bottom = h as f32 + sink.round();
-            c.sprite(&anim.frames[fi], &sheet.palette, left, bottom, s, pose.sx, pose.sy, pose.flip, pose.alpha);
-            let top = bottom - sh as f32 * s * pose.sy;
-            for f in &p.pet.fx {
-                let a = fx_sheet.anim(f.kind.anim());
-                let fr = &a.frames[frame_index(a.ms, a.frames.len(), f.age)];
-                let fl = w as f32 / 2.0 + f.x - fr.w as f32 * s / 2.0;
-                c.sprite(fr, &fx_sheet.palette, fl.round(), (top - f.y).round(), s, 1.0, 1.0, false, f.alpha());
-            }
+            look.paint(c);
             p.dib.fit(w, h);
             p.dib.load(c);
             p.size = (w, h);

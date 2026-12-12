@@ -440,6 +440,7 @@ impl Pet {
             match (self.state, f.kind) {
                 (State::Watch, FxKind::Popcorn) => (f.x, f.y) = (side, -h),
                 (State::Game, FxKind::Pad) => (f.x, f.y) = (dir * half * 0.35 + mash, -h * 0.45),
+                (State::Read, FxKind::Book) => (f.x, f.y) = (dir * half * 0.4, -h * 0.4),
                 _ => continue,
             }
             (f.vx, f.vy) = (0.0, 0.0);

@@ -166,6 +166,71 @@ impl Canvas {
             }
         }
     }
+
+    /// Same as `sprite`, turned `tilt` radians clockwise around a point
+    /// `pivot` of the way up the sprite (0 the feet, 1 the top). Still
+    /// nearest neighbour, so the pixels stay sharp; they just step a little
+    /// on the slope.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sprite_turned(
+        &mut self,
+        f: &Frame,
+        palette: &[u32],
+        left: f32,
+        bottom: f32,
+        scale: f32,
+        (sx, sy): (f32, f32),
+        flip: bool,
+        alpha: f32,
+        (tilt, pivot): (f32, f32),
+    ) {
+        if tilt.abs() < 0.004 {
+            self.sprite(f, palette, left, bottom, scale, sx, sy, flip, alpha);
+            return;
+        }
+        let cell_w = scale * sx;
+        let cell_h = scale * sy;
+        if cell_w <= 0.0 || cell_h <= 0.0 {
+            return;
+        }
+        let mid = left + f.w as f32 * scale / 2.0;
+        let dw = f.w as f32 * cell_w;
+        let dh = f.h as f32 * cell_h;
+        let x0 = mid - dw / 2.0;
+        let y0 = bottom - dh;
+        let (cx, cy) = (mid, bottom - dh * pivot);
+        let (sin, cos) = tilt.sin_cos();
+
+        // the box the turned sprite covers
+        let (mut lo_x, mut lo_y, mut hi_x, mut hi_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for (x, y) in [(x0, y0), (x0 + dw, y0), (x0, bottom), (x0 + dw, bottom)] {
+            let (dx, dy) = (x - cx, y - cy);
+            let (rx, ry) = (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
+            lo_x = lo_x.min(rx);
+            lo_y = lo_y.min(ry);
+            hi_x = hi_x.max(rx);
+            hi_y = hi_y.max(ry);
+        }
+        for py in (lo_y.floor() as i32).max(0)..(hi_y.ceil() as i32).min(self.h) {
+            let dy = py as f32 + 0.5 - cy;
+            for px in (lo_x.floor() as i32).max(0)..(hi_x.ceil() as i32).min(self.w) {
+                let dx = px as f32 + 0.5 - cx;
+                // turn the screen pixel back to find which sprite pixel lands here
+                let ux = cx + dx * cos + dy * sin;
+                let uy = cy - dx * sin + dy * cos;
+                let u = ((ux - x0) / cell_w).floor();
+                let v = ((uy - y0) / cell_h).floor();
+                if u < 0.0 || v < 0.0 || u >= f.w as f32 || v >= f.h as f32 {
+                    continue;
+                }
+                let u = if flip { f.w - 1 - u as usize } else { u as usize };
+                let idx = f.px[v as usize * f.w + u] as usize;
+                if idx != 0 {
+                    self.blend(px, py, palette[idx], alpha);
+                }
+            }
+        }
+    }
 }
 
 /// Mixes two straight-alpha colours; `t` = 0 gives `a`, 1 gives `b`.
@@ -216,6 +281,24 @@ mod tests {
         c.sprite(&f, &pal, 0.0, 2.0, 2.0, 1.0, 1.0, true, 1.0);
         assert_eq!(c.alpha_at(0, 0), 0);
         assert_eq!(c.alpha_at(3, 1), 255);
+    }
+
+    #[test]
+    fn a_quarter_turn_lies_the_sprite_down() {
+        // a 1x3 stick, turned a quarter around its middle, lies flat
+        let f = Frame { w: 1, h: 3, px: vec![1, 1, 1] };
+        let pal = [0, 0xff00ff00];
+        let mut c = Canvas::new(5, 5);
+        c.sprite_turned(&f, &pal, 2.0, 4.0, 1.0, (1.0, 1.0), false, 1.0, (std::f32::consts::FRAC_PI_2, 0.5));
+        assert_eq!(c.alpha_at(1, 2), 255);
+        assert_eq!(c.alpha_at(3, 2), 255);
+        assert_eq!(c.alpha_at(2, 1), 0);
+        // no turn draws exactly what sprite does
+        let mut a = Canvas::new(6, 4);
+        let mut b = Canvas::new(6, 4);
+        a.sprite(&f, &pal, 1.0, 4.0, 1.0, 1.0, 1.0, false, 1.0);
+        b.sprite_turned(&f, &pal, 1.0, 4.0, 1.0, (1.0, 1.0), false, 1.0, (0.0, 0.0));
+        assert_eq!(a.px, b.px);
     }
 
     #[test]

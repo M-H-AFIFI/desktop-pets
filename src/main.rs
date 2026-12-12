@@ -11,6 +11,7 @@ mod activity;
 mod config;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod desk;
+mod draw;
 mod hooks;
 mod icon;
 mod music;

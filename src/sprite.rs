@@ -47,6 +47,10 @@ pub struct Traits {
     pub hops: f32,
     /// Floats a little above the ground instead of standing on it.
     pub float: bool,
+    /// 0..1, how often it rolls along instead of walking. Round pets only.
+    pub roll: f32,
+    /// 0..1, how soft it is: landings squash it flatter and it wobbles longer.
+    pub squish: f32,
     /// How it sounds.
     pub voice: crate::sound::Voice,
 }
@@ -61,6 +65,8 @@ impl Default for Traits {
             shyness: 0.0,
             hops: 0.1,
             float: false,
+            roll: 0.0,
+            squish: 0.0,
             voice: crate::sound::Voice::Plain,
         }
     }
@@ -210,6 +216,8 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
                 "shyness" => sheet.traits.shyness = num()?,
                 "hops" => sheet.traits.hops = num()?,
                 "float" => sheet.traits.float = v == "true",
+                "roll" => sheet.traits.roll = num()?,
+                "squish" => sheet.traits.squish = num()?,
                 "voice" => sheet.traits.voice = crate::sound::Voice::from_key(v).unwrap_or_default(),
                 _ => {} // unknown keys are ignored so old builds can read newer files
             }

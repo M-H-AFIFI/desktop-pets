@@ -13,7 +13,10 @@ use crate::sound::Sound;
 use crate::sprite::Traits;
 
 mod apps;
+mod moods;
 mod play;
+
+pub use moods::{feelings, Mood};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum State {
@@ -63,6 +66,20 @@ pub enum State {
     Snow,
     /// Looking up at the stars and making a wish.
     Stars,
+    /// Round pets roll along instead of walking now and then.
+    Roll,
+    /// A happy spin on the spot.
+    Twirl,
+    /// Swaying and humming a little tune.
+    Hum,
+    /// Nose in a book.
+    Read,
+    /// A droopy sigh when it's been left alone a while.
+    Sigh,
+    /// Cross after a rough toss: stomps and turns its back.
+    Huff,
+    /// Ate too fast.
+    Hiccup,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,6 +105,9 @@ pub enum FxKind {
     Soap,
     Flake,
     Shoot,
+    Book,
+    Cloud,
+    Steam,
 }
 
 impl FxKind {
@@ -115,6 +135,9 @@ impl FxKind {
             FxKind::Soap => "soap",
             FxKind::Flake => "flake",
             FxKind::Shoot => "shoot",
+            FxKind::Book => "book",
+            FxKind::Cloud => "cloud",
+            FxKind::Steam => "steam",
         }
     }
 
@@ -126,7 +149,7 @@ impl FxKind {
 
     /// Toys follow the pet around while it plays with them.
     fn toy(self) -> bool {
-        matches!(self, FxKind::Ball | FxKind::Butterfly | FxKind::Popcorn | FxKind::Pad)
+        matches!(self, FxKind::Ball | FxKind::Butterfly | FxKind::Popcorn | FxKind::Pad | FxKind::Book)
     }
 }
 
@@ -215,6 +238,10 @@ pub struct Pose {
     pub flip: bool,
     pub sx: f32,
     pub sy: f32,
+    /// Lean in radians, clockwise, around a point `pivot` of the way up
+    /// (0 the feet, 0.5 the middle, 1 the top).
+    pub tilt: f32,
+    pub pivot: f32,
     pub alpha: f32,
     pub x: f32,
     pub y: f32,
@@ -305,6 +332,27 @@ pub struct Pet {
     /// Snowflakes caught, bubbles popped.
     caught: u32,
 
+    /// How it's feeling, worked out from the numbers below.
+    pub mood: Mood,
+    /// Seconds since anyone paid it any attention.
+    alone_t: f32,
+    /// 0 to 1: how cross it is about being thrown around. Fades on its own.
+    grump: f32,
+    /// Seconds since it last slept.
+    awake_t: f32,
+    /// How far it leans right now, eased toward what the state wants.
+    tilt: f32,
+    /// Where the lean pivots this step.
+    pivot: f32,
+    /// How far round it has rolled, radians.
+    roll_angle: f32,
+    /// Hiccups still to come after a hasty treat.
+    hiccups: u8,
+    /// Already snored this nap.
+    snored: bool,
+    /// So pets standing side by side don't all breathe in step.
+    breath: f32,
+
     pub fx: Vec<Fx>,
     /// Sounds to play this frame; the app empties it.
     pub sounds: Vec<Sound>,
@@ -329,6 +377,7 @@ impl Pet {
     pub fn new(id: &str, traits: Traits, size: (usize, usize), fidget_secs: f32, x: f32, seed: u64) -> Pet {
         let mut rng = Rng::new(seed);
         let blink_in = rng.range(1.0, 4.0);
+        let breath = rng.range(0.0, std::f32::consts::TAU);
         Pet {
             id: id.to_string(),
             traits,
@@ -392,6 +441,16 @@ impl Pet {
             scene_cool: 0.0,
             react_t: 0.0,
             caught: 0,
+            mood: Mood::Content,
+            alone_t: 0.0,
+            grump: 0.0,
+            awake_t: 0.0,
+            tilt: 0.0,
+            pivot: 0.0,
+            roll_angle: 0.0,
+            hiccups: 0,
+            snored: false,
+            breath,
             fx: Vec::new(),
             sounds: Vec::new(),
             dropped_from: 0.0,
@@ -416,6 +475,12 @@ impl Pet {
         }
         if state != State::Walk {
             self.pending = Arrive::Nothing;
+        }
+        if state != State::Roll {
+            self.roll_angle = 0.0;
+        }
+        if state == State::Sleep {
+            self.snored = false;
         }
         self.step = 0;
         self.step_t = 0.0;
@@ -452,7 +517,19 @@ impl Pet {
 
     /// Just hanging around, so it's fine to start something new.
     fn free(&self) -> bool {
-        matches!(self.state, State::Idle | State::Walk | State::Fidget | State::Look | State::Stretch | State::Sneeze)
+        matches!(
+            self.state,
+            State::Idle
+                | State::Walk
+                | State::Fidget
+                | State::Look
+                | State::Stretch
+                | State::Sneeze
+                | State::Hum
+                | State::Read
+                | State::Sigh
+                | State::Roll
+        )
     }
 
     /// In the middle of a game or a little show.
@@ -470,6 +547,9 @@ impl Pet {
                 | State::Bubbles
                 | State::Snow
                 | State::Stars
+                | State::Twirl
+                | State::Huff
+                | State::Hiccup
         )
     }
 
@@ -493,6 +573,7 @@ impl Pet {
 
     /// The pet was clicked (pressed and released without dragging).
     pub fn click(&mut self, scale: f32) {
+        self.attention();
         // keep the last few click times to spot double-clicks and tickles
         self.clicks.rotate_left(1);
         self.clicks[3] = self.t;
@@ -538,6 +619,7 @@ impl Pet {
 
     /// Picks the pet up. `at` is where the cursor grabbed it.
     pub fn start_drag(&mut self, at: (f32, f32)) {
+        self.attention();
         self.grab = (at.0 - self.x, at.1 - self.y);
         self.drag_vx = 0.0;
         self.fx.retain(|f| f.kind != FxKind::Z && f.kind != FxKind::Dizzy);
@@ -564,6 +646,10 @@ impl Pet {
             return;
         }
         self.vx = self.drag_vx.clamp(-900.0, 900.0) * 0.5;
+        // a proper fling, not just a set-down
+        if self.drag_vx.abs() > 700.0 {
+            self.grump = (self.grump + 0.35).min(1.0);
+        }
         self.vy = 0.0;
         self.bounces = 2;
         self.dropped_from = self.y / self.scale.max(0.1);
@@ -579,6 +665,8 @@ impl Pet {
         if self.busy() {
             return;
         }
+        self.attention();
+        self.grump = 0.0;
         self.treat_t = 1.4;
         self.spawn(FxKind::Cookie, 0.0, 3.0 * scale, 0.0, 0.0, 1.4);
         if self.state == State::Sleep {
@@ -616,6 +704,7 @@ impl Pet {
             _ if self.free() || self.playing() => {}
             _ => return,
         }
+        self.attention();
         self.facing_right = cursor_x > self.x;
         self.y = 0.0;
         for _ in 0..3 {
@@ -654,6 +743,8 @@ impl Pet {
 
     pub fn greet(&mut self, other_x: f32, scale: f32) {
         self.greet_cooldown = self.rng.range(90.0, 180.0);
+        // a friend's company helps, though not as much as yours
+        self.alone_t *= 0.5;
         self.facing_right = other_x > self.x;
         self.heart(scale);
         self.say(Sound::Hello);
@@ -679,6 +770,7 @@ impl Pet {
         self.startle_cooldown -= dt;
         // a point of happiness every three minutes
         self.happiness = (self.happiness - dt / 180.0).max(0.0);
+        self.update_mood(w, dt);
 
         self.pounce_cooldown -= dt;
         self.follow_tool(w);
@@ -721,8 +813,11 @@ impl Pet {
             State::Bubbles => self.bubbles_step(w, dt),
             State::Snow => self.snow_step(w, dt),
             State::Stars => self.stars_step(w, dt),
+            State::Roll => self.roll_step(w, dt),
+            State::Twirl | State::Hum | State::Read | State::Sigh | State::Huff | State::Hiccup => self.mood_step(w),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
         }
+        self.lean(dt);
 
         // things floating in the sky don't move when the pet does
         let (dx, dy) = (self.x - x0, self.y - y0);
@@ -743,6 +838,10 @@ impl Pet {
             if !matches!(self.state, State::Work | State::Waiting | State::Drag | State::Fall | State::Peek) {
                 self.squash(-0.3);
                 self.set(State::Happy, 1.6);
+                // gobbled it a bit fast
+                if self.rng.chance(0.3) {
+                    self.hiccups = 3;
+                }
             }
         }
 
@@ -945,8 +1044,11 @@ impl Pet {
             self.rub = 0.0;
             self.heart_cooldown = 0.35;
             self.happiness = (self.happiness + 1.5).min(100.0);
+            self.attention();
+            self.grump = (self.grump - 0.15).max(0.0);
             self.heart(w.scale);
-            self.say(Sound::Boop);
+            let coo = self.rng.chance(0.4);
+            self.say(if coo { Sound::Coo } else { Sound::Boop });
             // sleeping pets just enjoy it without waking up
             if matches!(self.state, State::Idle | State::Walk | State::Fidget) {
                 self.facing_right = w.cursor.0 > self.x;
@@ -980,9 +1082,9 @@ impl Pet {
                 self.y = 0.01;
                 self.vy = -self.vy * 0.45;
                 self.vx *= 0.7;
-                self.squash(0.35);
+                self.squash(0.35 * (1.0 + self.traits.squish * 0.6));
                 self.spawn(FxKind::Puff, 0.0, -self.height(s) + s, 0.0, 4.0 * s, 0.4);
-                self.say(Sound::Land);
+                self.say(if self.traits.squish > 0.5 { Sound::Squish } else { Sound::Land });
                 return;
             }
             if self.y <= 0.0 {
@@ -990,13 +1092,22 @@ impl Pet {
                 self.y = 0.0;
                 self.vy = 0.0;
                 self.vx = 0.0;
-                self.squash(if hard { 0.4 } else { 0.25 });
+                let soft = 1.0 + self.traits.squish * 0.8;
+                self.squash(if hard { 0.4 } else { 0.25 } * soft);
                 if self.state == State::Fall {
                     // a toss lands with a bump; a gentle set-down makes no sound
                     if hard || self.dropped_from > FALL_WHISTLE {
-                        self.say(if hard { Sound::Thud } else { Sound::Land });
+                        let squishy = self.traits.squish > 0.5;
+                        self.say(match (hard, squishy) {
+                            (_, true) => Sound::Squish,
+                            (true, false) => Sound::Thud,
+                            (false, false) => Sound::Land,
+                        });
                     }
                     let high = self.dropped_from > 60.0;
+                    if high {
+                        self.grump = (self.grump + 0.25).min(1.0);
+                    }
                     self.dropped_from = 0.0;
                     self.bounces = 0;
                     match self.last_tool {
@@ -1038,9 +1149,16 @@ impl Pet {
         if self.state_t < self.state_len || self.break_t > 0.0 {
             return;
         }
+        if self.mood == Mood::Grumpy && self.rng.chance(0.4) {
+            self.start_huff(w);
+            return;
+        }
         let mut sleepy = self.traits.sleepiness * 0.22;
         if w.night {
             sleepy *= 2.5;
+        }
+        if self.mood == Mood::Sleepy {
+            sleepy = (sleepy * 1.6).max(0.12);
         }
         let shy_near = self.traits.shyness > 0.5 && self.cursor_near(w, 40.0 * s);
         let energy = self.energy();
@@ -1063,6 +1181,8 @@ impl Pet {
                 self.set(State::Fidget, len);
             } else if w.play_alone && roll < sleepy + 0.28 {
                 self.start_game(w, pick);
+            } else if roll < sleepy + 0.38 {
+                self.mood_idle(w, pick);
             } else if roll > 0.97 {
                 self.start_sneeze();
             } else {
@@ -1097,10 +1217,19 @@ impl Pet {
                     let wonder = pick > 0.8;
                     self.look_around(wonder);
                 }
+            } else if roll > 0.86 && roll <= 0.94 {
+                self.mood_idle(w, pick);
             } else if roll < sleepy + games + energy * 0.6 {
                 let dist = r.range(25.0, 120.0) * s;
                 let dir = if r.chance(0.5) { 1.0 } else { -1.0 };
-                self.target_x = self.x + dir * dist;
+                let rolls = r.chance(self.traits.roll);
+                let (lo, hi) = self.bounds(w);
+                let to = (self.x + dir * dist).clamp(lo, hi);
+                if rolls {
+                    self.start_roll(to);
+                    return;
+                }
+                self.target_x = to;
                 self.set(State::Walk, 20.0);
             } else if roll < sleepy + games + energy * 0.6 + 0.15 {
                 let len = self.fidget_secs;
@@ -1119,7 +1248,7 @@ impl Pet {
         let half = self.width(s) / 2.0;
         self.target_x = self.target_x.clamp(w.left + half, (w.right - half).max(w.left + half));
         let dx = self.target_x - self.x;
-        let mut speed = self.traits.speed * s * (0.85 + self.happiness / 400.0);
+        let mut speed = self.traits.speed * s * (0.85 + self.happiness / 400.0) * self.mood.pace();
         if self.pending == Arrive::Come {
             speed *= 1.8;
         }
@@ -1182,6 +1311,13 @@ impl Pet {
             let side = if self.facing_right { -1.0 } else { 1.0 };
             self.spawn(FxKind::Z, side * 5.0 * s, 0.0, side * 5.0 * s, 9.0 * s, 2.2);
         }
+        if !self.snored && self.state_t > 4.0 {
+            // one little snore a nap, and only on some naps
+            self.snored = true;
+            if self.rng.chance(0.5) {
+                self.say(Sound::Snore);
+            }
+        }
         // stay asleep longer at night
         let len = if w.night { self.state_len * 1.8 } else { self.state_len };
         if self.state_t > len {
@@ -1242,6 +1378,19 @@ impl Pet {
                     "blink"
                 }
             }
+            State::Roll => "roll",
+            State::Twirl => "twirl",
+            State::Hum => "hum",
+            State::Read => "read",
+            State::Sigh => "sad",
+            State::Huff => "idle",
+            State::Hiccup => {
+                if self.state_t - self.step_t < 0.2 && self.step > 0 {
+                    "blink"
+                } else {
+                    "idle"
+                }
+            }
         };
         let t = match self.state {
             State::Zoomies => self.anim_t * 2.4,
@@ -1284,6 +1433,17 @@ impl Pet {
                 sx *= 1.0 - 0.04 * k;
                 sy *= 1.0 + 0.1 * k;
             }
+            State::Idle | State::Waiting | State::Look | State::Read | State::Hum | State::Sigh => {
+                // everyone breathes, just not all at once; whole pixels only,
+                // so a still pet is only redrawn when it actually changes
+                let h = self.size.1 * self.scale;
+                let b = ((self.t * 1.9 + self.breath).sin() * 0.022 * h).round() / h.max(1.0);
+                sy *= 1.0 + b;
+                if matches!(self.mood, Mood::Sleepy | Mood::Lonely) || self.state == State::Sigh {
+                    sy *= 0.97;
+                    sx *= 1.015;
+                }
+            }
             _ => {}
         }
 
@@ -1306,7 +1466,20 @@ impl Pet {
             y += (2.0 + (self.t * 2.2).sin()) * self.scale;
         }
 
-        Pose { anim, t, flip: self.facing_right, sx, sy, alpha: self.alpha, x, y }
+        let mut flip = self.facing_right;
+        if self.state == State::Twirl {
+            // two quick turns: squeeze to a sliver and show the other side
+            let a = (self.state_t / self.state_len.max(0.1)).min(1.0) * std::f32::consts::TAU * 2.0;
+            let c = a.cos();
+            sx *= c.abs().max(0.15);
+            if c < 0.0 {
+                flip = !flip;
+            }
+            y += (a * 0.5).sin().abs() * 3.0 * self.scale;
+        }
+        let (tilt, pivot) = if self.state == State::Roll { (self.roll_angle, 0.5) } else { (self.tilt, self.pivot) };
+
+        Pose { anim, t, flip, sx, sy, tilt, pivot, alpha: self.alpha, x, y }
     }
 }
 
@@ -1396,7 +1569,7 @@ mod tests {
         p.sounds.clear();
         p.end_drag();
         run(&mut p, &w, 2.0);
-        assert!(p.sounds.is_empty(), "{:?}", p.sounds);
+        assert!(!p.sounds.iter().any(|s| matches!(s, Sound::Land | Sound::Thud | Sound::Squish)), "{:?}", p.sounds);
     }
 
     #[test]
