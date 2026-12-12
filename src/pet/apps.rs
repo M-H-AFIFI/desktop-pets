@@ -108,6 +108,9 @@ impl Pet {
                 self.move_props(s);
                 self.react_t = self.rng.range(3.0, 6.0);
             }
+            Scene::Mail | Scene::Sheets | Scene::Learn | Scene::Photo | Scene::Shop => {
+                self.start_errand(self.scene, s);
+            }
             Scene::None | Scene::Music => {}
         }
     }
@@ -115,12 +118,29 @@ impl Pet {
     /// Watching, chatting, gaming, coding, painting, writing or keeping quiet
     /// along with you.
     pub(super) fn joining(&self) -> bool {
-        matches!(self.state, State::Watch | State::Chat | State::Game | State::Code | State::Paint | State::Write | State::Hush)
+        matches!(
+            self.state,
+            State::Watch
+                | State::Chat
+                | State::Game
+                | State::Code
+                | State::Paint
+                | State::Write
+                | State::Hush
+                | State::Mail
+                | State::Count
+                | State::Study
+                | State::Pose
+                | State::Shop
+        )
     }
 
     /// Done joining in: rest a while before the next time.
-    fn done_joining(&mut self) {
+    pub(super) fn done_joining(&mut self) {
         self.scene_cool = self.rng.range(JOIN_REST.0, JOIN_REST.1);
+        if self.rng.chance(0.4) {
+            self.flair();
+        }
         self.squash(-0.25);
         self.set(State::Happy, 1.2);
     }
@@ -535,7 +555,7 @@ impl Pet {
                 (dir * 0.6 * s, 1.03, 0.98)
             }
             State::Write => ((self.t * 26.0).sin() * 0.15 * s, 1.0, 1.0),
-            _ => (0.0, 1.0, 1.0),
+            _ => self.errand_wobble(),
         }
     }
 
@@ -559,6 +579,7 @@ impl Pet {
             }
             (f.vx, f.vy) = (0.0, 0.0);
         }
+        self.move_errand_props(s);
     }
 }
 
@@ -633,6 +654,11 @@ mod tests {
             (Scene::Draw, State::Paint),
             (Scene::Write, State::Write),
             (Scene::Meeting, State::Hush),
+            (Scene::Mail, State::Mail),
+            (Scene::Sheets, State::Count),
+            (Scene::Learn, State::Study),
+            (Scene::Photo, State::Pose),
+            (Scene::Shop, State::Shop),
         ] {
             let mut p = pet();
             let w = world(scene);
@@ -752,6 +778,18 @@ mod tests {
             FxKind::Splat,
             FxKind::Notepad,
             FxKind::Mute,
+            FxKind::Letter,
+            FxKind::Sent,
+            FxKind::Abacus,
+            FxKind::Card,
+            FxKind::Bulb,
+            FxKind::Camera,
+            FxKind::Flash,
+            FxKind::Bag,
+            FxKind::Coin,
+            FxKind::Block,
+            FxKind::BlockB,
+            FxKind::Rope,
         ] {
             assert!(fx.has(kind.anim()), "{}", kind.anim());
         }

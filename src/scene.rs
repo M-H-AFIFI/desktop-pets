@@ -27,6 +27,16 @@ pub enum Scene {
     Read,
     /// In a call or a meeting. The pets keep quiet.
     Meeting,
+    /// Email: Outlook, Thunderbird, Apple Mail, Gmail.
+    Mail,
+    /// A spreadsheet: Excel, Google Sheets, Numbers, LibreOffice Calc.
+    Sheets,
+    /// Learning something: Duolingo, Khan Academy, Coursera, Anki.
+    Learn,
+    /// Photos: Lightroom, the Photos app, Google Photos, Instagram.
+    Photo,
+    /// Shopping online: Amazon, eBay, AliExpress, Noon.
+    Shop,
 }
 
 const BROWSERS: &[&str] = &[
@@ -78,6 +88,26 @@ const MEETING_SITES: &[&str] = &["google meet", "meet - ", "meet \u{2013} ", "zo
 const DRAW_SITES: &[&str] = &["figma", "canva", "photopea", "excalidraw", "tldraw", "pixlr", "kleki"];
 const WRITE_SITES: &[&str] = &["google docs", "microsoft word", ".docx", "dropbox paper", "hackmd", "overleaf", "notion"];
 const READ_SITES: &[&str] = &[".pdf", "wikipedia", "wattpad", "kindle", "archive of our own", "royal road", "webtoon"];
+const MAIL_SITES: &[&str] = &["gmail", " - outlook", "proton mail", "yahoo mail", "fastmail", "zoho mail", "tuta mail"];
+const SHEET_SITES: &[&str] = &["google sheets", "microsoft excel", ".xlsx", ".csv", "airtable", "smartsheet"];
+const LEARN_SITES: &[&str] = &[
+    "duolingo",
+    "khan academy",
+    "coursera",
+    "udemy",
+    "edx",
+    "quizlet",
+    "brilliant.org",
+    "memrise",
+    "codecademy",
+    "freecodecamp",
+    "google classroom",
+    "moodle",
+];
+const PHOTO_SITES: &[&str] = &["google photos", "icloud photos", "flickr", "instagram", "pinterest", "unsplash", "500px"];
+// "noon" alone would match every afternoon
+const SHOP_SITES: &[&str] =
+    &["amazon.", "ebay", "aliexpress", "etsy", "shein", "temu", "noon.com", "jumia", "walmart", "best buy", "ikea", "zalando"];
 // A chat app's window or tab with one of these in its title is a call
 const CALL_WORDS: &[&str] =
     &["meeting", "webinar", "huddle", "call with", "calling", "in a call", "on a call", "video call", "voice call", "voice connected"];
@@ -255,6 +285,30 @@ const READ_APPS: &[&str] = &[
     "thorium",
 ];
 const READ_APPS_EXACT: &[&str] = &["preview", "books", "skim", "papers"];
+const MAIL_APPS: &[&str] =
+    &["outlook", "thunderbird", "betterbird", "mailspring", "geary", "kmail", "airmail", "mailclient", "spark desktop"];
+// "olk" is the new Outlook, "mail" the one on a Mac
+const MAIL_APPS_EXACT: &[&str] = &["olk", "mail", "evolution", "spark", "mimestream"];
+const SHEET_APPS: &[&str] = &["excel", "gnumeric", "calligrasheets"];
+const SHEET_APPS_EXACT: &[&str] = &["numbers"];
+const LEARN_APPS: &[&str] = &["anki", "geogebra", "mnemosyne", "duolingo"];
+const PHOTO_APPS: &[&str] = &[
+    "lightroom",
+    "darktable",
+    "rawtherapee",
+    "digikam",
+    "shotwell",
+    "captureone",
+    "capture one",
+    "microsoft.photos",
+    "photoscape",
+    "luminar",
+    "gthumb",
+    "nomacs",
+    "xnview",
+    "i_view",
+];
+const PHOTO_APPS_EXACT: &[&str] = &["photos", "eog", "loupe", "image capture"];
 const GAME_APPS: &[&str] =
     &["robloxplayerbeta", "minecraft.windows", "minecraftlauncher", "javaw", "osu!", "terraria", "minecraft", "steam_osx"];
 // Games installed by a store live in one of these folders.
@@ -298,6 +352,12 @@ pub fn classify(path: &str, title: &str) -> Scene {
             Scene::Video
         } else if any_in(&title, MEETING_SITES) {
             Scene::Meeting
+        } else if any_in(&title, MAIL_SITES) {
+            Scene::Mail
+        } else if any_in(&title, SHEET_SITES) {
+            Scene::Sheets
+        } else if any_in(&title, LEARN_SITES) {
+            Scene::Learn
         } else if any_in(&title, CHAT_SITES) {
             if any_in(&title, CALL_WORDS) {
                 Scene::Meeting
@@ -312,6 +372,10 @@ pub fn classify(path: &str, title: &str) -> Scene {
             Scene::Write
         } else if any_in(&title, READ_SITES) {
             Scene::Read
+        } else if any_in(&title, SHOP_SITES) {
+            Scene::Shop
+        } else if any_in(&title, PHOTO_SITES) {
+            Scene::Photo
         } else {
             Scene::None
         };
@@ -338,6 +402,8 @@ pub fn classify(path: &str, title: &str) -> Scene {
             Scene::Write
         } else if title.contains("draw") {
             Scene::Draw
+        } else if title.contains("calc") {
+            Scene::Sheets
         } else {
             Scene::None
         };
@@ -350,6 +416,18 @@ pub fn classify(path: &str, title: &str) -> Scene {
     }
     if app_in(&exe, READ_APPS, READ_APPS_EXACT) {
         return Scene::Read;
+    }
+    if app_in(&exe, MAIL_APPS, MAIL_APPS_EXACT) {
+        return Scene::Mail;
+    }
+    if app_in(&exe, SHEET_APPS, SHEET_APPS_EXACT) {
+        return Scene::Sheets;
+    }
+    if app_in(&exe, LEARN_APPS, &[]) {
+        return Scene::Learn;
+    }
+    if app_in(&exe, PHOTO_APPS, PHOTO_APPS_EXACT) {
+        return Scene::Photo;
     }
     // Java runs lots of things, but a window called Minecraft is a game
     if exe == "javaw" {
@@ -381,7 +459,7 @@ mod tests {
         let chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
         assert_eq!(classify(chrome, "Lofi beats - YouTube - Google Chrome"), Scene::Video);
         assert_eq!(classify("C:\\x\\msedge.exe", "Netflix - Microsoft Edge"), Scene::Video);
-        assert_eq!(classify(chrome, "Inbox - Gmail - Google Chrome"), Scene::None);
+        assert_eq!(classify(chrome, "New tab - Google Chrome"), Scene::None);
     }
 
     #[test]
@@ -454,6 +532,39 @@ mod tests {
         assert_eq!(classify("C:\\x\\chrome.exe", "Meet - abc-defg-hij - Google Chrome"), Scene::Meeting);
         assert_eq!(classify("C:\\x\\chrome.exe", "Slack | Huddle with Omar | Team"), Scene::Meeting);
         assert_eq!(classify("/System/Applications/FaceTime.app/Contents/MacOS/FaceTime", "FaceTime"), Scene::Meeting);
+    }
+
+    #[test]
+    fn mail_apps_and_inboxes() {
+        assert_eq!(classify("C:\\x\\OUTLOOK.EXE", "Inbox - me@work.com - Outlook"), Scene::Mail);
+        assert_eq!(classify("C:\\x\\olk.exe", "Outlook"), Scene::Mail);
+        assert_eq!(classify("/usr/lib/thunderbird/thunderbird", "Inbox - Mozilla Thunderbird"), Scene::Mail);
+        assert_eq!(classify("/System/Applications/Mail.app/Contents/MacOS/Mail", "Inbox"), Scene::Mail);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Inbox (3) - me@gmail.com - Gmail - Google Chrome"), Scene::Mail);
+        assert_eq!(classify("C:\\x\\msedge.exe", "Mail - Sara - Outlook - Microsoft Edge"), Scene::Mail);
+    }
+
+    #[test]
+    fn spreadsheets() {
+        assert_eq!(classify("C:\\x\\EXCEL.EXE", "Budget.xlsx - Excel"), Scene::Sheets);
+        assert_eq!(classify("/Applications/Numbers.app/Contents/MacOS/Numbers", "Budget"), Scene::Sheets);
+        assert_eq!(classify("/usr/lib/libreoffice/program/soffice.bin", "Budget.ods - LibreOffice Calc"), Scene::Sheets);
+        assert_eq!(classify("C:\\x\\firefox.exe", "Budget - Google Sheets \u{2014} Mozilla Firefox"), Scene::Sheets);
+    }
+
+    #[test]
+    fn learning_photos_and_shopping() {
+        assert_eq!(classify("C:\\x\\chrome.exe", "Duolingo - The world's best way to learn a language"), Scene::Learn);
+        assert_eq!(classify("C:\\x\\anki.exe", "User 1 - Anki"), Scene::Learn);
+        assert_eq!(classify("C:\\x\\Lightroom.exe", "Lightroom Classic"), Scene::Photo);
+        assert_eq!(classify("/System/Applications/Photos.app/Contents/MacOS/Photos", "Library"), Scene::Photo);
+        assert_eq!(classify("/usr/bin/darktable", "darktable"), Scene::Photo);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Instagram - Google Chrome"), Scene::Photo);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Amazon.eg : headphones - Google Chrome"), Scene::Shop);
+        assert_eq!(classify("C:\\x\\firefox.exe", "noon.com: Online Shopping \u{2014} Mozilla Firefox"), Scene::Shop);
+        // Photoshop is still drawing, and an afternoon isn't a shop
+        assert_eq!(classify("C:\\x\\Photoshop.exe", "photo.psd"), Scene::Draw);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Plans for the afternoon - Google Chrome"), Scene::None);
     }
 
     #[test]

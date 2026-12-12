@@ -79,6 +79,16 @@ pub enum Sound {
     Drip,
     /// Scribbling or painting something.
     Scribble,
+    /// A camera going off.
+    Shutter,
+    /// A coin dropping into the till.
+    Coin,
+    /// A bright little "oh!" when it works something out.
+    Idea,
+    /// Toy blocks tumbling over.
+    Clatter,
+    /// A sip of something warm, then "ahh".
+    Sip,
 }
 
 /// Each pet's own way of talking. It changes the sound of the "voice" parts
@@ -134,6 +144,8 @@ pub enum Voice {
     Puff,
     /// A low, breathy voice that swoops up into the note like a little howl.
     Howl,
+    /// A fast, fuzzy little buzz, like wings going very quickly.
+    Buzz,
 }
 
 #[derive(Clone, Copy)]
@@ -165,7 +177,7 @@ struct Shape {
 }
 
 impl Voice {
-    pub const ALL: [Voice; 24] = [
+    pub const ALL: [Voice; 25] = [
         Voice::Plain,
         Voice::Purr,
         Voice::Meow,
@@ -190,6 +202,7 @@ impl Voice {
         Voice::Warble,
         Voice::Puff,
         Voice::Howl,
+        Voice::Buzz,
     ];
 
     /// The name used in pet files, as in `voice purr`.
@@ -219,6 +232,7 @@ impl Voice {
             Voice::Warble => "warble",
             Voice::Puff => "puff",
             Voice::Howl => "howl",
+            Voice::Buzz => "buzz",
         }
     }
 
@@ -253,13 +267,14 @@ impl Voice {
             Voice::Warble => Shape { pitch: 1.3, timbre: Timbre::Hollow, vib: (17.0, 0.13), bend: -0.35, ..base },
             Voice::Puff => Shape { pitch: 1.15, timbre: Timbre::Hollow, vib: (6.0, 0.025), breath: (0.07, 0.85), bend: -0.5, ..base },
             Voice::Howl => Shape { pitch: 0.82, timbre: Timbre::Hollow, vib: (5.0, 0.03), breath: (0.09, 0.8), bend: -0.35, ..base },
+            Voice::Buzz => Shape { pitch: 1.1, timbre: Timbre::Saw, trem: (62.0, 0.45), vib: (8.0, 0.02), breath: (0.06, 0.5), ..base },
         }
     }
 }
 
 impl Sound {
     #[cfg(test)]
-    pub const ALL: [Sound; 35] = [
+    pub const ALL: [Sound; 40] = [
         Sound::Boop,
         Sound::Wake,
         Sound::Pickup,
@@ -295,16 +310,23 @@ impl Sound {
         Sound::Swoosh,
         Sound::Drip,
         Sound::Scribble,
+        Sound::Shutter,
+        Sound::Coin,
+        Sound::Idea,
+        Sound::Clatter,
+        Sound::Sip,
     ];
 
     /// When two sounds want to play at once, the bigger moment wins.
     pub fn priority(self) -> u8 {
         match self {
-            Sound::Boop | Sound::Tap | Sound::Coo | Sound::Page | Sound::Snore | Sound::Drip | Sound::Scribble => 1,
+            Sound::Boop | Sound::Tap | Sound::Coo | Sound::Page | Sound::Snore | Sound::Drip | Sound::Scribble | Sound::Sip => 1,
+            Sound::Shutter | Sound::Idea => 2,
             Sound::Hello | Sound::Wake | Sound::Boing | Sound::Pop | Sound::Yawn => 2,
             Sound::Hum | Sound::Sigh | Sound::Hiccup | Sound::Gasp | Sound::Squish | Sound::Kick | Sound::Swoosh => 2,
             Sound::Pickup | Sound::Land | Sound::Munch | Sound::Whee | Sound::Giggle | Sound::Sneeze => 3,
-            Sound::Huff | Sound::Whirl | Sound::Roll | Sound::Howl => 3,
+            Sound::Huff | Sound::Whirl | Sound::Roll | Sound::Howl | Sound::Clatter => 3,
+            Sound::Coin => 4,
             Sound::Fall | Sound::Thud | Sound::Welcome => 4,
             Sound::Cheer | Sound::Ding | Sound::Chime => 5,
         }
@@ -486,6 +508,37 @@ impl Sound {
                 for (at, len) in [(0.0, 0.08), (0.11, 0.06), (0.2, 0.1)] {
                     s.noise(at, len, 0.12, 0.2);
                 }
+            }
+            Sound::Shutter => {
+                // the click open and the clack shut
+                s.noise(0.0, 0.025, 0.32, 0.25);
+                s.tone(0.0, 0.03, 2200.0, 1500.0, 0.18, Wave::Sine);
+                s.noise(0.07, 0.04, 0.26, 0.45);
+                s.tone(0.07, 0.04, 900.0, 600.0, 0.16, Wave::Sine);
+            }
+            Sound::Coin => {
+                s.tone(0.0, 0.03, 380.0, 260.0, 0.25, Wave::Sine);
+                s.bell(0.03, 0.22, 1568.0, 0.28);
+                s.bell(0.1, 0.5, 2093.0, 0.3);
+            }
+            Sound::Idea => {
+                s.tone(0.0, 0.07, 700.0 * p, 1050.0 * p, 0.32, Wave::Soft);
+                s.bell(0.07, 0.4, 1760.0, 0.22);
+            }
+            Sound::Clatter => {
+                // a handful of blocks, each landing a little after the last
+                for i in 0..5 {
+                    let at = i as f32 * 0.065 + s.rng.range(0.0, 0.02);
+                    let f = s.rng.range(260.0, 420.0);
+                    s.tone(at, 0.06, f, f * 0.7, 0.36, Wave::Sine);
+                    s.noise(at, 0.03, 0.14, 0.6);
+                }
+            }
+            Sound::Sip => {
+                s.noise(0.0, 0.16, 0.1, 0.55);
+                s.tone(0.0, 0.16, 260.0 * p, 420.0 * p, 0.08, Wave::Sine);
+                // ahh
+                s.vibrato_wave(0.24, 0.3, 560.0 * p, 420.0 * p, 0.2, 4.0, 0.01, Wave::Soft);
             }
         }
         s.finish()

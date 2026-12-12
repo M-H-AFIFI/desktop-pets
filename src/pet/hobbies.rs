@@ -8,6 +8,9 @@ use super::*;
 /// sprite pixels. Any further and the ball would leave the pet's window.
 const KICK_REACH: f32 = 15.0;
 
+/// How long each frame of the skipping rope shows, as in `fx.pet`.
+const ROPE_MS: f32 = 350.0;
+
 impl Pet {
     // ---- howling --------------------------------------------------------------
 
@@ -273,6 +276,135 @@ impl Pet {
         self.spawn(to, x, -h, 0.0, 0.0, life);
     }
 
+    // ---- skipping rope ------------------------------------------------------------
+
+    pub(super) fn start_rope(&mut self) {
+        let len = self.rng.range(6.0, 9.0);
+        self.set(State::Rope, len);
+        self.hits = 0;
+        self.react_t = 0.0;
+        let h = self.height(self.scale);
+        self.spawn(FxKind::Rope, 0.0, -h, 0.0, 0.0, len + 0.3);
+    }
+
+    /// Over the head, under the feet: a hop every time the rope comes round.
+    pub(super) fn rope_step(&mut self, w: &World) {
+        let s = w.scale;
+        // the rope's two frames are 350ms each, so this follows the drawing
+        let under = ((self.state_t * 1000.0 / ROPE_MS) as u32) % 2 == 1;
+        if under && self.step % 2 == 0 {
+            self.next_step();
+            self.hop(1.1);
+            self.hits += 1;
+            if self.hits % 2 == 0 {
+                self.say(Sound::Tap);
+            }
+        } else if !under && self.step % 2 == 1 {
+            self.next_step();
+        }
+        if self.state_t > self.state_len && self.y <= 0.0 {
+            self.spawn(FxKind::Star, 0.0, 3.0 * s, 0.0, 10.0 * s, 1.0);
+            self.flair();
+            self.happiness = (self.happiness + 3.0).min(100.0);
+            self.set(State::Happy, 1.2);
+        }
+    }
+
+    // ---- building blocks ------------------------------------------------------------
+
+    pub(super) fn start_blocks(&mut self, s: f32) {
+        self.set(State::Blocks, 14.0);
+        self.fx.retain(|f| !matches!(f.kind, FxKind::Block | FxKind::BlockB));
+        self.play_dir = self.side(s).signum();
+        self.hits = 0;
+        self.hits_wanted = 3 + (self.rng.f() * 3.0) as u32;
+        self.react_t = 0.6;
+    }
+
+    /// Stacks blocks one on another, admires the tower, and over it goes.
+    pub(super) fn blocks_step(&mut self, w: &World) {
+        let s = w.scale;
+        let h = self.height(s);
+        let x = self.play_dir * (self.width(s) / 2.0 + 5.0 * s);
+        match self.step {
+            0 if self.react_t <= 0.0 => {
+                self.react_t = 0.9;
+                let kind = if self.hits % 2 == 0 { FxKind::Block } else { FxKind::BlockB };
+                let y = -h + self.hits as f32 * 6.0 * s;
+                self.spawn(kind, x, y, 0.0, 0.0, 14.0);
+                self.hits += 1;
+                self.say(Sound::Tap);
+                self.squash(-0.12);
+                if self.hits >= self.hits_wanted {
+                    self.next_step();
+                }
+            }
+            1 if self.in_step() > 1.2 => {
+                // wobble, wobble...
+                self.next_step();
+                let dir = self.play_dir;
+                let mut i = 0.0;
+                for f in self.fx.iter_mut().filter(|f| matches!(f.kind, FxKind::Block | FxKind::BlockB)) {
+                    i += 1.0;
+                    f.vx = dir * (6.0 + i * 4.0) * s;
+                    f.vy = -(4.0 + i * 3.0) * s;
+                    f.life = f.age + 0.7;
+                }
+                self.say(Sound::Clatter);
+                self.spawn(FxKind::Alert, 0.0, 2.0 * s, 0.0, 0.0, 0.9);
+                self.squash(0.35);
+            }
+            2 if self.in_step() > 1.0 => {
+                self.next_step();
+                // it was the best bit anyway
+                self.flair();
+                self.squash(-0.25);
+                self.set(State::Happy, 1.2);
+            }
+            _ => {}
+        }
+        if self.state_t > self.state_len {
+            self.set(State::Happy, 1.0);
+        }
+    }
+
+    // ---- tea time --------------------------------------------------------------------
+
+    pub(super) fn start_tea(&mut self, s: f32) {
+        let len = self.rng.range(8.0, 11.0);
+        self.set(State::Tea, len);
+        self.fx.retain(|f| f.kind != FxKind::Cup);
+        self.spawn(FxKind::Cup, 0.0, 0.0, 0.0, 0.0, len + 0.3);
+        self.move_hobby_toys(s);
+        self.react_t = 1.2;
+    }
+
+    /// Sips, a biscuit, more sips, and a contented sigh.
+    pub(super) fn tea_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.react_t = self.rng.range(1.6, 2.4);
+            self.next_step();
+            let h = self.height(s);
+            let dir = if self.facing_right { 1.0 } else { -1.0 };
+            if self.step == 3 {
+                self.spawn(FxKind::Cookie, -dir * 3.0 * s, -h * 0.35, 0.0, 2.0 * s, 0.8);
+                self.spawn(FxKind::Puff, -dir * 4.0 * s, -h * 0.5, -dir * 4.0 * s, -3.0 * s, 0.4);
+                self.say(Sound::Munch);
+                self.squash(-0.15);
+            } else {
+                self.say(Sound::Sip);
+                self.squash(-0.08);
+            }
+        }
+        if self.state_t > self.state_len {
+            self.heart(s);
+            self.flair();
+            self.happiness = (self.happiness + 4.0).min(100.0);
+            self.set(State::Happy, 1.2);
+        }
+    }
+
     // ---- drawing ----------------------------------------------------------------
 
     /// Running after the ball or the plane, so the pose walks and the pet
@@ -293,6 +425,11 @@ impl Pet {
             State::Plane if self.in_step() < 0.4 => "happy",
             State::Garden if self.step < 2 => "read",
             State::Garden if self.step == 3 => "happy",
+            State::Rope if self.y > 0.0 => "happy",
+            State::Blocks if self.step == 2 && self.in_step() > 0.4 => "happy",
+            State::Blocks if self.step == 0 && self.react_t > 0.6 => "work",
+            State::Tea if self.step == 3 && self.in_step() < 0.8 => "happy",
+            State::Tea if self.step > 0 && self.step != 3 && self.in_step() < 0.6 => "blink",
             _ => blink,
         }
     }
@@ -305,8 +442,12 @@ impl Pet {
         let dir = if self.play_dir < 0.0 { -1.0 } else { 1.0 };
         let (ball_x, lift) = (self.ball.0 - self.x, self.y);
         let (state, step) = (self.state, self.step);
+        let paw = if self.facing_right { 1.0 } else { -1.0 } * half * 0.4;
+        let sip = if state == State::Tea && step > 0 && step != 3 && self.in_step() < 0.6 { 2.0 * s } else { 0.0 };
         for f in &mut self.fx {
             match (state, f.kind) {
+                (State::Rope, FxKind::Rope) => (f.x, f.y) = (0.0, -h),
+                (State::Tea, FxKind::Cup) => (f.x, f.y) = (paw, -h * 0.45 + sip),
                 (State::Kick, FxKind::Ball) => (f.x, f.y) = (ball_x, -h - lift),
                 (State::Plane, FxKind::Plane) if step == 0 => (f.x, f.y) = (dir * half * 0.4, -h * 0.4),
                 (State::Plane, FxKind::Plane) => {

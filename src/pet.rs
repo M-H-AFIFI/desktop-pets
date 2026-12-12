@@ -13,6 +13,7 @@ use crate::sound::Sound;
 use crate::sprite::Traits;
 
 mod apps;
+mod errands;
 mod hobbies;
 mod moods;
 mod play;
@@ -95,6 +96,22 @@ pub enum State {
     Write,
     /// Keeping quiet while you're in a call.
     Hush,
+    /// Sending letters off while you do your email.
+    Mail,
+    /// Sliding beads on an abacus while you're in a spreadsheet.
+    Count,
+    /// Going through flash cards while you learn something.
+    Study,
+    /// Posing for its own camera while you look at photos.
+    Pose,
+    /// Window shopping with a little bag while you shop.
+    Shop,
+    /// Skipping rope.
+    Rope,
+    /// Stacking up blocks until the tower falls over.
+    Blocks,
+    /// A cup of tea and a biscuit.
+    Tea,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,6 +151,19 @@ pub enum FxKind {
     Splat,
     Notepad,
     Mute,
+    Letter,
+    /// A letter on its way somewhere.
+    Sent,
+    Abacus,
+    Card,
+    Bulb,
+    Camera,
+    Flash,
+    Bag,
+    Coin,
+    Block,
+    BlockB,
+    Rope,
 }
 
 impl FxKind {
@@ -175,6 +205,17 @@ impl FxKind {
             FxKind::Splat => "splat",
             FxKind::Notepad => "notepad",
             FxKind::Mute => "mute",
+            FxKind::Letter | FxKind::Sent => "letter",
+            FxKind::Abacus => "abacus",
+            FxKind::Card => "card",
+            FxKind::Bulb => "bulb",
+            FxKind::Camera => "camera",
+            FxKind::Flash => "flash",
+            FxKind::Bag => "bag",
+            FxKind::Coin => "coin",
+            FxKind::Block => "block",
+            FxKind::BlockB => "block_b",
+            FxKind::Rope => "rope",
         }
     }
 
@@ -201,6 +242,14 @@ impl FxKind {
                 | FxKind::Easel
                 | FxKind::Notepad
                 | FxKind::Mute
+                | FxKind::Letter
+                | FxKind::Abacus
+                | FxKind::Card
+                | FxKind::Camera
+                | FxKind::Bag
+                | FxKind::Block
+                | FxKind::BlockB
+                | FxKind::Rope
         )
     }
 }
@@ -232,6 +281,8 @@ impl Fx {
         match self.kind {
             FxKind::Plane => self.x < 0.0,
             FxKind::Can => self.x < 0.0,
+            // the lens looks right in the sheet, so turn it to face the pet
+            FxKind::Camera => self.x > 0.0,
             _ => false,
         }
     }
@@ -619,6 +670,9 @@ impl Pet {
                 | State::Kick
                 | State::Plane
                 | State::Garden
+                | State::Rope
+                | State::Blocks
+                | State::Tea
         )
     }
 
@@ -667,7 +721,18 @@ impl Pet {
                 self.happiness = (self.happiness + 2.0).min(100.0);
             }
             State::Bubbles => self.pop_nearest_bubble(),
-            State::Work | State::Waiting | State::Chat | State::Game | State::Code | State::Paint | State::Write => {
+            State::Work
+            | State::Waiting
+            | State::Chat
+            | State::Game
+            | State::Code
+            | State::Paint
+            | State::Write
+            | State::Mail
+            | State::Count
+            | State::Study
+            | State::Pose
+            | State::Shop => {
                 // don't interrupt the typing, just say hi
                 self.heart(scale);
                 self.say(Sound::Boop);
@@ -895,6 +960,14 @@ impl Pet {
             State::Paint => self.paint_step(w),
             State::Write => self.write_step(w),
             State::Hush => self.hush_step(w),
+            State::Mail => self.mail_step(w),
+            State::Count => self.count_step(w),
+            State::Study => self.study_step(w),
+            State::Pose => self.pose_step(w),
+            State::Shop => self.shop_step(w),
+            State::Rope => self.rope_step(w),
+            State::Blocks => self.blocks_step(w),
+            State::Tea => self.tea_step(w),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
         }
         self.lean(dt);
@@ -1466,7 +1539,8 @@ impl Pet {
             | State::Paint
             | State::Write
             | State::Hush => self.join_anim(),
-            State::Howl | State::Kick | State::Plane | State::Garden => self.hobby_anim(),
+            State::Mail | State::Count | State::Study | State::Pose | State::Shop => self.errand_anim(),
+            State::Howl | State::Kick | State::Plane | State::Garden | State::Rope | State::Blocks | State::Tea => self.hobby_anim(),
             State::Sneeze => {
                 if self.step == 0 {
                     "idle"
@@ -1530,7 +1604,17 @@ impl Pet {
                 sx *= 1.0 - 0.04 * k;
                 sy *= 1.0 + 0.1 * k;
             }
-            State::Idle | State::Waiting | State::Look | State::Read | State::Hum | State::Sigh | State::Write | State::Hush => {
+            State::Idle
+            | State::Waiting
+            | State::Look
+            | State::Read
+            | State::Hum
+            | State::Sigh
+            | State::Write
+            | State::Hush
+            | State::Mail
+            | State::Study
+            | State::Tea => {
                 // everyone breathes, just not all at once; whole pixels only,
                 // so a still pet is only redrawn when it actually changes
                 let h = self.size.1 * self.scale;
@@ -2023,6 +2107,68 @@ mod tests {
         run(&mut p, &w, 2.0);
         let left = [FxKind::Can, FxKind::Sprout, FxKind::Bud, FxKind::Flower];
         assert!(!p.fx.iter().any(|f| left.contains(&f.kind)));
+    }
+
+    #[test]
+    fn skips_rope_hopping_each_time_it_comes_round() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_rope();
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Rope));
+        let mut air = 0;
+        for _ in 0..30 * 12 {
+            p.tick(&w);
+            if p.y > 0.0 && p.state == State::Rope {
+                air += 1;
+            }
+            if p.state != State::Rope {
+                break;
+            }
+        }
+        assert!(p.hits >= 6, "{}", p.hits);
+        assert!(air > 0);
+        run(&mut p, &w, 1.0);
+        assert!(!p.fx.iter().any(|f| f.kind == FxKind::Rope));
+    }
+
+    #[test]
+    fn builds_a_tower_until_it_topples() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_blocks(w.scale);
+        let mut most = 0;
+        let mut fell = false;
+        for _ in 0..30 * 15 {
+            p.tick(&w);
+            let blocks = p.fx.iter().filter(|f| matches!(f.kind, FxKind::Block | FxKind::BlockB)).count();
+            most = most.max(blocks);
+            fell |= p.fx.iter().any(|f| f.kind == FxKind::Block && f.vx != 0.0);
+            if p.state != State::Blocks {
+                break;
+            }
+        }
+        assert!(most >= 3 && fell);
+        run(&mut p, &w, 1.0);
+        assert!(!p.fx.iter().any(|f| matches!(f.kind, FxKind::Block | FxKind::BlockB)));
+    }
+
+    #[test]
+    fn tea_time_ends_with_the_cup_put_away() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_tea(w.scale);
+        let mut sipped = false;
+        for _ in 0..30 * 14 {
+            p.tick(&w);
+            sipped |= p.sounds.contains(&Sound::Sip);
+            p.sounds.clear();
+            if p.state != State::Tea {
+                break;
+            }
+        }
+        assert!(sipped);
+        run(&mut p, &w, 1.0);
+        assert!(!p.fx.iter().any(|f| f.kind == FxKind::Cup));
     }
 
     #[test]

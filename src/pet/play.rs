@@ -164,7 +164,16 @@ impl Pet {
                     f.life = f.life.min(f.age + 1.4);
                 }
                 FxKind::Popcorn | FxKind::Pad | FxKind::Flake => f.life = f.life.min(f.age + 0.5),
-                FxKind::Book | FxKind::Notepad | FxKind::Can | FxKind::Mute => f.life = f.life.min(f.age + 0.3),
+                FxKind::Book
+                | FxKind::Notepad
+                | FxKind::Can
+                | FxKind::Cup
+                | FxKind::Mute
+                | FxKind::Letter
+                | FxKind::Card
+                | FxKind::Rope => f.life = f.life.min(f.age + 0.3),
+                FxKind::Abacus | FxKind::Camera | FxKind::Bag => f.life = f.life.min(f.age + 0.5),
+                FxKind::Block | FxKind::BlockB => f.life = f.life.min(f.age + 0.6),
                 FxKind::Easel | FxKind::Sprout | FxKind::Bud => f.life = f.life.min(f.age + 0.5),
                 // a finished flower stays a moment longer to be admired
                 FxKind::Flower => f.life = f.life.min(f.age + 1.5),
@@ -197,7 +206,7 @@ impl Pet {
                     (f.vx, f.vy) = (0.0, 0.0);
                 }
             }
-            State::Kick | State::Plane => self.move_hobby_toys(s),
+            State::Kick | State::Plane | State::Rope | State::Blocks | State::Tea => self.move_hobby_toys(s),
             _ => self.move_props(s),
         }
     }
@@ -425,16 +434,22 @@ impl Pet {
                 self.start_juggle(s);
             } else if pick < 0.5 {
                 self.start_bubbles();
-            } else if pick < 0.7 {
+            } else if pick < 0.6 {
                 self.start_garden(s);
-            } else if pick < 0.85 {
+            } else if pick < 0.7 {
                 self.start_plane();
+            } else if pick < 0.78 {
+                self.start_rope();
+            } else if pick < 0.86 {
+                self.start_blocks(s);
+            } else if pick < 0.93 {
+                self.start_tea(s);
             } else {
                 self.look_around(true);
             }
             return;
         }
-        match (pick * 8.0) as u8 {
+        match (pick * 11.0) as u8 {
             0 => self.start_juggle(s),
             1 => self.start_butterfly(),
             2 if lively => {
@@ -447,6 +462,9 @@ impl Pet {
             4 => self.start_plane(),
             5 => self.start_plane(),
             6 => self.start_garden(s),
+            7 if lively => self.start_rope(),
+            7 | 9 => self.start_tea(s),
+            8 => self.start_blocks(s),
             _ => self.look_around(true),
         }
     }
