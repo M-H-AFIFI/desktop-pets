@@ -177,6 +177,12 @@ struct App<B: Backend> {
     update: UpdateState,
     updates: Option<Receiver<Option<(String, String)>>>,
     install: Option<(Receiver<Option<String>>, std::path::PathBuf)>,
+    /// The "new version" popup, waiting for Update now or Later.
+    asking: Option<Receiver<bool>>,
+    /// A release to tell you about once you're out of fullscreen.
+    popup_due: Option<String>,
+    /// The popup has been shown since the app started.
+    popup_shown: bool,
     inbox: Receiver<String>,
     paused: bool,
     hidden: bool,
@@ -319,6 +325,9 @@ impl<B: Backend> App<B> {
             break_t: 0.0,
             update_t: 0.0,
             update_asked: false,
+            asking: None,
+            popup_due: None,
+            popup_shown: false,
             rng: Rng::new(seed),
             sfx: sys::Player::new(),
             quiet_t: 0.0,
@@ -1031,6 +1040,17 @@ impl<B: Backend> App<B> {
                 self.installed(failed, &target);
             }
         }
+        if let Some(rx) = &self.asking {
+            if let Ok(yes) = rx.try_recv() {
+                self.asking = None;
+                if yes {
+                    self.start_install();
+                }
+            }
+        }
+        if !self.hidden {
+            self.show_update_popup();
+        }
         if let Some(rx) = &self.updates {
             if let Ok(found) = rx.try_recv() {
                 self.updates = None;
@@ -1069,12 +1089,10 @@ impl<B: Backend> App<B> {
                 if self.saved.announced != tag {
                     self.saved.announced = tag.clone();
                     self.save_state();
-                    let how = if update::target().is_some() {
-                        "Pick Update now in the tray menu and the pets will be back on the new version in a minute."
-                    } else {
-                        "Pick Get the update in the tray menu to download it from the release page."
-                    };
-                    sys::notify(&format!("Desktop Pets {tag} is out"), how);
+                }
+                // once each time the app starts, so a "Later" doesn't mean never
+                if !self.popup_shown {
+                    self.popup_due = Some(tag.clone());
                 }
                 UpdateState::Available { tag, url }
             }
@@ -1083,6 +1101,21 @@ impl<B: Backend> App<B> {
             None => UpdateState::Idle,
         };
         self.menu_dirty = true;
+    }
+
+    fn show_update_popup(&mut self) {
+        let Some(tag) = self.popup_due.take() else { return };
+        if !matches!(self.update, UpdateState::Available { .. }) {
+            return;
+        }
+        self.popup_shown = true;
+        let title = format!("Desktop Pets {tag} is ready");
+        if update::target().is_some() {
+            let body = "New pets and fixes are waiting. Your pets and settings stay just as they are.";
+            self.asking = Some(sys::ask_update(&title, body));
+        } else {
+            sys::notify(&title, "Pick Get the update in the tray menu to download it from the release page.");
+        }
     }
 
     fn start_install(&mut self) {

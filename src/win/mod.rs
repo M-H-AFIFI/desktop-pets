@@ -3,6 +3,7 @@
 mod app;
 mod audio;
 mod dib;
+mod popup;
 mod settings;
 mod sfx;
 mod theme;

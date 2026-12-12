@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use super::audio::Meter;
 use super::dib::Dib;
 use super::util::{self, wide};
-use super::{settings, sfx, theme, tray, trayicon, update};
+use super::{popup, settings, sfx, theme, tray, trayicon, update};
 use crate::activity::{Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Saved};
 use crate::draw::Look;
@@ -150,6 +150,12 @@ pub struct App {
     pub dark: bool,
     pub paused: bool,
     pub settings: Option<settings::Settings>,
+    /// the "new version" card above the clock
+    pub popup: Option<popup::Popup>,
+    /// a release to tell you about once you're not in a game or a slideshow
+    popup_due: Option<String>,
+    /// the card has been shown since the app started
+    popup_shown: bool,
     hidden: bool,
     start: Instant,
     last: Instant,
@@ -227,6 +233,7 @@ pub fn run() {
         register(instance, HOST_CLASS, Some(host_proc), icon);
         register(instance, PET_CLASS, Some(pet_proc), icon);
         settings::register(instance, icon);
+        popup::register(instance);
 
         let sheets = sprite::load_built_in();
         let known: Vec<&str> = sheets.iter().map(|s| s.id.as_str()).collect();
@@ -301,6 +308,9 @@ pub fn run() {
             tag_soon: None,
             tag: None,
             tip_shown: String::new(),
+            popup: None,
+            popup_due: None,
+            popup_shown: false,
         });
         APP = Box::into_raw(boxed);
 
@@ -928,6 +938,9 @@ impl App {
             busy = matches!(state, 2..=4);
         }
         self.set_hidden(busy);
+        if !busy {
+            self.show_update_popup();
+        }
         self.look_at_apps();
         self.companion();
         self.ring_the_hour();
@@ -1076,11 +1089,29 @@ impl App {
         update::check(self.host);
     }
 
+    fn show_update_popup(&mut self) {
+        let Some(tag) = self.popup_due.take() else { return };
+        // it may have started downloading from Settings in the meantime
+        if !matches!(self.update, UpdateState::Available { .. }) {
+            return;
+        }
+        self.popup_shown = true;
+        if !popup::open(self, &tag) {
+            tray::balloon(
+                self.host,
+                &format!("Desktop Pets {tag} is out"),
+                "Click here to update now. Your pets and settings stay as they are.",
+            );
+            self.balloon = Balloon::Update;
+        }
+    }
+
     /// Downloads the newer release, checks it and installs it. The pets and
     /// settings stay where they are, in the user's own folder.
     pub fn start_update(&mut self) {
         let (UpdateState::Available { tag, url } | UpdateState::DownloadFailed { tag, url }) = &self.update else { return };
         let (tag, url) = (tag.clone(), url.clone());
+        popup::close(self);
         update::download(self.host, &tag);
         self.update = UpdateState::Downloading { tag, url, pct: 0 };
         self.update_changed();
@@ -1114,12 +1145,10 @@ impl App {
                 if self.saved.announced != tag {
                     self.saved.announced = tag.clone();
                     self.save_state();
-                    tray::balloon(
-                        self.host,
-                        &format!("Desktop Pets {tag} is out"),
-                        "Click here to update now. Your pets and settings stay as they are.",
-                    );
-                    self.balloon = Balloon::Update;
+                }
+                // once each time the app starts, so a "Later" doesn't mean never
+                if !self.popup_shown {
+                    self.popup_due = Some(tag.clone());
                 }
                 self.update = UpdateState::Available { tag, url };
             }

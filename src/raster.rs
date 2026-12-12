@@ -137,6 +137,27 @@ impl Canvas {
     /// squash and stretch happen around the bottom middle so feet stay put.
     #[allow(clippy::too_many_arguments)]
     pub fn sprite(&mut self, f: &Frame, palette: &[u32], left: f32, bottom: f32, scale: f32, sx: f32, sy: f32, flip: bool, alpha: f32) {
+        let all = [0, 0, self.w, self.h];
+        self.sprite_clipped(f, palette, left, bottom, scale, sx, sy, flip, alpha, all);
+    }
+
+    /// `sprite`, but nothing lands outside `clip` (left, top, right, bottom).
+    /// The Pets page uses it to keep each pet inside its own card.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sprite_clipped(
+        &mut self,
+        f: &Frame,
+        palette: &[u32],
+        left: f32,
+        bottom: f32,
+        scale: f32,
+        sx: f32,
+        sy: f32,
+        flip: bool,
+        alpha: f32,
+        clip: [i32; 4],
+    ) {
+        let [cl, ct, cr, cb] = [clip[0].max(0), clip[1].max(0), clip[2].min(self.w), clip[3].min(self.h)];
         let cell_w = scale * sx;
         let cell_h = scale * sy;
         if cell_w <= 0.0 || cell_h <= 0.0 {
@@ -147,13 +168,13 @@ impl Canvas {
         let dh = f.h as f32 * cell_h;
         let x0 = mid - dw / 2.0;
         let y0 = bottom - dh;
-        for py in (y0.floor() as i32).max(0)..(bottom.ceil() as i32).min(self.h) {
+        for py in (y0.floor() as i32).max(ct)..(bottom.ceil() as i32).min(cb) {
             let v = ((py as f32 + 0.5 - y0) / cell_h).floor();
             if v < 0.0 || v >= f.h as f32 {
                 continue;
             }
             let row = v as usize * f.w;
-            for px in (x0.floor() as i32).max(0)..((x0 + dw).ceil() as i32).min(self.w) {
+            for px in (x0.floor() as i32).max(cl)..((x0 + dw).ceil() as i32).min(cr) {
                 let u = ((px as f32 + 0.5 - x0) / cell_w).floor();
                 if u < 0.0 || u >= f.w as f32 {
                     continue;

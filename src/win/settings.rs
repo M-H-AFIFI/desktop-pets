@@ -30,7 +30,7 @@ const MARGIN: f32 = 28.0;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
+pub(super) enum Tab {
     Pets,
     Activities,
     General,
@@ -44,7 +44,7 @@ const TABS: [Tab; 5] = [Tab::Pets, Tab::Activities, Tab::General, Tab::Coding, T
 const TAB_NAMES: [&str; 5] = ["Pets", "Activities", "General", "Coding", "About"];
 
 #[derive(Clone, Copy, PartialEq)]
-enum Hit {
+pub(super) enum Hit {
     Tab(Tab),
     Pet(usize),
     Does(Behavior),
@@ -68,10 +68,13 @@ enum Hit {
     WhatsNew,
     PlayNow,
     GotIt,
+    /// the update popup's two buttons
+    UpdateNow,
+    Later,
 }
 
 #[derive(Clone, Copy)]
-enum Font {
+pub(super) enum Font {
     Big,
     Title,
     Heading,
@@ -79,10 +82,10 @@ enum Font {
     Small,
 }
 
-struct Fonts([HFONT; 5]);
+pub(super) struct Fonts([HFONT; 5]);
 
 impl Fonts {
-    fn new(k: f32) -> Fonts {
+    pub(super) fn new(k: f32) -> Fonts {
         let make = |px: f32, weight: i32| unsafe {
             let face = wide("Segoe UI");
             // CLEARTYPE_QUALITY
@@ -91,7 +94,7 @@ impl Fonts {
         Fonts([make(26.0, 600), make(20.0, 600), make(14.5, 600), make(13.0, 400), make(12.0, 400)])
     }
 
-    fn get(&self, f: Font) -> HFONT {
+    pub(super) fn get(&self, f: Font) -> HFONT {
         self.0[f as usize]
     }
 }
@@ -104,12 +107,12 @@ impl Drop for Fonts {
     }
 }
 
-struct Text {
-    r: RECT,
-    s: String,
-    font: Font,
-    color: u32,
-    flags: u32,
+pub(super) struct Text {
+    pub(super) r: RECT,
+    pub(super) s: String,
+    pub(super) font: Font,
+    pub(super) color: u32,
+    pub(super) flags: u32,
 }
 
 pub struct Settings {
@@ -219,13 +222,13 @@ pub fn open(a: &mut App) {
 
 // ---- drawing ------------------------------------------------------------------
 
-struct Ui<'a> {
-    c: &'a mut Canvas,
-    k: f32,
-    pal: Palette,
-    texts: Vec<Text>,
-    hits: Vec<(RECT, Hit)>,
-    hover: Option<Hit>,
+pub(super) struct Ui<'a> {
+    pub(super) c: &'a mut Canvas,
+    pub(super) k: f32,
+    pub(super) pal: Palette,
+    pub(super) texts: Vec<Text>,
+    pub(super) hits: Vec<(RECT, Hit)>,
+    pub(super) hover: Option<Hit>,
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> RECT {
@@ -233,38 +236,38 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> RECT {
 }
 
 impl Ui<'_> {
-    fn hit(&mut self, x: f32, y: f32, w: f32, h: f32, hit: Hit) -> bool {
+    pub(super) fn hit(&mut self, x: f32, y: f32, w: f32, h: f32, hit: Hit) -> bool {
         let k = self.k;
         self.hits.push((rect(x * k, y * k, w * k, h * k), hit));
         self.hover == Some(hit)
     }
 
-    fn text(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32, flags: u32) {
+    pub(super) fn text(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32, flags: u32) {
         let k = self.k;
         self.texts.push(Text { r: rect(x * k, y * k, w * k, h * k), s: s.to_string(), font, color, flags });
     }
 
-    fn left(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32) {
+    pub(super) fn left(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32) {
         self.text(x, y, w, h, s, font, color, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
 
-    fn center(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32) {
+    pub(super) fn center(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32) {
         self.text(x, y, w, h, s, font, color, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
 
-    fn rrect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, color: u32) {
+    pub(super) fn rrect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, color: u32) {
         let k = self.k;
         self.c.round_rect(x * k, y * k, w * k, h * k, r * k, color);
     }
 
-    fn stroke(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, t: f32, color: u32) {
+    pub(super) fn stroke(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, t: f32, color: u32) {
         let k = self.k;
         self.c.round_rect_stroke(x * k, y * k, w * k, h * k, r * k, t * k, color);
     }
 
     /// A soft shadow under a card, `lift` px tall: a few faint layers, each
     /// a little wider and lower than the last.
-    fn shadow(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, lift: f32) {
+    pub(super) fn shadow(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, lift: f32) {
         let c = self.pal.shadow;
         for i in 1..=3 {
             let s = i as f32 * lift / 3.0;
@@ -272,25 +275,25 @@ impl Ui<'_> {
         }
     }
 
-    fn card(&mut self, x: f32, y: f32, w: f32, h: f32) {
+    pub(super) fn card(&mut self, x: f32, y: f32, w: f32, h: f32) {
         let (surface, border) = (self.pal.surface, self.pal.border);
         self.shadow(x, y, w, h, 12.0, 3.0);
         self.rrect(x, y, w, h, 12.0, surface);
         self.stroke(x, y, w, h, 12.0, 1.0, border);
     }
 
-    fn divider(&mut self, x: f32, y: f32, w: f32) {
+    pub(super) fn divider(&mut self, x: f32, y: f32, w: f32) {
         let k = self.k;
         let c = self.pal.border;
         self.c.fill_rect((x * k) as i32, (y * k) as i32, (w * k) as i32, k.max(1.0) as i32, c);
     }
 
-    fn toggle(&mut self, x: f32, y: f32, on: bool, hit: Hit) {
+    pub(super) fn toggle(&mut self, x: f32, y: f32, on: bool, hit: Hit) {
         self.switch(x, y, 40.0, 22.0, on, hit);
     }
 
     /// An on/off switch `w` wide and `h` tall, its knob inset 3 px.
-    fn switch(&mut self, x: f32, y: f32, w: f32, h: f32, on: bool, hit: Hit) {
+    pub(super) fn switch(&mut self, x: f32, y: f32, w: f32, h: f32, on: bool, hit: Hit) {
         let hover = self.hit(x - 6.0, y - 6.0, w + 12.0, h + 12.0, hit);
         let mut track = if on { self.pal.accent } else { self.pal.track };
         if hover {
@@ -304,7 +307,7 @@ impl Ui<'_> {
     }
 
     /// Pills in a row; `accent` styles the selected one in the accent colour.
-    fn segmented(&mut self, x: f32, y: f32, seg_w: f32, labels: &[&str], selected: usize, hits: &[Hit], accent: bool) {
+    pub(super) fn segmented(&mut self, x: f32, y: f32, seg_w: f32, labels: &[&str], selected: usize, hits: &[Hit], accent: bool) {
         let n = labels.len() as f32;
         let h = 32.0;
         let (bg, surface, border, text, sub) = (self.pal.bg, self.pal.surface, self.pal.border, self.pal.text, self.pal.subtext);
@@ -339,7 +342,7 @@ impl Ui<'_> {
         }
     }
 
-    fn button(&mut self, x: f32, y: f32, w: f32, label: &str, hit: Hit, primary: bool) {
+    pub(super) fn button(&mut self, x: f32, y: f32, w: f32, label: &str, hit: Hit, primary: bool) {
         let hover = self.hit(x, y, w, 32.0, hit);
         let (fill, fg) = if primary { (self.pal.accent, self.pal.accent_text) } else { (self.pal.bg, self.pal.text) };
         let fill = if hover { mix(fill, self.pal.text, 0.07) } else { fill };
@@ -351,7 +354,7 @@ impl Ui<'_> {
         self.center(x, y, w, 32.0, label, Font::Body, fg);
     }
 
-    fn sprite(&mut self, f: &crate::sprite::Frame, palette: &[u32], cx: f32, bottom: f32, scale: f32, alpha: f32) {
+    pub(super) fn sprite(&mut self, f: &crate::sprite::Frame, palette: &[u32], cx: f32, bottom: f32, scale: f32, alpha: f32) {
         let k = self.k;
         let s = (scale * k).round().max(1.0);
         let left = (cx * k - f.w as f32 * s / 2.0).round();
@@ -359,7 +362,7 @@ impl Ui<'_> {
     }
 }
 
-fn frame(anim: &crate::sprite::Anim, t: f32) -> &crate::sprite::Frame {
+pub(super) fn frame(anim: &crate::sprite::Anim, t: f32) -> &crate::sprite::Frame {
     let i = ((t * 1000.0 / anim.ms.max(1) as f32) as usize) % anim.frames.len();
     &anim.frames[i]
 }
@@ -431,6 +434,23 @@ fn draw(s: &mut Settings, a: &App) {
     }
 }
 
+/// The colour a pet is mostly made of, for the little stage it stands on.
+/// Outlines and eyes are dark, so very dark colours are skipped.
+fn body_colour(sheet: &crate::sprite::Sheet) -> u32 {
+    let f = &sheet.anim("idle").frames[0];
+    let mut counts = vec![0u32; sheet.palette.len()];
+    for &i in &f.px {
+        if i != 0 {
+            counts[i as usize] += 1;
+        }
+    }
+    let light = |c: u32| {
+        let (r, g, b) = ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+        r * 3 + g * 6 + b > 700
+    };
+    (1..counts.len()).filter(|&i| light(sheet.palette[i])).max_by_key(|&i| counts[i]).map_or(0xFFB0B0B0, |i| sheet.palette[i])
+}
+
 fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
     let top = 140.0;
     // a sixth column keeps more than twenty pets on one screen
@@ -442,15 +462,18 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
     let gap = if compact { 10.0 } else { 12.0 };
     let cw = (W - 2.0 * MARGIN - (cols - 1) as f32 * gap) / cols as f32;
     let ch = if compact { 124.0 } else { 164.0 };
-    // where the sprite stands, the name, the bio, the divider and the footer's middle
-    let (feet, name_y, bio_y, bio_h, line_y, mid_y) =
-        if compact { (58.0, 58.0, 78.0, 18.0, 99.0, 111.0) } else { (66.0, 70.0, 92.0, 32.0, 128.0, 146.0) };
+    // each pet stands on a little stage at the top of its card and is clipped
+    // to it, so nothing it does spills out over the card's edges
+    let (stage_h, name_y, bio_y, bio_h, line_y, mid_y) =
+        if compact { (62.0, 70.0, 88.0, 14.0, 105.0, 114.0) } else { (76.0, 86.0, 106.0, 30.0, 139.0, 151.0) };
     let bio_flags =
         if compact { DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS } else { DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS };
     // narrower cards get a little less padding and smaller hearts, so the
     // switch still has room of its own on the right
     let pad = if six { 10.0 } else { 14.0 };
+    let inset = 6.0;
     let (heart_scale, heart_step) = if six { (1.5, 10.5) } else { (2.0, 14.0) };
+    let (sw, sh) = if compact { (32.0, 18.0) } else { (34.0, 20.0) };
     let pal = ui.pal;
     let heart = a.fx.anim("heart");
     for (i, sheet) in a.sheets.iter().enumerate() {
@@ -462,20 +485,35 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
         let y = if hover { y - 2.0 } else { y };
         ui.shadow(x, y, cw, ch, 14.0, if hover { 6.0 } else { 3.0 });
         let fill = if hover { pal.surface_hover } else { pal.surface };
-        // chosen pets get a warm wash of the accent colour
-        ui.rrect(x, y, cw, ch, 14.0, if on { mix(fill, pal.accent, 0.07) } else { fill });
+        ui.rrect(x, y, cw, ch, 14.0, fill);
         if on {
             ui.stroke(x, y, cw, ch, 14.0, 2.0, pal.accent);
         } else {
             ui.stroke(x, y, cw, ch, 14.0, 1.0, pal.border);
         }
+
+        // the stage, tinted with the pet's own colour; paler while it's home
+        let (sx, sy, sw_, sh_) = (x + inset, y + inset, cw - 2.0 * inset, stage_h);
+        let tint = body_colour(sheet);
+        ui.rrect(sx, sy, sw_, sh_, 10.0, mix(fill, tint, if on { 0.22 } else { 0.1 }));
         let k = ui.k;
-        ui.c.ellipse((x + cw / 2.0) * k, (y + feet - 1.0) * k, 20.0 * k, 2.5 * k, pal.shadow | 0x1000_0000);
-        // chosen pets look around, the rest nap until you pick them
-        let (anim, alpha) = if on { ("idle", 1.0) } else { ("sleep", 0.75) };
+        let feet = sy + sh_ - 6.0;
+        ui.c.ellipse((x + cw / 2.0) * k, (feet - 1.0) * k, 18.0 * k, 2.5 * k, pal.shadow | 0x1400_0000);
+        // chosen pets look around and cheer when you point at them; the rest
+        // nap until you pick them
+        let (anim, alpha) = match (on, hover) {
+            (_, true) if sheet.has("happy") => ("happy", 1.0),
+            (true, _) => ("idle", 1.0),
+            (false, _) => ("sleep", 0.75),
+        };
         // stagger the animations so the cards don't move in lockstep
-        ui.sprite(frame(sheet.anim(anim), t + i as f32 * 0.37), &sheet.palette, x + cw / 2.0, y + feet, 3.0, alpha);
-        ui.center(x + 8.0, y + name_y, cw - 16.0, 22.0, &sheet.name, Font::Heading, pal.text);
+        let f = frame(sheet.anim(anim), t + i as f32 * 0.37);
+        let scale = (3.0 * k).round().max(1.0);
+        let left = ((x + cw / 2.0) * k - f.w as f32 * scale / 2.0).round();
+        let clip = [(sx * k).ceil() as i32, (sy * k).ceil() as i32, ((sx + sw_) * k) as i32, ((sy + sh_) * k) as i32];
+        ui.c.sprite_clipped(f, &sheet.palette, left, (feet * k).round(), scale, 1.0, 1.0, false, alpha, clip);
+
+        ui.center(x + 6.0, y + name_y, cw - 12.0, 20.0, &sheet.name, Font::Heading, pal.text);
         ui.text(x + pad, y + bio_y, cw - 2.0 * pad, bio_h, first_sentence(&sheet.bio), Font::Small, pal.subtext, bio_flags);
 
         // footer: hearts on the left, the switch on the right, set apart from the text
@@ -497,11 +535,11 @@ fn draw_pets(ui: &mut Ui, a: &App, t: f32) {
             let hx = x + pad + heart_step / 2.0 + hi as f32 * heart_step;
             ui.sprite(&heart.frames[0], &a.fx.palette, hx, mid + hh / 2.0, heart_scale, alpha);
         }
-        ui.switch(x + cw - pad - 34.0, mid - 10.0, 34.0, 20.0, on, Hit::Pet(i));
+        ui.switch(x + cw - pad - sw, mid - sh / 2.0, sw, sh, on, Hit::Pet(i));
     }
     ui.center(
         MARGIN,
-        top + rows as f32 * (ch + gap) + 4.0,
+        top + rows as f32 * (ch + gap) + 2.0,
         W - 2.0 * MARGIN,
         20.0,
         "Click a pet to bring it out or send it home. Hearts show how happy it is.",
@@ -945,6 +983,7 @@ fn act(a: &mut App, hit: Hit) {
                 s.tab = if hit == Hit::WhatsNew { Tab::New } else { Tab::Pets };
             }
         }
+        Hit::UpdateNow | Hit::Later => {}
         Hit::PlayNow => {
             a.play_time();
             if let Some(s) = &mut a.settings {

@@ -143,6 +143,69 @@ pub fn notify(title: &str, body: &str) {
     }
 }
 
+/// A small popup with an "Update now" and a "Later" button. The answer comes
+/// back on the channel: true for update now. On macOS it's a little dialog;
+/// on Linux it's a notification with buttons where the desktop supports them,
+/// then zenity or kdialog, and a plain notification as the last resort.
+pub fn ask_update(title: &str, body: &str) -> Receiver<bool> {
+    let (tx, rx) = channel();
+    let (title, body) = (title.to_string(), body.to_string());
+    std::thread::spawn(move || {
+        let _ = tx.send(ask_update_now(&title, &body));
+    });
+    rx
+}
+
+fn answered(cmd: &mut Command) -> Option<std::process::Output> {
+    cmd.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()
+}
+
+#[cfg(target_os = "macos")]
+fn ask_update_now(title: &str, body: &str) -> bool {
+    let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let script = format!(
+        "display dialog \"{}\" with title \"{}\" buttons {{\"Later\", \"Update now\"}} \
+         default button \"Update now\" cancel button \"Later\" with icon note giving up after 300",
+        q(body),
+        q(title)
+    );
+    answered(Command::new("osascript").arg("-e").arg(script))
+        .is_some_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("Update now"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn ask_update_now(title: &str, body: &str) -> bool {
+    // notify-send learned buttons in libnotify 0.7.9; older ones just fail
+    if on_path("notify-send") {
+        let mut cmd = Command::new("notify-send");
+        cmd.args(["-a", "Desktop Pets", "-u", "normal", "-A", "update=Update now", "-A", "later=Later", "--wait", "--", title, body]);
+        if let Some(o) = answered(&mut cmd) {
+            if o.status.success() {
+                return String::from_utf8_lossy(&o.stdout).trim() == "update";
+            }
+        }
+    }
+    if on_path("zenity") {
+        let text = format!("<b>{title}</b>\n\n{body}");
+        let mut cmd = Command::new("zenity");
+        cmd.args(["--question", "--title", "Desktop Pets", "--ok-label", "Update now", "--cancel-label", "Later", "--width", "340"]);
+        cmd.arg("--text").arg(text);
+        if let Some(o) = answered(&mut cmd) {
+            return o.status.success();
+        }
+    }
+    if on_path("kdialog") {
+        let mut cmd = Command::new("kdialog");
+        cmd.args(["--title", "Desktop Pets", "--yes-label", "Update now", "--no-label", "Later", "--yesno"]);
+        cmd.arg(format!("{title}\n\n{body}"));
+        if let Some(o) = answered(&mut cmd) {
+            return o.status.success();
+        }
+    }
+    notify(title, &format!("{body} Pick Update now in the tray menu."));
+    false
+}
+
 /// Opens a web page in the browser. Only https pages are ever opened.
 pub fn open(url: &str) {
     if !url.starts_with("https://") {
