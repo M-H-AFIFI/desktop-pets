@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="All twenty-one pets, from Mochi to Blip, sitting on a taskbar" width="760">
+  <img src="docs/banner.png" alt="All twenty-two pets, from Mochi to Pom, sitting on a taskbar" width="760">
 </p>
 
 <h1 align="center">Desktop Pets</h1>
@@ -31,8 +31,9 @@ Desktop Pets is a single small program written in Rust, straight against each sy
 | <img src="docs/pets/sesame.gif" width="230" alt="Sesame"><br>**Sesame** the black cat<br><sub>Sleek and a little mysterious. Watches everything with golden eyes, then demands cuddles.</sub> | <img src="docs/pets/olive.gif" width="230" alt="Olive"><br>**Olive** the owl<br><sub>Wise and a little sleepy. Naps often, looks around with big round eyes and flaps her wings when she's happy.</sub> | <img src="docs/pets/lumi.gif" width="230" alt="Lumi"><br>**Lumi** the axolotl<br><sub>Cheerful and easygoing. Smiles at everything, wiggles her frilly gills and paddles along at her own pace.</sub> |
 | <img src="docs/pets/kai.gif" width="230" alt="Kai"><br>**Kai** the ninja turtle<br><sub>A young ninja in a red mask. Practises flips and kicks, and tucks into his shell for a nap.</sub> | <img src="docs/pets/rio.gif" width="230" alt="Rio"><br>**Rio** the parrot<br><sub>Loud and proud. Bobs his head, flaps about and squawks at anything that moves.</sub> | <img src="docs/pets/gummy.gif" width="230" alt="Gummy"><br>**Gummy** the jelly bear<br><sub>Wobbly and always grinning. Squishes flat when she dances and bounces back up.</sub> |
 | <img src="docs/pets/toast.gif" width="230" alt="Toast"><br>**Toast** the slice of toast<br><sub>Warm and a bit crunchy. The pat of butter on top pops up whenever Toast gets excited.</sub> | <img src="docs/pets/nimbus.gif" width="230" alt="Nimbus"><br>**Nimbus** the rain cloud<br><sub>Drifty and dreamy. Drizzles as it goes and flashes a tiny bolt of lightning when surprised.</sub> | <img src="docs/pets/blip.gif" width="230" alt="Blip"><br>**Blip** the space blob<br><sub>Nosy and friendly. Stares at everything with one big eye and throws its arms up at anything new.</sub> |
+| <img src="docs/pets/pom.gif" width="230" alt="Pom"><br>**Pom** the mint puff<br><sub>Soft, round and bouncy. Rolls everywhere it can and squishes flat when it lands.</sub> | | |
 
-Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss and Clover hop, Ember can't sit still, Bramble backs away from the cursor).
+Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss and Clover hop, Ember can't sit still, Bramble backs away from the cursor, Pom rolls).
 
 ## What they do
 
