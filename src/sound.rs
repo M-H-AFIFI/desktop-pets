@@ -47,6 +47,28 @@ pub enum Sound {
     Pop,
     /// Bounced a ball off its head.
     Tap,
+    /// A little tune to itself when it's content.
+    Hum,
+    /// Feeling a bit lonely.
+    Sigh,
+    /// A soft, pleased coo while being petted.
+    Coo,
+    /// Cross about being thrown around.
+    Huff,
+    /// Startled by something.
+    Gasp,
+    /// Spinning on the spot.
+    Whirl,
+    /// Rolling along the floor.
+    Roll,
+    /// Turning a page.
+    Page,
+    /// Ate too fast.
+    Hiccup,
+    /// A tiny snore in a deep nap.
+    Snore,
+    /// A soft pet landing with a squish.
+    Squish,
 }
 
 /// Each pet's own way of talking. It changes the sound of the "voice" parts
@@ -98,6 +120,8 @@ pub enum Voice {
     Whoosh,
     /// A wavy, spacey warble that slides up into the note.
     Warble,
+    /// A round, airy "pwuh" that pops up into the note.
+    Puff,
 }
 
 #[derive(Clone, Copy)]
@@ -129,7 +153,7 @@ struct Shape {
 }
 
 impl Voice {
-    pub const ALL: [Voice; 22] = [
+    pub const ALL: [Voice; 23] = [
         Voice::Plain,
         Voice::Purr,
         Voice::Meow,
@@ -152,6 +176,7 @@ impl Voice {
         Voice::Crunch,
         Voice::Whoosh,
         Voice::Warble,
+        Voice::Puff,
     ];
 
     /// The name used in pet files, as in `voice purr`.
@@ -179,6 +204,7 @@ impl Voice {
             Voice::Crunch => "crunch",
             Voice::Whoosh => "whoosh",
             Voice::Warble => "warble",
+            Voice::Puff => "puff",
         }
     }
 
@@ -211,13 +237,14 @@ impl Voice {
             Voice::Crunch => Shape { pitch: 0.9, timbre: Timbre::Square, trem: (46.0, 0.5), breath: (0.3, 0.15), ..base },
             Voice::Whoosh => Shape { pitch: 0.85, timbre: Timbre::Hollow, breath: (0.4, 0.95), bend: -0.3, ..base },
             Voice::Warble => Shape { pitch: 1.3, timbre: Timbre::Hollow, vib: (17.0, 0.13), bend: -0.35, ..base },
+            Voice::Puff => Shape { pitch: 1.15, timbre: Timbre::Hollow, vib: (6.0, 0.025), breath: (0.07, 0.85), bend: -0.5, ..base },
         }
     }
 }
 
 impl Sound {
     #[cfg(test)]
-    pub const ALL: [Sound; 19] = [
+    pub const ALL: [Sound; 30] = [
         Sound::Boop,
         Sound::Wake,
         Sound::Pickup,
@@ -237,14 +264,27 @@ impl Sound {
         Sound::Yawn,
         Sound::Pop,
         Sound::Tap,
+        Sound::Hum,
+        Sound::Sigh,
+        Sound::Coo,
+        Sound::Huff,
+        Sound::Gasp,
+        Sound::Whirl,
+        Sound::Roll,
+        Sound::Page,
+        Sound::Hiccup,
+        Sound::Snore,
+        Sound::Squish,
     ];
 
     /// When two sounds want to play at once, the bigger moment wins.
     pub fn priority(self) -> u8 {
         match self {
-            Sound::Boop | Sound::Tap => 1,
+            Sound::Boop | Sound::Tap | Sound::Coo | Sound::Page | Sound::Snore => 1,
             Sound::Hello | Sound::Wake | Sound::Boing | Sound::Pop | Sound::Yawn => 2,
+            Sound::Hum | Sound::Sigh | Sound::Hiccup | Sound::Gasp | Sound::Squish => 2,
             Sound::Pickup | Sound::Land | Sound::Munch | Sound::Whee | Sound::Giggle | Sound::Sneeze => 3,
+            Sound::Huff | Sound::Whirl | Sound::Roll => 3,
             Sound::Fall | Sound::Thud | Sound::Welcome => 4,
             Sound::Cheer | Sound::Ding | Sound::Chime => 5,
         }
@@ -253,8 +293,9 @@ impl Sound {
     /// The raw samples, -1 to 1, in the pet's own `voice`. `pitch` makes
     /// small pets squeakier and big ones lower; 1.0 is the middle.
     pub fn samples(self, voice: Voice, pitch: f32, seed: u64) -> Vec<f32> {
-        let p = pitch.clamp(0.5, 2.0);
         let mut s = Synth::new(seed, voice);
+        // never quite the same twice: a boop a hair higher or lower each time
+        let p = pitch.clamp(0.5, 2.0) * (1.0 + s.rng.range(-0.02, 0.02));
         match self {
             Sound::Boop => {
                 s.tone(0.0, 0.09, 520.0 * p, 780.0 * p, 0.55, Wave::Soft);
@@ -343,6 +384,63 @@ impl Sound {
                 s.tone(0.0, 0.06, 300.0, 210.0, 0.5, Wave::Sine);
                 s.noise(0.0, 0.025, 0.12, 0.7);
             }
+            Sound::Hum => {
+                // one of a few little tunes, hummed in its own voice
+                const TUNES: [[f32; 4]; 3] = [[392.0, 440.0, 392.0, 329.6], [329.6, 392.0, 440.0, 392.0], [440.0, 392.0, 349.2, 392.0]];
+                let tune = TUNES[(seed % 3) as usize];
+                for (i, f) in tune.into_iter().enumerate() {
+                    let len = if i == 3 { 0.22 } else { 0.15 };
+                    s.vibrato_wave(i as f32 * 0.14, len, f * p, f * p, 0.26, 5.0, 0.01, Wave::Soft);
+                }
+            }
+            Sound::Sigh => {
+                s.noise(0.0, 0.5, 0.16, 0.92);
+                s.vibrato_wave(0.04, 0.46, 520.0 * p, 330.0 * p, 0.2, 4.0, 0.01, Wave::Soft);
+            }
+            Sound::Coo => {
+                s.tone(0.0, 0.1, 600.0 * p, 720.0 * p, 0.32, Wave::Soft);
+                s.tone(0.09, 0.15, 720.0 * p, 560.0 * p, 0.3, Wave::Soft);
+            }
+            Sound::Huff => {
+                for (at, len) in [(0.0, 0.13), (0.17, 0.09)] {
+                    s.noise(at, len, 0.3, 0.6);
+                    s.tone(at, len, 320.0 * p, 230.0 * p, 0.22, Wave::Soft);
+                }
+            }
+            Sound::Gasp => {
+                s.noise(0.0, 0.1, 0.18, 0.5);
+                s.tone(0.02, 0.12, 700.0 * p, 1150.0 * p, 0.36, Wave::Soft);
+            }
+            Sound::Whirl => {
+                s.vibrato(0.0, 0.42, 380.0 * p, 1250.0 * p, 0.28, 13.0, 0.06);
+                s.noise(0.0, 0.42, 0.08, 0.8);
+                s.tone(0.32, 0.16, 1100.0 * p, 1320.0 * p, 0.26, Wave::Soft);
+            }
+            Sound::Roll => {
+                // a rumbly "brrr" and a happy squeak at the end
+                s.vibrato(0.0, 0.42, 120.0, 95.0, 0.32, 16.0, 0.12);
+                s.noise(0.0, 0.42, 0.14, 0.94);
+                s.tone(0.36, 0.14, 820.0 * p, 1050.0 * p, 0.26, Wave::Soft);
+            }
+            Sound::Page => {
+                s.noise(0.0, 0.07, 0.14, 0.15);
+                s.noise(0.06, 0.05, 0.08, 0.3);
+            }
+            Sound::Hiccup => {
+                s.noise(0.0, 0.02, 0.15, 0.4);
+                s.tone(0.015, 0.06, 760.0 * p, 1250.0 * p, 0.42, Wave::Soft);
+            }
+            Sound::Snore => {
+                s.vibrato(0.0, 0.42, 72.0, 82.0, 0.24, 28.0, 0.2);
+                s.noise(0.0, 0.42, 0.12, 0.96);
+                // and the little whistle on the way out
+                s.tone(0.46, 0.18, 950.0 * p, 1150.0 * p, 0.12, Wave::Soft);
+            }
+            Sound::Squish => {
+                s.tone(0.0, 0.16, 190.0, 95.0, 0.5, Wave::Sine);
+                s.tone(0.02, 0.14, 320.0 * p, 250.0 * p, 0.26, Wave::Soft);
+                s.noise(0.0, 0.06, 0.1, 0.9);
+            }
         }
         s.finish()
     }
@@ -390,6 +488,8 @@ const TAU: f32 = std::f32::consts::TAU;
 const PLAIN_SINE: Shape = Shape { pitch: 1.0, timbre: Timbre::Sine, trem: (0.0, 0.0), vib: (0.0, 0.0), breath: (0.0, 0.5), bend: 0.0 };
 /// Fades in over this long so nothing clicks.
 const ATTACK: f32 = 0.006;
+/// Two soft reflections, as if in a small room: delay in seconds and level.
+const ROOM: [(f32, f32); 2] = [(0.031, 0.14), (0.057, 0.08)];
 
 fn envelope(t: f32, len: f32) -> f32 {
     let rise = (t / ATTACK).min(1.0);
@@ -489,9 +589,37 @@ impl Synth {
     }
 
     fn finish(mut self) -> Vec<f32> {
-        // gentle limiting, so stacked tones never crackle
+        // a short, quiet echo so the sounds don't feel so dry, kept inside
+        // the 0.9 s every sound has to fit in
+        let len = self.buf.len();
+        let tail = ((ROOM[1].0 * RATE as f32) as usize).min((0.9 * RATE as f32) as usize - len.min((0.9 * RATE as f32) as usize));
+        self.buf.resize(len + tail, 0.0);
+        for i in (0..self.buf.len()).rev() {
+            for (delay, gain) in ROOM {
+                let d = (delay * RATE as f32) as usize;
+                if i >= d && i - d < len {
+                    self.buf[i] += self.buf[i - d] * gain;
+                }
+            }
+        }
+
+        // take the edge off the buzzier voices, drop any offset, and limit
+        // gently so stacked tones never crackle
+        let a = 1.0 - (-TAU * 6500.0 / RATE as f32).exp();
+        let (mut low, mut last_in, mut last_out) = (0.0f32, 0.0f32, 0.0f32);
         for v in &mut self.buf {
-            *v = v.tanh();
+            low += a * (*v - low);
+            let out = low - last_in + 0.995 * last_out;
+            last_in = low;
+            last_out = out;
+            *v = out.tanh();
+        }
+
+        // and a few milliseconds of fade so the end never clicks
+        let fade = ((0.006 * RATE as f32) as usize).min(self.buf.len());
+        let n = self.buf.len();
+        for (k, v) in self.buf[n - fade..].iter_mut().enumerate() {
+            *v *= 1.0 - (k + 1) as f32 / fade as f32;
         }
         self.buf
     }
