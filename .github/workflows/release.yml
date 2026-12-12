@@ -168,6 +168,16 @@ jobs:
 
           Neither file is code-signed yet, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**. You can check the download against the SHA-256 below first.
 
+          ## Linux and macOS
+
+          The quickest way is one line in a terminal. It downloads this release, checks its SHA-256, installs it for you alone and starts the pets:
+
+          ``````sh
+          curl -fsSL https://raw.githubusercontent.com/M-H-AFIFI/desktop-pets/main/installer/get.sh | sh
+          ``````
+
+          **Already on 1.4.0 or later?** Pick **Update now** in the tray menu. Coming from 1.3.0, run the line above once, or follow the steps below.
+
           ## Linux
 
           1. Download **$env:LINUX** and unpack it.

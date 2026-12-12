@@ -699,48 +699,49 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
         y + 28.0,
         w,
         20.0,
-        "Five new friends, a voice for every pet, and pets that can join in with what you're doing.",
+        "Pom joins the gang, pets have moods now, and there's a lot more to see and hear.",
         Font::Small,
         pal.subtext,
     );
     y += 62.0;
 
-    // joining in with your apps: off until it's switched on here or in Activities
+    // Pom gets the big card, rolling across it now and then
     let ch = 150.0;
     ui.card(x, y, w, ch);
     let k = ui.k;
     let (mx, my) = (x + 100.0, y + ch / 2.0);
     ui.c.circle(mx * k, my * k, 62.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
-    if let Some(sheet) = a.sheets.iter().find(|s| a.cfg.pets.contains(&s.id)).or(a.sheets.first()) {
-        ui.sprite(frame(sheet.anim("idle"), t), &sheet.palette, mx - 14.0, my + 38.0, 3.0, 1.0);
+    let pom = a.sheets.iter().position(|s| s.id == "pom");
+    if let Some(sheet) = pom.map(|i| &a.sheets[i]) {
+        let hop = (t * 3.0).sin().abs();
+        ui.sprite(frame(sheet.anim("happy"), t), &sheet.palette, mx - 30.0, my + 30.0 - hop * 8.0, 3.0, 1.0);
     }
-    ui.sprite(frame(a.fx.anim("popcorn"), t), &a.fx.palette, mx + 34.0, my + 38.0, 3.0, 1.0);
-    let hop = (t * 2.6).sin().abs();
-    ui.sprite(frame(a.fx.anim("kernel"), t), &a.fx.palette, mx + 30.0, my - 4.0 - hop * 12.0, 3.0, 1.0);
-    let on = a.cfg.does(Behavior::Apps);
     let tx = x + 190.0;
-    ui.left(tx, y + 20.0, w - 210.0, 24.0, "Join in with your apps", Font::Heading, pal.text);
+    ui.left(tx, y + 20.0, w - 210.0, 24.0, "Meet Pom", Font::Heading, pal.text);
     ui.text(
         tx,
         y + 46.0,
         w - 220.0,
         40.0,
-        "Pets watch videos with you, chat along in Discord and cheer while you play. It only reads the name of the app in front, right on your PC. Nothing is kept or sent.",
+        "A soft, round mint puff with a sprout on top. Pom bounces along, rolls when it's in a hurry and squishes flat when it lands.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
     );
-    let label = if on { "Turn it off" } else { "Turn it on" };
-    ui.button(tx, y + 100.0, 140.0, label, Hit::Does(Behavior::Apps), !on);
-    let state = if on { "On now. You can switch it off any time." } else { "Off until you turn it on." };
-    ui.left(tx + 156.0, y + 106.0, w - 380.0, 20.0, state, Font::Small, pal.subtext);
+    if let Some(i) = pom {
+        if a.cfg.pets.iter().any(|p| p == "pom") {
+            ui.left(tx, y + 106.0, w - 220.0, 20.0, "Pom is already out on your taskbar.", Font::Small, pal.subtext);
+        } else {
+            ui.button(tx, y + 100.0, 140.0, "Add Pom", Hit::Pet(i), true);
+        }
+    }
     y += ch + 14.0;
 
     let rows = [
-        ("star", "Six new friends", "Kai the ninja turtle, Rio the parrot, Gummy, Toast, Nimbus and Blip are on the Pets page."),
-        ("note", "A voice for every pet", "Each pet sounds like itself. Turn sounds on or down under General."),
-        ("question", "Hide and peek", "Pets duck behind the taskbar, pop up somewhere else and jump at clicks nearby."),
-        ("heart", "Tricks and games", "Double-click a pet for a trick, toss it to watch it bounce, or press Play time."),
+        ("heart", "Moods", "Pets get cheerful, bored, lonely, sleepy or grumpy. Hover the tray icon to see how they feel."),
+        ("book", "New things to do", "They read, hum, twirl, sigh, get the hiccups and roll. Grumpy ones need a treat."),
+        ("note", "Eleven new sounds", "Coos, hums, gasps, snores and more, all a little softer and rounder than before."),
+        ("star", "Smoother moves", "Pets lean into their steps, swing when you carry them and breathe while they rest."),
     ];
     let row = 56.0;
     ui.card(x, y, w, row * rows.len() as f32);
