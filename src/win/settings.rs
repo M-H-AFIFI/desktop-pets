@@ -699,49 +699,61 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32) {
         y + 28.0,
         w,
         20.0,
-        "Pom joins the gang, pets have moods now, and there's a lot more to see and hear.",
+        "Pom and Onyx join the gang, pets have moods and hobbies now, and they join in with more of your apps.",
         Font::Small,
         pal.subtext,
     );
     y += 62.0;
 
-    // Pom gets the big card, rolling across it now and then
+    // the two new pets share the big card
     let ch = 150.0;
     ui.card(x, y, w, ch);
     let k = ui.k;
-    let (mx, my) = (x + 100.0, y + ch / 2.0);
-    ui.c.circle(mx * k, my * k, 62.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
-    let pom = a.sheets.iter().position(|s| s.id == "pom");
-    if let Some(sheet) = pom.map(|i| &a.sheets[i]) {
-        let hop = (t * 3.0).sin().abs();
-        ui.sprite(frame(sheet.anim("happy"), t), &sheet.palette, mx - 30.0, my + 30.0 - hop * 8.0, 3.0, 1.0);
+    let (mx, my) = (x + 104.0, y + ch / 2.0);
+    ui.c.circle(mx * k, my * k, 70.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
+    let new_pets = [("pom", "Pom"), ("onyx", "Onyx")];
+    let found = new_pets.map(|(id, _)| a.sheets.iter().position(|s| s.id == id));
+    for (n, i) in found.iter().enumerate() {
+        if let Some(sheet) = i.map(|i| &a.sheets[i]) {
+            // Pom bounces, Onyx sits and wags, a beat apart
+            let (anim, hop) = if n == 0 { ("happy", (t * 3.0).sin().abs()) } else { ("idle", 0.0) };
+            let cx = mx - 34.0 + 68.0 * n as f32;
+            ui.sprite(frame(sheet.anim(anim), t + n as f32 * 0.4), &sheet.palette, cx, my + 30.0 - hop * 8.0, 3.0, 1.0);
+        }
     }
-    let tx = x + 190.0;
-    ui.left(tx, y + 20.0, w - 210.0, 24.0, "Meet Pom", Font::Heading, pal.text);
+    let tx = x + 210.0;
+    ui.left(tx, y + 20.0, w - 230.0, 24.0, "Meet Pom and Onyx", Font::Heading, pal.text);
     ui.text(
         tx,
         y + 46.0,
-        w - 220.0,
+        w - 240.0,
         40.0,
-        "A soft, round mint puff with a sprout on top. Pom bounces along, rolls when it's in a hurry and squishes flat when it lands.",
+        "Pom is a round mint puff that bounces and rolls everywhere. Onyx is a black wolf pup with ice-blue eyes who howls at the moon.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
     );
-    if let Some(i) = pom {
-        if a.cfg.pets.iter().any(|p| p == "pom") {
-            ui.left(tx, y + 106.0, w - 220.0, 20.0, "Pom is already out on your taskbar.", Font::Small, pal.subtext);
+    let mut bx = tx;
+    for ((id, name), i) in new_pets.into_iter().zip(found) {
+        let Some(i) = i else { continue };
+        if a.cfg.pets.iter().any(|p| p == id) {
+            ui.left(bx, y + 106.0, 140.0, 20.0, &format!("{name} is out"), Font::Small, pal.subtext);
         } else {
-            ui.button(tx, y + 100.0, 140.0, "Add Pom", Hit::Pet(i), true);
+            ui.button(bx, y + 100.0, 130.0, &format!("Add {name}"), Hit::Pet(i), true);
         }
+        bx += 142.0;
     }
     y += ch + 14.0;
 
     let rows = [
         ("heart", "Moods", "Pets get cheerful, bored, lonely, sleepy or grumpy. Hover the tray icon to see how they feel."),
-        ("book", "New things to do", "They read, hum, twirl, sigh, get the hiccups and roll. Grumpy ones need a treat."),
-        ("note", "Eleven new sounds", "Coos, hums, gasps, snores and more, all a little softer and rounder than before."),
-        ("star", "Smoother moves", "Pets lean into their steps, swing when you carry them and breathe while they rest."),
+        ("flower", "Hobbies", "Football, paper planes, gardening, reading and humming. Grumpy ones need a treat."),
+        (
+            "notepad",
+            "More apps to join in with",
+            "They paint while you draw, write while you write, read with you and keep quiet on calls.",
+        ),
+        ("note", "Sixteen new sounds", "Howls, kicks, coos, hums, snores and more, all a little softer than before."),
     ];
     let row = 56.0;
     ui.card(x, y, w, row * rows.len() as f32);

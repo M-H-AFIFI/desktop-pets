@@ -8,16 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.4.0] - 2026-12-12
 
-Pom joins the gang, pets have moods, and there's a lot more to see and hear. Linux and macOS now update themselves.
+Pom and Onyx join the gang, pets have moods and hobbies, and they join in with more of your apps. There's a lot more to see and hear, and Linux and macOS now update themselves.
 
 ### Added
 
 - Pom, a soft, round mint puff with a little sprout on top. Pom bounces along, rolls when it's in a hurry, squishes flat when it lands and talks in breathy little puffs.
+- Onyx, a black wolf pup with ice-blue eyes and a pale grey chest. Onyx trots along the taskbar like it's on patrol, wags its bushy tail, and at night sits back and howls at the moon.
 - Blip, a tiny green space blob with one big eye and an antenna that glows while it's awake. It throws its arms up at anything new and talks in spacey warbles.
 - Moods. Each pet is cheerful, content, bored, lonely, sleepy or grumpy, depending on how its day is going. Leave them alone for a while and they get bored, then lonely. Toss them around too hard and they get grumpy until you give them a treat. Late at night they get sleepy. Hover the tray icon to see how everyone feels.
 - Things to do that fit the mood: reading a little book, humming a tune, twirling on the spot, sighing under a small cloud, stomping off in a huff, and hiccups after a treat that come in threes.
+- Hobbies. Pets kick a ball along the taskbar and score, fold paper planes and run after them, and plant a seed, water it and watch it come up as a flower.
+- More apps to join in with. Pets paint at a little easel while you draw in apps like Krita, GIMP, Photoshop, Figma or Canva, scribble in a notepad while you write in Word, Google Docs, Notion or Obsidian, and read a book of their own while you read a PDF or an e-book. On a Zoom, Teams, Webex or Google Meet call they sit quietly with a little mute sign and make no sound until it's over. This works on Windows, Linux and macOS, though macOS doesn't share window titles, so there a call is only spotted in apps made just for calls, like FaceTime or Webex.
 - Rolling. Round pets like Pom roll along when they're in a hurry and pop back upright at the end.
-- Eleven new sounds: hums, sighs, coos, huffs, gasps, whirls, rolls, page turns, hiccups, snores and squishes.
+- Sixteen new sounds: hums, sighs, coos, huffs, gasps, whirls, rolls, page turns, hiccups, snores, squishes, howls, kicks, swooshes, drips and scribbles.
 - Update now on Linux and macOS. When an update is out, the tray menu downloads it, checks it against its SHA-256, swaps it in and restarts the pets on the new version. If it can't, it opens the release page as before.
 - A one-line installer for Linux and macOS: `curl -fsSL https://raw.githubusercontent.com/M-H-AFIFI/desktop-pets/main/installer/get.sh | sh`. Run it again to update.
 
@@ -29,7 +32,7 @@ Pom joins the gang, pets have moods, and there's a lot more to see and hear. Lin
 - Pets gasp instead of boing when you click the taskbar next to them.
 - The tray tooltip says how the pets are feeling.
 - `install.sh` on Linux takes `--start` or `--no-start` and no longer waits for an answer when there's nobody at the keyboard.
-- The Pets page fits all 22 pets on one screen, six to a row.
+- The Pets page fits all 23 pets on one screen, six to a row.
 - The release build stops early when a release's tag doesn't start with v or doesn't match the app's version, so a mistyped tag can't publish a release with nothing to download.
 
 ## [1.3.0] - 2026-12-11
