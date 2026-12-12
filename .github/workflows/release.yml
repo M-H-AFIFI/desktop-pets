@@ -47,6 +47,8 @@ jobs:
       # 1.4.0 went out from a tag made before the last changes reached main,
       # and nobody got them, since the version number was already taken.
       # A release has to carry everything that's on main.
+      # GitHub runs the copy of this file that's in the tagged commit, so
+      # a tag on a commit from before this check went in skips it.
       - name: Tag has everything on main
         if: github.event_name != 'workflow_dispatch'
         run: |
