@@ -410,6 +410,8 @@ pub struct Pet {
 
     /// How far the pet has ducked below the taskbar edge, screen pixels.
     sink: f32,
+    /// 0..1, how far up a flying pet is. It settles down to sleep or be carried.
+    lift: f32,
     /// Which part of a multi-step action it's on.
     step: u8,
     /// When the current step started, seconds into the state.
@@ -534,6 +536,7 @@ impl Pet {
             wiggle: 0.0,
             pounce_cooldown: 0.0,
             sink: 0.0,
+            lift: 1.0,
             step: 0,
             step_t: 0.0,
             trick: 0,
@@ -909,6 +912,11 @@ impl Pet {
         // a point of happiness every three minutes
         self.happiness = (self.happiness - dt / 180.0).max(0.0);
         self.update_mood(w, dt);
+        if self.traits.flies {
+            let grounded = matches!(self.state, State::Sleep | State::Drag | State::Fall);
+            let target = if grounded { 0.0 } else { 1.0 };
+            self.lift += (target - self.lift) * (dt * 3.0).min(1.0);
+        }
 
         self.pounce_cooldown -= dt;
         self.follow_tool(w);
@@ -1646,6 +1654,14 @@ impl Pet {
             // ghosts hover a little above the floor and bob
             y += (2.0 + (self.t * 2.2).sin()) * self.scale;
         }
+        if self.traits.flies {
+            // buzzes along well off the floor, bobbing quickly, and weaves up and down on the move
+            let mut up = 5.0 + (self.t * 6.5).sin() * 1.2;
+            if self.state == State::Walk {
+                up += (self.t * 3.1).sin() * 1.5;
+            }
+            y += up * self.lift * self.scale;
+        }
 
         let mut flip = self.facing_right;
         if self.state == State::Twirl {
@@ -2196,6 +2212,22 @@ mod tests {
             p.tick(&night);
             assert_ne!(p.state, State::Howl);
         }
+    }
+
+    #[test]
+    fn a_flier_hovers_and_lands_to_sleep() {
+        let w = world(ToolState::Idle);
+        let bee = Traits { flies: true, ..Traits::default() };
+        let mut p = Pet::new("bee", bee, (20, 20), 1.0, 900.0, 4);
+        for _ in 0..30 {
+            p.tick(&w);
+        }
+        assert!(p.pose().y - p.y > 3.0 * w.scale, "should be up in the air");
+        p.set(State::Sleep, f32::INFINITY);
+        for _ in 0..30 * 3 {
+            p.tick(&w);
+        }
+        assert!(p.pose().y - p.y < 0.5 * w.scale, "should have landed");
     }
 
     #[test]

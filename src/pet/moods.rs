@@ -236,7 +236,9 @@ impl Pet {
         let t = self.state_t;
         let (want, pivot) = match self.state {
             // a waddle, leaning into the step
-            State::Walk if self.traits.hops < 0.99 && !self.traits.float => ((self.anim_t * 7.0).sin() * 0.035 + 0.03 * dir, 0.0),
+            State::Walk if self.traits.hops < 0.99 && !self.traits.float && !self.traits.flies => {
+                ((self.anim_t * 7.0).sin() * 0.035 + 0.03 * dir, 0.0)
+            }
             State::Zoomies | State::Chase => (0.12 * dir, 0.0),
             State::Look => (0.07 * dir, 0.0),
             State::Dizzy => ((self.t * 6.0).sin() * 0.12, 0.0),

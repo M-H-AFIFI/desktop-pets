@@ -13,7 +13,7 @@ import sys
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PETS = ["mochi", "pip", "nori", "biscuit", "ember", "moss", "bolt", "clover", "bao", "fig", "pebble", "bramble", "sesame", "olive", "lumi", "kai", "rio", "gummy", "toast", "nimbus", "blip", "pom", "onyx"]
+PETS = ["mochi", "pip", "nori", "biscuit", "ember", "moss", "bolt", "clover", "bao", "fig", "pebble", "bramble", "sesame", "olive", "lumi", "kai", "rio", "gummy", "toast", "nimbus", "blip", "pom", "onyx", "bizzy"]
 
 BG = (246, 244, 241, 255)
 BAR = (43, 37, 48, 255)
@@ -78,25 +78,32 @@ def shadow(im, cx, floor, width):
 
 
 def pet_gif(name, scale=5):
-    _, pal, anims = load(name)
+    meta, pal, anims = load(name)
+    flies = meta.get("flies") == "true"
     fw, fh = len(anims["idle"][1][0][0]), len(anims["idle"][1][0])
-    W, H = 64 * scale, (fh + 6) * scale + 14
+    W, H = 64 * scale, (fh + 6 + (6 if flies else 0)) * scale + 14
     floor = H - 14
     frames, durations = [], []
 
-    def add(rows, x, ms, flip=False):
+    def add(rows, x, ms, flip=False, up=0):
         im = stage(W, H)
         spr = sprite(rows, pal, scale, flip)
-        shadow(im, int(x), floor, fw * scale * 2 // 3)
-        im.alpha_composite(spr, (int(x - spr.width / 2), floor - spr.height))
+        shadow(im, int(x), floor, fw * scale * 2 // 3 - up * scale // 2)
+        im.alpha_composite(spr, (int(x - spr.width / 2), floor - spr.height - up * scale))
         frames.append(im.convert("RGB"))
         durations.append(max(20, ms // 10 * 10))
 
+    def lift(anim, i):
+        # fliers hover and bob, and only come down to sleep
+        if not flies or anim == "sleep":
+            return 0
+        return 5 + (i % 2)
+
     def play(anim, x, loops=1, flip=False):
         ms, fr = anims[anim]
-        for _ in range(loops):
-            for rows in fr:
-                add(rows, x, ms, flip)
+        for n in range(loops):
+            for i, rows in enumerate(fr):
+                add(rows, x, ms, flip, lift(anim, n * len(fr) + i))
 
     left, right = W * 0.3, W * 0.7
     play("idle", left, 2)
@@ -104,12 +111,12 @@ def pet_gif(name, scale=5):
     ms, walk = anims["walk"]
     steps = 16
     for i in range(steps):
-        add(walk[i % len(walk)], left + (right - left) * i / (steps - 1), ms)
+        add(walk[i % len(walk)], left + (right - left) * i / (steps - 1), ms, True, lift("walk", i))
     play("happy", right, 2)
     play("work", right, 2)
     ms, walk = anims["walk"]
     for i in range(steps):
-        add(walk[i % len(walk)], right - (right - W / 2) * i / (steps - 1), ms, flip=True)
+        add(walk[i % len(walk)], right - (right - W / 2) * i / (steps - 1), ms, False, lift("walk", i))
     play("sleep", W / 2, 2)
 
     out = os.path.join(ROOT, "docs", "pets", name + ".gif")
