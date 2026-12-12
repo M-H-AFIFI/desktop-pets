@@ -69,6 +69,16 @@ pub enum Sound {
     Snore,
     /// A soft pet landing with a squish.
     Squish,
+    /// A long wolfy "awoo" at the moon.
+    Howl,
+    /// Kicked a ball along the floor.
+    Kick,
+    /// A paper plane leaving its paw.
+    Swoosh,
+    /// Watering a flower.
+    Drip,
+    /// Scribbling or painting something.
+    Scribble,
 }
 
 /// Each pet's own way of talking. It changes the sound of the "voice" parts
@@ -122,6 +132,8 @@ pub enum Voice {
     Warble,
     /// A round, airy "pwuh" that pops up into the note.
     Puff,
+    /// A low, breathy voice that swoops up into the note like a little howl.
+    Howl,
 }
 
 #[derive(Clone, Copy)]
@@ -153,7 +165,7 @@ struct Shape {
 }
 
 impl Voice {
-    pub const ALL: [Voice; 23] = [
+    pub const ALL: [Voice; 24] = [
         Voice::Plain,
         Voice::Purr,
         Voice::Meow,
@@ -177,6 +189,7 @@ impl Voice {
         Voice::Whoosh,
         Voice::Warble,
         Voice::Puff,
+        Voice::Howl,
     ];
 
     /// The name used in pet files, as in `voice purr`.
@@ -205,6 +218,7 @@ impl Voice {
             Voice::Whoosh => "whoosh",
             Voice::Warble => "warble",
             Voice::Puff => "puff",
+            Voice::Howl => "howl",
         }
     }
 
@@ -238,13 +252,14 @@ impl Voice {
             Voice::Whoosh => Shape { pitch: 0.85, timbre: Timbre::Hollow, breath: (0.4, 0.95), bend: -0.3, ..base },
             Voice::Warble => Shape { pitch: 1.3, timbre: Timbre::Hollow, vib: (17.0, 0.13), bend: -0.35, ..base },
             Voice::Puff => Shape { pitch: 1.15, timbre: Timbre::Hollow, vib: (6.0, 0.025), breath: (0.07, 0.85), bend: -0.5, ..base },
+            Voice::Howl => Shape { pitch: 0.82, timbre: Timbre::Hollow, vib: (5.0, 0.03), breath: (0.09, 0.8), bend: -0.35, ..base },
         }
     }
 }
 
 impl Sound {
     #[cfg(test)]
-    pub const ALL: [Sound; 30] = [
+    pub const ALL: [Sound; 35] = [
         Sound::Boop,
         Sound::Wake,
         Sound::Pickup,
@@ -275,16 +290,21 @@ impl Sound {
         Sound::Hiccup,
         Sound::Snore,
         Sound::Squish,
+        Sound::Howl,
+        Sound::Kick,
+        Sound::Swoosh,
+        Sound::Drip,
+        Sound::Scribble,
     ];
 
     /// When two sounds want to play at once, the bigger moment wins.
     pub fn priority(self) -> u8 {
         match self {
-            Sound::Boop | Sound::Tap | Sound::Coo | Sound::Page | Sound::Snore => 1,
+            Sound::Boop | Sound::Tap | Sound::Coo | Sound::Page | Sound::Snore | Sound::Drip | Sound::Scribble => 1,
             Sound::Hello | Sound::Wake | Sound::Boing | Sound::Pop | Sound::Yawn => 2,
-            Sound::Hum | Sound::Sigh | Sound::Hiccup | Sound::Gasp | Sound::Squish => 2,
+            Sound::Hum | Sound::Sigh | Sound::Hiccup | Sound::Gasp | Sound::Squish | Sound::Kick | Sound::Swoosh => 2,
             Sound::Pickup | Sound::Land | Sound::Munch | Sound::Whee | Sound::Giggle | Sound::Sneeze => 3,
-            Sound::Huff | Sound::Whirl | Sound::Roll => 3,
+            Sound::Huff | Sound::Whirl | Sound::Roll | Sound::Howl => 3,
             Sound::Fall | Sound::Thud | Sound::Welcome => 4,
             Sound::Cheer | Sound::Ding | Sound::Chime => 5,
         }
@@ -440,6 +460,32 @@ impl Sound {
                 s.tone(0.0, 0.16, 190.0, 95.0, 0.5, Wave::Sine);
                 s.tone(0.02, 0.14, 320.0 * p, 250.0 * p, 0.26, Wave::Soft);
                 s.noise(0.0, 0.06, 0.1, 0.9);
+            }
+            Sound::Howl => {
+                // up into the long note, hold it, and let it fall away
+                s.vibrato_wave(0.0, 0.2, 360.0 * p, 600.0 * p, 0.28, 5.0, 0.01, Wave::Soft);
+                s.vibrato_wave(0.18, 0.56, 600.0 * p, 420.0 * p, 0.32, 5.5, 0.025, Wave::Soft);
+                s.noise(0.0, 0.7, 0.05, 0.93);
+            }
+            Sound::Kick => {
+                s.tone(0.0, 0.07, 210.0, 90.0, 0.7, Wave::Sine);
+                s.noise(0.0, 0.03, 0.2, 0.6);
+                s.tone(0.09, 0.1, 760.0 * p, 980.0 * p, 0.24, Wave::Soft);
+            }
+            Sound::Swoosh => {
+                s.noise(0.0, 0.34, 0.26, 0.82);
+                s.tone(0.0, 0.34, 900.0, 520.0, 0.08, Wave::Sine);
+            }
+            Sound::Drip => {
+                for (i, f) in [1300.0, 1550.0, 1200.0].into_iter().enumerate() {
+                    let at = i as f32 * 0.12;
+                    s.tone(at, 0.06, f * 0.6, f, 0.3, Wave::Sine);
+                }
+            }
+            Sound::Scribble => {
+                for (at, len) in [(0.0, 0.08), (0.11, 0.06), (0.2, 0.1)] {
+                    s.noise(at, len, 0.12, 0.2);
+                }
             }
         }
         s.finish()
