@@ -13,6 +13,7 @@ use crate::sound::Sound;
 use crate::sprite::Traits;
 
 mod apps;
+mod hobbies;
 mod moods;
 mod play;
 
@@ -80,6 +81,20 @@ pub enum State {
     Huff,
     /// Ate too fast.
     Hiccup,
+    /// Sits back and howls at the moon. Only pets that howl.
+    Howl,
+    /// Kicks a ball along the taskbar and runs after it.
+    Kick,
+    /// Folds a paper plane and throws it.
+    Plane,
+    /// Plants a seed, waters it and watches it bloom.
+    Garden,
+    /// Painting at an easel while you draw.
+    Paint,
+    /// Scribbling in a notepad while you write.
+    Write,
+    /// Keeping quiet while you're in a call.
+    Hush,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -108,6 +123,17 @@ pub enum FxKind {
     Book,
     Cloud,
     Steam,
+    Moon,
+    Plane,
+    Can,
+    Drop,
+    Sprout,
+    Bud,
+    Flower,
+    Easel,
+    Splat,
+    Notepad,
+    Mute,
 }
 
 impl FxKind {
@@ -138,18 +164,44 @@ impl FxKind {
             FxKind::Book => "book",
             FxKind::Cloud => "cloud",
             FxKind::Steam => "steam",
+            FxKind::Moon => "moon",
+            FxKind::Plane => "plane",
+            FxKind::Can => "can",
+            FxKind::Drop => "drop",
+            FxKind::Sprout => "sprout",
+            FxKind::Bud => "bud",
+            FxKind::Flower => "flower",
+            FxKind::Easel => "easel",
+            FxKind::Splat => "splat",
+            FxKind::Notepad => "notepad",
+            FxKind::Mute => "mute",
         }
     }
 
     /// Bubbles, snowflakes and shooting stars stay put on the screen while
     /// the pet moves under them.
     fn fixed(self) -> bool {
-        matches!(self, FxKind::Soap | FxKind::Flake | FxKind::Shoot)
+        matches!(self, FxKind::Soap | FxKind::Flake | FxKind::Shoot | FxKind::Moon)
     }
 
     /// Toys follow the pet around while it plays with them.
     fn toy(self) -> bool {
-        matches!(self, FxKind::Ball | FxKind::Butterfly | FxKind::Popcorn | FxKind::Pad | FxKind::Book)
+        matches!(
+            self,
+            FxKind::Ball
+                | FxKind::Butterfly
+                | FxKind::Popcorn
+                | FxKind::Pad
+                | FxKind::Book
+                | FxKind::Plane
+                | FxKind::Can
+                | FxKind::Sprout
+                | FxKind::Bud
+                | FxKind::Flower
+                | FxKind::Easel
+                | FxKind::Notepad
+                | FxKind::Mute
+        )
     }
 }
 
@@ -172,6 +224,16 @@ impl Fx {
         let a = (self.age / 0.12).min(1.0);
         let left = self.life - self.age;
         a * (left / (self.life / 3.0)).clamp(0.0, 1.0)
+    }
+
+    /// The plane points the way it flies and the watering can faces the
+    /// plant. Everything else is drawn as it is in the sheet.
+    pub fn flip(&self) -> bool {
+        match self.kind {
+            FxKind::Plane => self.x < 0.0,
+            FxKind::Can => self.x < 0.0,
+            _ => false,
+        }
     }
 }
 
@@ -309,6 +371,8 @@ pub struct Pet {
     bounces: u8,
     ball: (f32, f32),
     ball_v: (f32, f32),
+    /// How far the pet ran this frame while chasing a toy.
+    moved: f32,
     hits: u32,
     hits_wanted: u32,
     /// Which way it's running while it plays.
@@ -427,6 +491,7 @@ impl Pet {
             bounces: 0,
             ball: (0.0, 0.0),
             ball_v: (0.0, 0.0),
+            moved: 0.0,
             hits: 0,
             hits_wanted: 0,
             play_dir: 1.0,
@@ -550,6 +615,10 @@ impl Pet {
                 | State::Twirl
                 | State::Huff
                 | State::Hiccup
+                | State::Howl
+                | State::Kick
+                | State::Plane
+                | State::Garden
         )
     }
 
@@ -564,6 +633,10 @@ impl Pet {
     }
 
     fn say(&mut self, s: Sound) {
+        // nobody wants a squeak going out over the call
+        if self.scene == Scene::Meeting {
+            return;
+        }
         if self.sounds.len() < 4 {
             self.sounds.push(s);
         }
@@ -588,13 +661,13 @@ impl Pet {
                 self.squash(0.35);
                 self.set(State::Idle, 2.5);
             }
-            State::Watch => {
-                // shh, the video's on
+            State::Watch | State::Hush => {
+                // shh, the video's on, or you're in a call
                 self.heart(scale);
                 self.happiness = (self.happiness + 2.0).min(100.0);
             }
             State::Bubbles => self.pop_nearest_bubble(),
-            State::Work | State::Waiting | State::Chat | State::Game | State::Code => {
+            State::Work | State::Waiting | State::Chat | State::Game | State::Code | State::Paint | State::Write => {
                 // don't interrupt the typing, just say hi
                 self.heart(scale);
                 self.say(Sound::Boop);
@@ -815,6 +888,13 @@ impl Pet {
             State::Stars => self.stars_step(w, dt),
             State::Roll => self.roll_step(w, dt),
             State::Twirl | State::Hum | State::Read | State::Sigh | State::Huff | State::Hiccup => self.mood_step(w),
+            State::Howl => self.howl_step(w),
+            State::Kick => self.kick_step(w, dt),
+            State::Plane => self.plane_step(w, dt),
+            State::Garden => self.garden_step(w),
+            State::Paint => self.paint_step(w),
+            State::Write => self.write_step(w),
+            State::Hush => self.hush_step(w),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
         }
         self.lean(dt);
@@ -925,7 +1005,9 @@ impl Pet {
         let free = matches!(self.state, State::Idle | State::Walk | State::Fidget | State::Sleep);
         // music apps get a dance going sooner; a video gets watched instead
         let after = if self.scene == Scene::Music { DANCE_AFTER * 0.4 } else { DANCE_AFTER };
-        if !free || self.scene == Scene::Video || self.music_t < after || self.break_t > 0.0 || self.treat_t > 0.0 {
+        // and a call's voices aren't music
+        let busy_screen = matches!(self.scene, Scene::Video | Scene::Meeting);
+        if !free || busy_screen || self.music_t < after || self.break_t > 0.0 || self.treat_t > 0.0 {
             return;
         }
         if self.state == State::Sleep {
@@ -1153,6 +1235,10 @@ impl Pet {
             self.start_huff(w);
             return;
         }
+        if self.traits.howls && w.night && self.rng.chance(0.12) {
+            self.start_howl(w);
+            return;
+        }
         let mut sleepy = self.traits.sleepiness * 0.22;
         if w.night {
             sleepy *= 2.5;
@@ -1370,7 +1456,17 @@ impl Pet {
                     "blink"
                 }
             }
-            State::Watch | State::Chat | State::Game | State::Code | State::Bubbles | State::Snow | State::Stars => self.join_anim(),
+            State::Watch
+            | State::Chat
+            | State::Game
+            | State::Code
+            | State::Bubbles
+            | State::Snow
+            | State::Stars
+            | State::Paint
+            | State::Write
+            | State::Hush => self.join_anim(),
+            State::Howl | State::Kick | State::Plane | State::Garden => self.hobby_anim(),
             State::Sneeze => {
                 if self.step == 0 {
                     "idle"
@@ -1395,6 +1491,7 @@ impl Pet {
         let t = match self.state {
             State::Zoomies => self.anim_t * 2.4,
             State::Chase => self.anim_t * 1.8,
+            State::Kick => self.anim_t * 1.6,
             _ => self.anim_t,
         };
 
@@ -1433,7 +1530,7 @@ impl Pet {
                 sx *= 1.0 - 0.04 * k;
                 sy *= 1.0 + 0.1 * k;
             }
-            State::Idle | State::Waiting | State::Look | State::Read | State::Hum | State::Sigh => {
+            State::Idle | State::Waiting | State::Look | State::Read | State::Hum | State::Sigh | State::Write | State::Hush => {
                 // everyone breathes, just not all at once; whole pixels only,
                 // so a still pet is only redrawn when it actually changes
                 let h = self.size.1 * self.scale;
@@ -1835,6 +1932,124 @@ mod tests {
         assert_eq!(p.hits, wanted);
         run(&mut p, &w, 1.0);
         assert!(!p.fx.iter().any(|f| f.kind == FxKind::Ball));
+    }
+
+    /// Plays until the game is over, or gives up after a while.
+    fn play_out(p: &mut Pet, w: &World, state: State, secs: f32) {
+        for _ in 0..(secs / w.dt) as usize {
+            p.tick(w);
+            if p.state != state {
+                return;
+            }
+        }
+        panic!("still in {state:?} after {secs}s");
+    }
+
+    #[test]
+    fn kicks_a_ball_along_and_scores() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_kick(w.scale);
+        let wanted = p.hits_wanted;
+        let start = p.x;
+        let mut furthest: f32 = 0.0;
+        for _ in 0..30 * 30 {
+            p.tick(&w);
+            furthest = furthest.max((p.x - start).abs());
+            if let Some(b) = p.fx.iter().find(|f| f.kind == FxKind::Ball) {
+                // the ball stays inside the pet's window the whole time
+                assert!(b.x.abs() <= p.width(w.scale) / 2.0 + 18.0 * w.scale, "{}", b.x);
+            }
+            if p.state != State::Kick {
+                break;
+            }
+        }
+        assert_ne!(p.state, State::Kick);
+        assert_eq!(p.hits, wanted);
+        assert!(furthest > 40.0, "{furthest}");
+        run(&mut p, &w, 1.0);
+        assert!(!p.fx.iter().any(|f| f.kind == FxKind::Ball));
+    }
+
+    #[test]
+    fn kicks_the_ball_back_from_the_edge() {
+        let mut p = Pet::new("test", Traits::default(), (20, 18), 1.0, 1880.0, 7);
+        let w = world(ToolState::Idle);
+        p.facing_right = true;
+        p.start_kick(w.scale);
+        play_out(&mut p, &w, State::Kick, 30.0);
+        assert!(p.x < w.right);
+    }
+
+    #[test]
+    fn throws_paper_planes_and_tidies_up() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_plane();
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Plane));
+        let wanted = p.hits_wanted;
+        let mut flew = false;
+        for _ in 0..30 * 20 {
+            p.tick(&w);
+            if let Some(f) = p.fx.iter().find(|f| f.kind == FxKind::Plane) {
+                flew |= p.step == 1 && f.x.abs() > p.width(w.scale) / 2.0;
+            }
+            if p.state != State::Plane {
+                break;
+            }
+        }
+        assert!(flew);
+        assert_eq!(p.hits, wanted);
+        run(&mut p, &w, 1.0);
+        assert!(!p.fx.iter().any(|f| f.kind == FxKind::Plane));
+    }
+
+    #[test]
+    fn waters_a_seed_until_it_flowers() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_garden(w.scale);
+        let mut watered = false;
+        let mut bloomed = false;
+        for _ in 0..30 * 20 {
+            p.tick(&w);
+            watered |= p.fx.iter().any(|f| f.kind == FxKind::Drop);
+            bloomed |= p.fx.iter().any(|f| f.kind == FxKind::Flower);
+            if p.state != State::Garden {
+                break;
+            }
+        }
+        assert!(watered && bloomed);
+        run(&mut p, &w, 2.0);
+        let left = [FxKind::Can, FxKind::Sprout, FxKind::Bud, FxKind::Flower];
+        assert!(!p.fx.iter().any(|f| left.contains(&f.kind)));
+    }
+
+    #[test]
+    fn only_wolves_howl() {
+        let mut night = world(ToolState::Idle);
+        night.night = true;
+        night.wander = false;
+        let wolf = Traits { howls: true, ..Traits::default() };
+        let mut p = Pet::new("wolf", wolf, (20, 18), 1.0, 900.0, 3);
+        let mut howled = false;
+        for _ in 0..30 * 300 {
+            p.tick(&night);
+            howled |= p.state == State::Howl;
+            p.sounds.clear();
+            if howled {
+                break;
+            }
+        }
+        assert!(howled);
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Moon));
+        play_out(&mut p, &night, State::Howl, 5.0);
+
+        let mut p = pet();
+        for _ in 0..30 * 300 {
+            p.tick(&night);
+            assert_ne!(p.state, State::Howl);
+        }
     }
 
     #[test]

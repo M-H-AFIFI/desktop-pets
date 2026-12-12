@@ -29,7 +29,7 @@ pub fn pick(sheet: &Sheet, want: &'static str) -> &'static str {
             return name;
         }
         name = match name {
-            "dance" | "twirl" => "happy",
+            "dance" | "twirl" | "howl" => "happy",
             "sad" => "blink",
             "roll" | "read" | "hum" => "idle",
             _ => "idle",
@@ -110,6 +110,7 @@ impl<'a> Look<'a> {
             hash_px(&mut h, f.x);
             hash_px(&mut h, f.y);
             hash_px(&mut h, f.alpha() * 20.0);
+            f.flip().hash(&mut h);
         }
         h.finish()
     }
@@ -142,7 +143,7 @@ impl<'a> Look<'a> {
             let a = self.fx_sheet.anim(f.kind.anim());
             let fr = &a.frames[frame_index(a.ms, a.frames.len(), f.age)];
             let fl = w / 2.0 + f.x - fr.w as f32 * s / 2.0;
-            c.sprite(fr, &self.fx_sheet.palette, fl.round(), (top - f.y).round(), s, 1.0, 1.0, false, f.alpha());
+            c.sprite(fr, &self.fx_sheet.palette, fl.round(), (top - f.y).round(), s, 1.0, 1.0, f.flip(), f.alpha());
         }
     }
 }

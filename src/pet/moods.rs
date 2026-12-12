@@ -95,6 +95,7 @@ impl Pet {
     /// a stroll or a fidget.
     pub(super) fn mood_idle(&mut self, w: &World, pick: f32) {
         match self.mood {
+            Mood::Cheerful if self.traits.howls && pick < 0.15 => self.start_howl(w),
             Mood::Cheerful if pick < 0.45 => self.start_twirl(w.scale),
             Mood::Cheerful => self.start_hum(),
             Mood::Content if pick < 0.6 => self.start_hum(),
@@ -242,7 +243,12 @@ impl Pet {
             State::Happy if t < 0.6 => ((t * 14.0).sin() * 0.05 * (1.0 - t / 0.6), 0.0),
             State::Dance => ((self.t * 5.0).sin() * 0.08, 0.0),
             State::Hum => ((self.t * 2.5).sin() * 0.06, 0.0),
-            State::Read => (0.04 * dir, 0.0),
+            State::Read | State::Write => (0.04 * dir, 0.0),
+            State::Paint => (0.05 * dir, 0.0),
+            // nose up to the sky
+            State::Howl if self.step > 0 => (-0.09 * dir, 0.0),
+            State::Kick | State::Plane if self.y <= 0.0 && self.hobby_moving() => (0.08 * dir, 0.0),
+            State::Garden if self.step == 1 => (0.06 * dir, 0.0),
             // hangs from where it was grabbed and swings behind the cursor
             State::Drag => ((self.drag_vx / s * 0.003).clamp(-0.35, 0.35), 1.0),
             State::Fall => ((self.vx / s * 0.0012).clamp(-0.3, 0.3), 0.5),

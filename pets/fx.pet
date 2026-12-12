@@ -15,6 +15,11 @@ color c e0a96d
 color g d9d4e6
 color r ff6b6b
 color a 9bd9ff
+color l 7cc96f
+color d 4f9b55
+color m 8fb3d9
+color M 5f84ad
+color n 6f78c7
 
 @heart 100
 .kk.kk.
@@ -332,3 +337,176 @@ g.....g
 .g...g.
 .......
 g.g.g.g
+
+@moon 500
+...FFF.
+.FFFy..
+FFFy...
+FFy....
+FFy....
+FFFy...
+.FFFy..
+...FFF.
+
+...FFF.
+.FFFy..
+FFFy...
+FFy...w
+FFy....
+FFFy...
+.FFFy..
+...FFF.
+
+@plane 110
+kk.......
+kwwkk....
+kwwwwwkk.
+.kwwwwwwk
+.kgggkkk.
+..kgk....
+...k.....
+
+.........
+kk.......
+kwwkk....
+kwwwwwkk.
+.kwwwwwwk
+.kgggkkk.
+..kgk....
+
+@can 400
+..kkk.....
+.k...k....
+kkkkkkk.kk
+kmmmmmkkmk
+kmMmmmmmk.
+kmmmmmk...
+.kkkkk....
+
+@drop 100
+.a.
+aaa
+.a.
+
+@sprout 500
+ll.ll
+.lld.
+..d..
+..d..
+
+ll.ll
+.ldl.
+..d..
+..d..
+
+@bud 450
+..p..
+.prp.
+.prp.
+..d..
+ld.l.
+.ldl.
+..d..
+
+..p..
+.prp.
+.prp.
+..d..
+.ldl.
+ld.l.
+..d..
+
+@flower 500
+..ppp..
+.ppyppp
+ppyFypp
+.ppypp.
+..ppp..
+...d...
+.lld...
+...dll.
+...d...
+
+..ppp..
+ppypp..
+ppyFypp
+.ppypp.
+..ppp..
+...d...
+..ldl..
+...dll.
+...d...
+
+@easel 450
+.kkkkkkk.
+kwwwwwwwk
+kwapwwwwk
+kwaplwwwk
+kwwlllywk
+kwwwwwwwk
+.kkkkkkk.
+..b.b.b..
+.b..b..b.
+.b..b..b.
+b...b...b
+
+.kkkkkkk.
+kwwwwwwwk
+kwapwwwwk
+kwaplwywk
+kwwllllwk
+kwwwwwwwk
+.kkkkkkk.
+..b.b.b..
+.b..b..b.
+.b..b..b.
+b...b...b
+
+@splat 140
+.p.
+prp
+.p.
+
+.a.
+ana
+.a.
+
+.l.
+ldl
+.l.
+
+.y.
+yfy
+.y.
+
+@notepad 700
+.k.k.k.
+kkkkkkk
+kwwwwwk
+kwnnwwk
+kwwwwwk
+kwnnnwk
+kwwwwwk
+kkkkkkk
+
+.k.k.k.
+kkkkkkk
+kwwwwwk
+kwnnnwk
+kwwwwwk
+kwnnnwk
+kwnnwwk
+kkkkkkk
+
+@mute 600
+..k.r..r
+.kk..rr.
+kwk..rr.
+.kk.r..r
+..k.....
+
+..k.....
+.kk.r..r
+kwk..rr.
+.kk..rr.
+..k.r..r

@@ -53,6 +53,8 @@ pub struct Traits {
     pub squish: f32,
     /// How it sounds.
     pub voice: crate::sound::Voice,
+    /// Sits up and howls at the moon now and then.
+    pub howls: bool,
 }
 
 impl Default for Traits {
@@ -68,6 +70,7 @@ impl Default for Traits {
             roll: 0.0,
             squish: 0.0,
             voice: crate::sound::Voice::Plain,
+            howls: false,
         }
     }
 }
@@ -216,6 +219,7 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
                 "shyness" => sheet.traits.shyness = num()?,
                 "hops" => sheet.traits.hops = num()?,
                 "float" => sheet.traits.float = v == "true",
+                "howls" => sheet.traits.howls = v == "true",
                 "roll" => sheet.traits.roll = num()?,
                 "squish" => sheet.traits.squish = num()?,
                 "voice" => sheet.traits.voice = crate::sound::Voice::from_key(v).unwrap_or_default(),
@@ -236,7 +240,7 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
 }
 
 /// The pets that ship inside the executable, in the order the menus show them.
-pub const BUILT_IN: [(&str, &str); 22] = [
+pub const BUILT_IN: [(&str, &str); 23] = [
     ("mochi", include_str!("../pets/mochi.pet")),
     ("ember", include_str!("../pets/ember.pet")),
     ("bolt", include_str!("../pets/bolt.pet")),
@@ -259,6 +263,7 @@ pub const BUILT_IN: [(&str, &str); 22] = [
     ("nimbus", include_str!("../pets/nimbus.pet")),
     ("blip", include_str!("../pets/blip.pet")),
     ("pom", include_str!("../pets/pom.pet")),
+    ("onyx", include_str!("../pets/onyx.pet")),
 ];
 
 pub const EFFECTS: &str = include_str!("../pets/fx.pet");

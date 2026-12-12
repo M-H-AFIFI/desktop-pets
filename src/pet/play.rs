@@ -145,8 +145,14 @@ impl Pet {
     pub(super) fn let_go_of_toys(&mut self) {
         let s = self.scale;
         let dir = if self.play_dir < 0.0 { -1.0 } else { 1.0 };
+        let kicked = self.state == State::Kick;
         for f in &mut self.fx {
             match f.kind {
+                // a ball on the ground just stops where it is
+                FxKind::Ball if kicked => {
+                    (f.vx, f.vy) = (0.0, 0.0);
+                    f.life = f.life.min(f.age + 0.4);
+                }
                 FxKind::Ball => {
                     f.vx = 0.0;
                     f.vy = -40.0 * s;
@@ -158,7 +164,14 @@ impl Pet {
                     f.life = f.life.min(f.age + 1.4);
                 }
                 FxKind::Popcorn | FxKind::Pad | FxKind::Flake => f.life = f.life.min(f.age + 0.5),
-                FxKind::Book => f.life = f.life.min(f.age + 0.3),
+                FxKind::Book | FxKind::Notepad | FxKind::Can | FxKind::Mute => f.life = f.life.min(f.age + 0.3),
+                FxKind::Easel | FxKind::Sprout | FxKind::Bud => f.life = f.life.min(f.age + 0.5),
+                // a finished flower stays a moment longer to be admired
+                FxKind::Flower => f.life = f.life.min(f.age + 1.5),
+                FxKind::Plane => {
+                    f.vy = -10.0 * s;
+                    f.life = f.life.min(f.age + 0.6);
+                }
                 FxKind::Soap => f.life = f.life.min(f.age + 1.5),
                 _ => {}
             }
@@ -184,6 +197,7 @@ impl Pet {
                     (f.vx, f.vy) = (0.0, 0.0);
                 }
             }
+            State::Kick | State::Plane => self.move_hobby_toys(s),
             _ => self.move_props(s),
         }
     }
@@ -406,16 +420,21 @@ impl Pet {
             return;
         }
         if !w.wander {
-            if pick < 0.45 {
+            // games that don't need any room
+            if pick < 0.3 {
                 self.start_juggle(s);
-            } else if pick < 0.75 {
+            } else if pick < 0.5 {
                 self.start_bubbles();
+            } else if pick < 0.7 {
+                self.start_garden(s);
+            } else if pick < 0.85 {
+                self.start_plane();
             } else {
                 self.look_around(true);
             }
             return;
         }
-        match (pick * 5.0) as u8 {
+        match (pick * 8.0) as u8 {
             0 => self.start_juggle(s),
             1 => self.start_butterfly(),
             2 if lively => {
@@ -424,6 +443,10 @@ impl Pet {
             }
             2 => self.start_butterfly(),
             3 => self.start_bubbles(),
+            4 if lively => self.start_kick(s),
+            4 => self.start_plane(),
+            5 => self.start_plane(),
+            6 => self.start_garden(s),
             _ => self.look_around(true),
         }
     }

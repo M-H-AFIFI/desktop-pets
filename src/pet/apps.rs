@@ -1,6 +1,7 @@
 //! Joining in with what you're doing (watching a video, chatting, gaming,
-//! coding) and a few quiet games of their own: soap bubbles, snowflakes in
-//! winter and wishing on a shooting star at night.
+//! coding, drawing, writing, reading, sitting in a call) and a few quiet
+//! games of their own: soap bubbles, snowflakes in winter and wishing on a
+//! shooting star at night.
 
 use super::*;
 
@@ -8,6 +9,8 @@ use super::*;
 const JOIN_WAIT: (f32, f32) = (1.5, 5.0);
 /// How long it leaves it before joining in with an app again.
 const JOIN_REST: (f32, f32) = (30.0, 90.0);
+/// A call can go on for ages, so the pets settle back into hushing sooner.
+const HUSH_REST: (f32, f32) = (8.0, 15.0);
 
 impl Pet {
     /// Joining in with the app you're using. Watching, chatting and gaming
@@ -25,8 +28,9 @@ impl Pet {
                 self.set(State::Idle, 1.2);
             }
         }
-        if self.scene == Scene::Video && self.state == State::Dance && self.y <= 0.0 {
-            // the music belongs to the video: sit down and watch instead
+        if matches!(self.scene, Scene::Video | Scene::Meeting) && self.state == State::Dance && self.y <= 0.0 {
+            // the music belongs to the video, or it's people talking: sit
+            // down instead
             self.set(State::Idle, 0.5);
         }
         self.scene_wait -= dt;
@@ -70,13 +74,48 @@ impl Pet {
                 let h = self.height(s);
                 self.spawn(FxKind::Cup, side, -h + 7.0 * s, 0.0, 0.0, len + 1.0);
             }
+            Scene::Draw => {
+                let len = self.rng.range(14.0, 24.0);
+                self.set(State::Paint, len);
+                let side = self.side(s);
+                let h = self.height(s);
+                self.spawn(FxKind::Easel, side, -h, 0.0, 0.0, len + 0.5);
+                self.react_t = 0.8;
+            }
+            Scene::Write => {
+                let len = self.rng.range(12.0, 22.0);
+                self.set(State::Write, len);
+                self.spawn(FxKind::Notepad, 0.0, 0.0, 0.0, 0.0, len + 0.3);
+                self.move_props(s);
+                self.say(Sound::Page);
+            }
+            Scene::Read => {
+                // a book of its own while you read yours
+                self.start_read(s);
+                let len = self.rng.range(14.0, 24.0);
+                self.state_len = len;
+                for f in self.fx.iter_mut().filter(|f| f.kind == FxKind::Book) {
+                    f.life = len + 0.3;
+                }
+                // reading is one of the things it does anyway, so it needs
+                // telling not to pick the book straight back up
+                self.scene_cool = len + self.rng.range(JOIN_REST.0, JOIN_REST.1);
+            }
+            Scene::Meeting => {
+                let len = self.rng.range(20.0, 40.0);
+                self.set(State::Hush, len);
+                self.spawn(FxKind::Mute, 0.0, 0.0, 0.0, 0.0, len + 0.3);
+                self.move_props(s);
+                self.react_t = self.rng.range(3.0, 6.0);
+            }
             Scene::None | Scene::Music => {}
         }
     }
 
-    /// Watching, chatting, gaming or coding along with you.
+    /// Watching, chatting, gaming, coding, painting, writing or keeping quiet
+    /// along with you.
     pub(super) fn joining(&self) -> bool {
-        matches!(self.state, State::Watch | State::Chat | State::Game | State::Code)
+        matches!(self.state, State::Watch | State::Chat | State::Game | State::Code | State::Paint | State::Write | State::Hush)
     }
 
     /// Done joining in: rest a while before the next time.
@@ -93,7 +132,7 @@ impl Pet {
     }
 
     /// Just in front of the pet, on the side it's facing.
-    fn side(&self, s: f32) -> f32 {
+    pub(super) fn side(&self, s: f32) -> f32 {
         let dir = if self.facing_right { 1.0 } else { -1.0 };
         dir * (self.width(s) / 2.0 + 3.0 * s)
     }
@@ -194,6 +233,67 @@ impl Pet {
         }
         if self.state_t > self.state_len {
             self.done_joining();
+        }
+    }
+
+    /// Dabbing paint on a little easel while you draw.
+    pub(super) fn paint_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.react_t = self.rng.range(0.6, 1.3);
+            self.next_step();
+            if self.step % 4 == 3 {
+                // step back and look at it
+                self.react_t = 1.4;
+                if self.rng.chance(0.5) {
+                    self.spawn(FxKind::Sparkle, self.side(s), 4.0 * s, 0.0, 6.0 * s, 0.8);
+                }
+            } else {
+                let h = self.height(s);
+                let x = self.side(s) + self.rng.range(-2.5, 2.5) * s;
+                let y = -h + self.rng.range(4.0, 9.0) * s;
+                self.spawn(FxKind::Splat, x, y, 0.0, 0.0, 0.5);
+                if self.rng.chance(0.35) {
+                    self.say(Sound::Scribble);
+                }
+            }
+        }
+        if self.state_t > self.state_len {
+            self.done_joining();
+        }
+    }
+
+    /// Scribbling notes of its own while you write.
+    pub(super) fn write_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.react_t = self.rng.range(1.0, 2.2);
+            self.next_step();
+            if self.rng.chance(0.2) {
+                // a good idea
+                self.spawn(FxKind::Sparkle, 3.0 * s, 3.0 * s, 0.0, 6.0 * s, 0.8);
+                self.squash(-0.15);
+            } else if self.rng.chance(0.5) {
+                self.say(Sound::Scribble);
+            }
+        }
+        if self.state_t > self.state_len {
+            self.done_joining();
+        }
+    }
+
+    /// Sitting very still with a muted speaker over its head while you're
+    /// in a call.
+    pub(super) fn hush_step(&mut self, _w: &World) {
+        if self.react_t <= 0.0 {
+            // a little nod now and then, like it's listening too
+            self.react_t = self.rng.range(4.0, 8.0);
+            self.squash(0.08);
+        }
+        if self.state_t > self.state_len {
+            self.scene_cool = self.rng.range(HUSH_REST.0, HUSH_REST.1);
+            let len = self.rng.range(1.0, 2.0);
+            self.set(State::Idle, len);
         }
     }
 
@@ -406,6 +506,10 @@ impl Pet {
             State::Stars if self.step == 2 => "blink",
             State::Stars if self.step == 3 => "happy",
             State::Stars => blink,
+            State::Paint if self.step % 4 == 3 && self.in_step() < 0.7 => "happy",
+            State::Paint => blink,
+            State::Write => "read",
+            State::Hush => blink,
             _ => "idle",
         }
     }
@@ -425,6 +529,12 @@ impl Pet {
                 (0.0, 1.0 - b * 0.5, 1.0 + b)
             }
             State::Stars if self.step < 2 => (0.0, 0.97, 1.04),
+            State::Paint if self.step % 4 != 3 && self.in_step() < 0.18 => {
+                // a quick dab toward the easel
+                let dir = if self.facing_right { 1.0 } else { -1.0 };
+                (dir * 0.6 * s, 1.03, 0.98)
+            }
+            State::Write => ((self.t * 26.0).sin() * 0.15 * s, 1.0, 1.0),
             _ => (0.0, 1.0, 1.0),
         }
     }
@@ -436,11 +546,15 @@ impl Pet {
         let dir = side.signum();
         let half = self.width(s) / 2.0;
         let mash = if self.state == State::Game && self.step == 0 { (self.t * 38.0).sin() * 0.4 * s } else { 0.0 };
+        let bob = (self.t * 2.2).sin() * 0.7 * s;
         for f in &mut self.fx {
             match (self.state, f.kind) {
                 (State::Watch, FxKind::Popcorn) => (f.x, f.y) = (side, -h),
                 (State::Game, FxKind::Pad) => (f.x, f.y) = (dir * half * 0.35 + mash, -h * 0.45),
                 (State::Read, FxKind::Book) => (f.x, f.y) = (dir * half * 0.4, -h * 0.4),
+                (State::Write, FxKind::Notepad) => (f.x, f.y) = (dir * half * 0.4, -h * 0.42),
+                (State::Paint, FxKind::Easel) => (f.x, f.y) = (side, -h),
+                (State::Hush, FxKind::Mute) => (f.x, f.y) = (0.0, 2.5 * s + bob.round()),
                 _ => continue,
             }
             (f.vx, f.vy) = (0.0, 0.0);
@@ -512,7 +626,14 @@ mod tests {
 
     #[test]
     fn each_app_gets_its_own_activity() {
-        for (scene, state) in [(Scene::Chat, State::Chat), (Scene::Game, State::Game), (Scene::Code, State::Code)] {
+        for (scene, state) in [
+            (Scene::Chat, State::Chat),
+            (Scene::Game, State::Game),
+            (Scene::Code, State::Code),
+            (Scene::Draw, State::Paint),
+            (Scene::Write, State::Write),
+            (Scene::Meeting, State::Hush),
+        ] {
             let mut p = pet();
             let w = world(scene);
             assert!(run_until(&mut p, &w, 30.0, |p| p.state == state), "{scene:?}");
@@ -583,9 +704,55 @@ mod tests {
     }
 
     #[test]
+    fn reads_along_with_you() {
+        let mut p = pet();
+        let w = world(Scene::Read);
+        assert!(run_until(&mut p, &w, 30.0, |p| p.state == State::Read));
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Book));
+        assert!(run_until(&mut p, &w, 30.0, |p| p.state != State::Read));
+        // it doesn't pick the book straight back up
+        assert!(p.scene_cool > 0.0);
+    }
+
+    #[test]
+    fn keeps_quiet_in_a_meeting() {
+        let mut p = pet();
+        let w = world(Scene::Meeting);
+        assert!(run_until(&mut p, &w, 30.0, |p| p.state == State::Hush));
+        assert!(p.fx.iter().any(|f| f.kind == FxKind::Mute));
+        p.sounds.clear();
+        p.click(w.scale);
+        for _ in 0..30 * 5 {
+            p.tick(&w);
+            assert!(p.sounds.is_empty(), "made a sound during the call");
+        }
+        let away = world(Scene::None);
+        assert!(run_until(&mut p, &away, 3.0, |p| !p.fx.iter().any(|f| f.kind == FxKind::Mute)));
+    }
+
+    #[test]
     fn every_effect_is_drawn() {
         let fx = crate::sprite::parse("fx", crate::sprite::EFFECTS).unwrap();
-        for kind in [FxKind::Popcorn, FxKind::Kernel, FxKind::Pad, FxKind::Soap, FxKind::Flake, FxKind::Shoot, FxKind::Bell] {
+        for kind in [
+            FxKind::Popcorn,
+            FxKind::Kernel,
+            FxKind::Pad,
+            FxKind::Soap,
+            FxKind::Flake,
+            FxKind::Shoot,
+            FxKind::Bell,
+            FxKind::Moon,
+            FxKind::Plane,
+            FxKind::Can,
+            FxKind::Drop,
+            FxKind::Sprout,
+            FxKind::Bud,
+            FxKind::Flower,
+            FxKind::Easel,
+            FxKind::Splat,
+            FxKind::Notepad,
+            FxKind::Mute,
+        ] {
             assert!(fx.has(kind.anim()), "{}", kind.anim());
         }
     }
