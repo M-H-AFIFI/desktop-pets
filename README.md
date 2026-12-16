@@ -39,7 +39,7 @@ Personality isn't just the bio. Each pet has its own walking speed, energy, slee
 
 ## What they do
 
-- **Live on the taskbar.** Pets walk along the top edge of the taskbar on whichever monitor they're on, and follow it when you resize the taskbar or change monitors. If your taskbar is on the side or top, or set to auto-hide, they walk along the bottom of the screen instead. The pixel art stays crisp at any display scale.
+- **Live on the taskbar.** Pets walk along the top edge of the taskbar on whichever monitor they're on, and follow it when you resize the taskbar or change monitors. If your taskbar is on the side or top, or set to auto-hide, they walk along the bottom of the screen instead. The pixel art stays crisp at any display scale. Got more than one screen? Pick which one they live on, or spread them out so each gets its own, from the tray menu or **Settings → General**.
 - **Idle like real pets.** They blink, yawn, stretch, flick their tails, wander off, and curl up to sleep with little *z*s. Movement has squash and stretch so it feels soft rather than stiff.
 - **Have moods.** Each pet is cheerful, content, bored, lonely, sleepy or grumpy, depending on its day, and the mood shows in what it does: a bored pet reads a little book or hums, a lonely one sighs under a small cloud, a grumpy one stomps off in a huff until you give it a treat. Hover the tray icon to see how everyone feels.
 - **Notice you.** Move the mouse near a pet and it looks up; some come over, Pip hides. Click a pet to pet it and you'll get hearts. Drag one anywhere and drop it, even onto another monitor.
@@ -48,7 +48,8 @@ Personality isn't just the bio. Each pet has its own walking speed, energy, slee
 - **Dance to your music.** Play a song or a video and the pets start bopping along, hopping on the beat and sending up little music notes. When the sound stops, they go back to what they were doing.
 - **Play with you.** Wiggle the cursor near a pet and it crouches, wiggles and pounces. Double-click a pet for a trick, click it a few times quickly to tickle it, or toss it and watch it bounce.
 - **Play on their own.** They bounce a ball on their heads, chase butterflies, get the zoomies, sneeze, and stretch after a nap. They kick a ball along the taskbar, fold paper planes and run after them, plant a seed, water it and watch it flower, skip with a jump rope, stack blocks until the tower topples and sit down for a cup of tea and a cookie. Every pet celebrates in its own way when it's done. Two pets that meet sometimes play tag.
-- **Play with the taskbar.** Pets duck down behind the taskbar and pop up somewhere else, jump when you click the taskbar near them, and look up when an app flashes for your attention. Turn on Ring the hour and a pet rings a little bell on every hour.
+- **Play with the taskbar.** Pets sit on the edge of the taskbar swinging their legs, drop a fishing line off it and wait for a bite, duck down behind it and pop up somewhere else, jump when you click the taskbar near them, and look up when an app flashes for your attention. Turn on Ring the hour and a pet rings a little bell on every hour.
+- **Climb your windows.** Now and then a happy pet jumps up onto the top of the window you're using and sits there for a while. Drag the window and it rides along; close it and down it comes. Maximised and fullscreen windows are left alone.
 - **Have quiet games of their own.** They blow soap bubbles and hop up to pop them, catch snowflakes in winter and wish on a shooting star at night. Wave the cursor over a bubble to pop it.
 - **Keep you company.** Step away from the computer and the pets curl up for a nap. Come back and they wake up and run over to say hi. After a long stretch of work, one of them throws you a little celebration.
 - **Get sleepy at night.** Late in the evening they nap more and move less.
@@ -140,6 +141,7 @@ The pets, their animations, voices, games, coding buddies and joining in with yo
 - Settings live in the tray menu instead of a Settings window.
 - The pets don't dance to music.
 - On macOS, the app knows which app is in front but not its window titles, so a YouTube tab looks like any other browser tab.
+- On Linux, climbing onto windows needs X11. Under Wayland the pets stay on the floor.
 
 **Coming from 1.1.0?** 1.1.0 can't install updates by itself, so run the latest setup once. If you were using the portable `.exe`, you can delete it afterwards, and copy the coding buddy setup again from Settings → Coding buddies so the hooks point to the installed copy.
 
@@ -206,6 +208,10 @@ OpenCode uses plugins rather than command hooks, so the setup is a small JavaScr
 Add the `hooks:` block to `~/.hermes/config.yaml` (merge it with any hooks you already have). The first time each hook runs, Hermes asks whether to allow it; say yes once and it remembers. The pet works through model and tool calls, asks for attention on approval requests, and celebrates when a turn finishes.
 
 If you move the `.exe`, or switch from the portable copy to the installed one, copy the setup again so the path in the hooks is right.
+
+### Local models with Unsloth
+
+Unsloth doesn't have hooks of its own, but `unsloth start` opens Claude Code, OpenCode or Hermes on a model running on your own machine without touching their settings files. So once a tool is set up above, starting it with `unsloth start claude` (or `opencode`, `hermes`) brings your buddy along too. Codex is the odd one out: under `unsloth start codex` it runs from a temporary home folder, so it won't see your `hooks.json` there.
 
 ## Building from source
 

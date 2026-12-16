@@ -843,7 +843,19 @@ fn draw_coding(ui: &mut Ui, a: &App, t: f32, top: f32, copied: Option<(Tool, Ins
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
     );
-    y + 36.0
+    // Unsloth has no hooks of its own, but `unsloth start` opens these same
+    // tools on a local model and leaves their settings where they are
+    ui.text(
+        x + 4.0,
+        y + 40.0,
+        w - 8.0,
+        36.0,
+        "Running a local model with Unsloth? Open Claude Code, OpenCode or Hermes through unsloth start and the same setup keeps working.",
+        Font::Small,
+        pal.subtext,
+        DT_LEFT | DT_WORDBREAK,
+    );
+    y + 76.0
 }
 
 /// Activities, grouped by whether you set them off or the pets do.
