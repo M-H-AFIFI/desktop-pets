@@ -15,12 +15,12 @@ use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use super::app::{app, App, UpdateState};
+use super::app::{app, displays, App, UpdateState};
 use super::dib::Dib;
 use super::theme::{self, colorref, Palette};
 use super::util::{self, wide};
 use crate::activity::Tool;
-use crate::config::{Behavior, Theme, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN};
+use crate::config::{Behavior, Screen, Theme, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN};
 use crate::hooks;
 use crate::raster::{mix, Canvas};
 use crate::rng::Rng;
@@ -102,6 +102,7 @@ pub(super) enum Hit {
     Autostart,
     HideFullscreen,
     Ghost,
+    Screen(Screen),
     Break(u32),
     Sounds,
     Focus,
@@ -932,6 +933,23 @@ fn draw_general(ui: &mut Ui, a: &App, top: f32) -> f32 {
         ui.toggle(right - 40.0, y + 18.0, on, hit);
         y += row;
     }
+
+    // only worth showing when there's actually a choice to make
+    let screens = displays().len().min(4);
+    if screens > 1 {
+        y += 12.0;
+        ui.card(X, y, CW, row);
+        ui.row_text(y, row, "Which screen", Some("Spread gives each pet its own"), 220.0);
+        let mut picks = vec![Screen::Main, Screen::Every];
+        picks.extend((0..screens).map(Screen::Number));
+        let mut labels = vec!["Main", "Spread"];
+        labels.extend(["1", "2", "3", "4"].iter().take(screens));
+        let sel = picks.iter().position(|&s| s == a.cfg.screen).unwrap_or(0);
+        let w = 58.0;
+        let hits: Vec<Hit> = picks.iter().map(|&s| Hit::Screen(s)).collect();
+        ui.segmented(right - w * picks.len() as f32 - 8.0, y + 11.0, w, &labels, sel, &hits, false);
+        y += row;
+    }
     y += 22.0;
 
     y = ui.section(y, "Breaks and sound");
@@ -1163,6 +1181,7 @@ fn act(a: &mut App, hit: Hit) {
             a.save_config();
             a.sync_pets();
         }
+        Hit::Screen(screen) => a.set_screen(screen),
         Hit::Break(m) => {
             a.cfg.break_minutes = m;
             a.save_config();

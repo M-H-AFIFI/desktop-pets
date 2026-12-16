@@ -6,6 +6,61 @@ use std::collections::BTreeMap;
 
 use crate::activity::Tool;
 
+/// Which screen the pets live on, for people with more than one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Screen {
+    /// The one with the taskbar or the menu bar.
+    Main,
+    /// Counted from the left, starting at 0.
+    Number(usize),
+    /// Each pet gets the next screen along, so they spread out.
+    Every,
+}
+
+impl Screen {
+    fn key(self) -> String {
+        match self {
+            Screen::Main => "main".into(),
+            Screen::Number(n) => (n + 1).to_string(),
+            Screen::Every => "all".into(),
+        }
+    }
+
+    fn from_key(v: &str) -> Option<Screen> {
+        match v.trim().to_ascii_lowercase().as_str() {
+            "main" | "primary" => Some(Screen::Main),
+            "all" | "every" | "spread" => Some(Screen::Every),
+            n => n.parse::<usize>().ok().filter(|&n| n >= 1).map(|n| Screen::Number(n - 1)),
+        }
+    }
+
+    /// A point on the screen that the `nth` pet should live on, or `None`
+    /// when there's nothing to choose from.
+    pub fn home(self, displays: &[Display], nth: usize) -> Option<(i32, i32)> {
+        let mut sorted: Vec<&Display> = displays.iter().collect();
+        sorted.sort_by_key(|d| (d.x, d.y));
+        let main = sorted.iter().position(|d| d.main).unwrap_or(0);
+        let pick = match self {
+            Screen::Main => main,
+            Screen::Number(n) if n < sorted.len() => n,
+            Screen::Number(_) => main,
+            // start on the main screen and go round from there
+            Screen::Every => (main + nth) % sorted.len().max(1),
+        };
+        sorted.get(pick).map(|d| (d.x + d.w / 2, d.y + d.h / 2))
+    }
+}
+
+/// A screen as the system reports it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Display {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub main: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Theme {
     System,
@@ -148,6 +203,7 @@ pub struct Config {
     pub sound_volume: usize,
     /// On or off for each of `Behavior::ALL`.
     pub behaviors: [bool; Behavior::ALL.len()],
+    pub screen: Screen,
 }
 
 /// Who works along with each tool until you choose.
@@ -183,6 +239,7 @@ impl Default for Config {
             sounds: true,
             sound_volume: 0,
             behaviors: Behavior::ALL.map(Behavior::default_on),
+            screen: Screen::Main,
         }
     }
 }
@@ -275,6 +332,9 @@ impl Config {
                 c.behaviors[a.index()] = v;
             }
         }
+        if let Some(v) = map.get("screen").and_then(|v| Screen::from_key(v)) {
+            c.screen = v;
+        }
         c
     }
 
@@ -314,6 +374,8 @@ impl Config {
              #                    pet that works while that coding tool works (or none)\n\
              # size               {SIZE_MIN} to {SIZE_MAX}\n\
              # theme              system, light or dark\n\
+             # screen             main, all (spread the pets out) or a number,\n\
+             #                    counting screens from the left\n\
              # break_reminder     minutes between break reminders, 0 to turn off\n\
              # click_through      true lets every click go to the window below\n\
              # pet_sounds         true or false, little sounds when pets fall, cheer and so on\n\
@@ -323,6 +385,7 @@ impl Config {
              pets = {}\n\
              {}\
              size = {}\n\
+             screen = {}\n\
              theme = {}\n\
              hide_in_fullscreen = {}\n\
              break_reminder = {}\n\
@@ -334,6 +397,7 @@ impl Config {
             self.pets.join(", "),
             Tool::ALL.iter().map(|t| format!("{} = {}\n", t.key(), pet(&self.tool_pets[t.index()]))).collect::<String>(),
             self.size,
+            self.screen.key(),
             self.theme.key(),
             self.hide_in_fullscreen,
             self.break_minutes,
@@ -389,6 +453,39 @@ impl Saved {
 }
 
 #[cfg(test)]
+mod screen_tests {
+    use super::*;
+
+    fn d(x: i32, main: bool) -> Display {
+        Display { x, y: 0, w: 1000, h: 800, main }
+    }
+
+    #[test]
+    fn picks_a_screen() {
+        // listed out of order, the main one in the middle
+        let ds = [d(1000, false), d(0, true), d(-1000, false)];
+        assert_eq!(Screen::Main.home(&ds, 3), Some((500, 400)));
+        assert_eq!(Screen::Number(0).home(&ds, 0), Some((-500, 400)));
+        assert_eq!(Screen::Number(2).home(&ds, 0), Some((1500, 400)));
+        // a screen that's been unplugged falls back to the main one
+        assert_eq!(Screen::Number(7).home(&ds, 0), Some((500, 400)));
+        let spread: Vec<_> = (0..4).map(|i| Screen::Every.home(&ds, i).unwrap().0).collect();
+        assert_eq!(spread, [500, 1500, -500, 500]);
+        assert_eq!(Screen::Main.home(&[], 0), None);
+    }
+
+    #[test]
+    fn screen_round_trips() {
+        for s in [Screen::Main, Screen::Every, Screen::Number(0), Screen::Number(2)] {
+            let c = Config { screen: s, ..Config::default() };
+            assert_eq!(Config::parse(&c.to_text(), &[]).screen, s);
+        }
+        assert_eq!(Config::parse("screen = 0", &[]).screen, Screen::Main);
+        assert_eq!(Config::parse("screen = Spread", &[]).screen, Screen::Every);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -408,6 +505,7 @@ mod tests {
             sounds: false,
             sound_volume: 2,
             behaviors: [true, true, false, true, false, true, false, false, true, false, true, false, true],
+            screen: Screen::Number(1),
         };
         assert_eq!(Config::parse(&c.to_text(), &KNOWN), c);
     }

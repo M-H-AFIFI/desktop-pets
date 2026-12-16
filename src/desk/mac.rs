@@ -20,6 +20,7 @@ use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSString};
 use objc2_quartz_core::kCAFilterNearest;
 
 use super::{Backend, Cmd, Floor, Item, Pointer};
+use crate::config::Display;
 use crate::raster::Canvas;
 
 const TRAY_SIZE: usize = 22;
@@ -258,6 +259,21 @@ impl Backend for Mac {
         let p = NSEvent::mouseLocation();
         let buttons = NSEvent::pressedMouseButtons();
         Pointer { x: p.x.round() as i32, y: (self.top() - p.y).round() as i32, left: buttons & 1 != 0, right: buttons & 2 != 0 }
+    }
+
+    fn displays(&mut self) -> Vec<Display> {
+        // the first screen in the list is always the one with the menu bar
+        let top = self.top();
+        let screens = NSScreen::screens(self.mtm);
+        screens
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let v = s.visibleFrame();
+                let y = top - (v.origin.y + v.size.height);
+                Display { x: v.origin.x as i32, y: y as i32, w: v.size.width as i32, h: v.size.height as i32, main: i == 0 }
+            })
+            .collect()
     }
 
     fn floor_at(&mut self, x: i32, y: i32, size: u32) -> Floor {

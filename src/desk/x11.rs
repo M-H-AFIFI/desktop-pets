@@ -16,6 +16,7 @@ use x11rb::NONE;
 
 use super::sni::{self, Tray};
 use super::{Backend, Cmd, Floor, Item, Pointer};
+use crate::config::Display;
 use crate::raster::Canvas;
 
 x11rb::atom_manager! {
@@ -52,6 +53,7 @@ struct Area {
     y: i32,
     w: i32,
     h: i32,
+    main: bool,
 }
 
 impl Area {
@@ -64,7 +66,7 @@ impl Area {
         let y = self.y.max(o.y);
         let r = (self.x + self.w).min(o.x + o.w);
         let b = (self.y + self.h).min(o.y + o.h);
-        (r > x && b > y).then_some(Area { x, y, w: r - x, h: b - y })
+        (r > x && b > y).then_some(Area { x, y, w: r - x, h: b - y, main: o.main })
     }
 }
 
@@ -186,17 +188,22 @@ impl X11 {
         if self.has_randr {
             if let Some(r) = self.conn.randr_get_monitors(self.root, true).ok().and_then(|c| c.reply().ok()) {
                 for m in r.monitors {
-                    screens.push(Area { x: m.x as i32, y: m.y as i32, w: m.width as i32, h: m.height as i32 });
+                    screens.push(Area { x: m.x as i32, y: m.y as i32, w: m.width as i32, h: m.height as i32, main: m.primary });
                 }
             }
         }
         if screens.is_empty() {
-            screens.push(Area { x: 0, y: 0, w: self.screen_w, h: self.screen_h });
+            screens.push(Area { x: 0, y: 0, w: self.screen_w, h: self.screen_h, main: true });
         }
         self.screens = screens;
         let wa = self.prop32(self.root, self.atoms._NET_WORKAREA, 4);
-        self.work =
-            (wa.len() >= 4 && wa[2] > 0 && wa[3] > 0).then(|| Area { x: wa[0] as i32, y: wa[1] as i32, w: wa[2] as i32, h: wa[3] as i32 });
+        self.work = (wa.len() >= 4 && wa[2] > 0 && wa[3] > 0).then(|| Area {
+            x: wa[0] as i32,
+            y: wa[1] as i32,
+            w: wa[2] as i32,
+            h: wa[3] as i32,
+            main: true,
+        });
         let res = self.prop_bytes(self.root, AtomEnum::RESOURCE_MANAGER.into(), AtomEnum::STRING.into());
         self.dpi = xft_dpi(&String::from_utf8_lossy(&res)).unwrap_or(96.0);
     }
@@ -416,6 +423,11 @@ impl Backend for X11 {
         }
     }
 
+    fn displays(&mut self) -> Vec<Display> {
+        self.read_screens();
+        self.screens.iter().map(|s| Display { x: s.x, y: s.y, w: s.w, h: s.h, main: s.main }).collect()
+    }
+
     fn floor_at(&mut self, x: i32, y: i32, size: u32) -> Floor {
         self.read_screens();
         let screen = self
@@ -424,7 +436,7 @@ impl Backend for X11 {
             .find(|s| s.contains(x, y))
             .or_else(|| self.screens.iter().min_by_key(|s| (s.x + s.w / 2 - x).abs() + (s.y + s.h / 2 - y).abs()))
             .copied()
-            .unwrap_or(Area { x: 0, y: 0, w: self.screen_w, h: self.screen_h });
+            .unwrap_or(Area { x: 0, y: 0, w: self.screen_w, h: self.screen_h, main: true });
         // the work area covers every screen at once; it only tells us about
         // panels where it overlaps this one
         let area = self.work.and_then(|w| w.meet(&screen)).unwrap_or(screen);
@@ -539,8 +551,8 @@ mod tests {
 
     #[test]
     fn panels_only_count_where_they_meet_the_screen() {
-        let left = Area { x: 0, y: 0, w: 1920, h: 1080 };
-        let work = Area { x: 0, y: 32, w: 3840, h: 1048 };
+        let left = Area { x: 0, y: 0, w: 1920, h: 1080, main: true };
+        let work = Area { x: 0, y: 32, w: 3840, h: 1048, main: false };
         let a = work.meet(&left).unwrap();
         assert_eq!((a.x, a.y, a.w, a.h), (0, 32, 1920, 1048));
     }

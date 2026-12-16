@@ -10,7 +10,7 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use crate::activity::{json_field, Activity, Tool, ToolState};
-use crate::config::{Behavior, Config, Saved, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN, VOLUMES};
+use crate::config::{Behavior, Config, Display, Saved, Screen, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN, VOLUMES};
 use crate::draw::Look;
 use crate::pet::{Pet, World};
 use crate::raster::Canvas;
@@ -72,6 +72,7 @@ pub enum Cmd {
     ToolPet(usize, usize),
     Does(usize),
     Size(u32),
+    Screen(Screen),
     Sounds,
     Mute,
     Focus,
@@ -113,6 +114,10 @@ pub trait Backend {
     fn close(&mut self, win: usize);
     fn pointer(&mut self) -> Pointer;
     fn floor_at(&mut self, x: i32, y: i32, size: u32) -> Floor;
+    /// Every screen's usable area, top-left based like the pointer.
+    fn displays(&mut self) -> Vec<Display> {
+        Vec::new()
+    }
     /// Seconds since the last key press or mouse move anywhere.
     fn idle_secs(&mut self) -> f32;
     /// The program and window title in front, or `None` for the desktop and
@@ -213,6 +218,8 @@ struct App<B: Backend> {
     tag_soon: Option<(String, String, f32)>,
     tag: Option<Tag>,
     menu_dirty: bool,
+    /// How many screens there were when the menu was last built.
+    screens: usize,
     tray_key: Option<(usize, &'static str, usize)>,
     tray_bounds: Option<(usize, (usize, usize, usize, usize))>,
     tray_at: f64,
@@ -347,6 +354,7 @@ impl<B: Backend> App<B> {
             tag_soon: None,
             tag: None,
             menu_dirty: true,
+            screens: 1,
             tray_key: None,
             tray_bounds: None,
             tray_at: f64::MIN,
@@ -384,6 +392,7 @@ impl<B: Backend> App<B> {
             self.tick();
             if self.menu_dirty {
                 self.menu_dirty = false;
+                self.screens = self.sys.displays().len();
                 let menu = self.menu();
                 self.sys.set_menu(&menu);
             }
@@ -452,7 +461,7 @@ impl<B: Backend> App<B> {
     }
 
     fn spawn_pet(&mut self, idx: usize, from_tool: bool) {
-        let floor = self.sys.floor_at(self.cursor.x, self.cursor.y, self.cfg.size);
+        let floor = self.home_floor(self.pets.len());
         let sheet = &self.sheets[idx];
         let span = floor.right - floor.left;
         let x = floor.left + span * self.rng.range(0.3, 0.85);
@@ -482,6 +491,30 @@ impl<B: Backend> App<B> {
         let i = self.pets.len() - 1;
         self.set_clickable(i, false);
         self.render(i);
+    }
+
+    /// The floor of the screen the `nth` pet belongs on. Falls back to
+    /// wherever the pointer is if we can't list the screens.
+    fn home_floor(&mut self, nth: usize) -> Floor {
+        let displays = self.sys.displays();
+        let (x, y) = self.cfg.screen.home(&displays, nth).unwrap_or((self.cursor.x, self.cursor.y));
+        self.sys.floor_at(x, y, self.cfg.size)
+    }
+
+    fn set_screen(&mut self, screen: Screen) {
+        self.cfg.screen = screen;
+        self.save_config();
+        for i in 0..self.pets.len() {
+            let f = self.home_floor(i);
+            let p = &mut self.pets[i];
+            let here = p.pet.x >= f.left && p.pet.x <= f.right && p.floor.y == f.y;
+            if p.dragging || here {
+                continue;
+            }
+            p.pet.y = p.pet.y / p.floor.scale * f.scale;
+            p.pet.x = f.left + (f.right - f.left) * self.rng.range(0.2, 0.8);
+            p.floor = f;
+        }
     }
 
     fn remove_pet(&mut self, i: usize) {
@@ -1250,6 +1283,7 @@ impl<B: Backend> App<B> {
                 self.save_config();
                 self.refresh_floors();
             }
+            Cmd::Screen(screen) => self.set_screen(screen),
             Cmd::Sounds => {
                 self.cfg.sounds = !self.cfg.sounds;
                 self.save_config();
@@ -1358,6 +1392,24 @@ impl<B: Backend> App<B> {
 
         let sizes = (SIZE_MIN..=SIZE_MAX).map(|n| check(&format!("{n}x"), self.cfg.size == n, Cmd::Size(n)));
         items.push(Item::Sub("Size".into(), sizes.collect()));
+
+        if self.screens > 1 {
+            let now = self.cfg.screen;
+            let mut on = vec![
+                check("Main screen", now == Screen::Main, Cmd::Screen(Screen::Main)),
+                check("Spread them out", now == Screen::Every, Cmd::Screen(Screen::Every)),
+                Item::Sep,
+            ];
+            for n in 0..self.screens {
+                let label = match n {
+                    0 => "Screen 1, on the left".to_string(),
+                    n if n + 1 == self.screens => format!("Screen {}, on the right", n + 1),
+                    n => format!("Screen {}", n + 1),
+                };
+                on.push(check(&label, now == Screen::Number(n), Cmd::Screen(Screen::Number(n))));
+            }
+            items.push(Item::Sub("Which screen".into(), on));
+        }
 
         let mut sound = vec![check("Pet sounds", self.cfg.sounds, Cmd::Sounds), Item::Sep];
         sound.extend(VOLUMES.iter().enumerate().map(|(i, (name, _))| {

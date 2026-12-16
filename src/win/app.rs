@@ -22,7 +22,7 @@ use super::dib::Dib;
 use super::util::{self, wide};
 use super::{popup, settings, sfx, theme, tray, trayicon, update};
 use crate::activity::{Activity, Tool, ToolState};
-use crate::config::{Behavior, Config, Saved, FOCUS_MINUTES};
+use crate::config::{Behavior, Config, Display, Saved, Screen, FOCUS_MINUTES};
 use crate::draw::Look;
 use crate::music::Groove;
 use crate::pet::{Pet, World};
@@ -75,6 +75,8 @@ const CMD_CALL: usize = 2005;
 const CMD_PLAY: usize = 2006;
 const CMD_MUTE: usize = 2007;
 const CMD_FOCUS: usize = 2008;
+/// Main screen, every screen, then each screen from the left.
+const CMD_SCREEN: usize = 2100;
 /// After a focus session the pets celebrate for this long, in seconds.
 const FOCUS_CHEER: f64 = 5.0;
 
@@ -387,6 +389,24 @@ fn floor_at(p: POINT, size: u32) -> Floor {
     }
 }
 
+/// Every screen's work area, so the pets can be sent to one of them.
+pub fn displays() -> Vec<Display> {
+    unsafe extern "system" fn each(mon: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
+        let out = &mut *(data as *mut Vec<Display>);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(mon, &mut mi) != 0 {
+            let r = mi.rcWork;
+            let main = mi.dwFlags & MONITORINFOF_PRIMARY != 0;
+            out.push(Display { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top, main });
+        }
+        1
+    }
+    let mut out: Vec<Display> = Vec::new();
+    unsafe { EnumDisplayMonitors(null_mut(), null(), Some(each), &mut out as *mut Vec<Display> as LPARAM) };
+    out
+}
+
 impl App {
     pub fn now(&self) -> f64 {
         self.start.elapsed().as_secs_f64()
@@ -450,9 +470,8 @@ impl App {
     }
 
     fn spawn_pet(&mut self, idx: usize, from_tool: bool) {
+        let floor = self.home_floor(self.pets.len());
         let sheet = &self.sheets[idx];
-        // new pets appear on the primary monitor
-        let floor = floor_at(POINT { x: 0, y: 0 }, self.cfg.size);
         let span = floor.right - floor.left;
         let x = floor.left + span * self.rng.range(0.3, 0.85);
         let fidget = sheet.anim("fidget");
@@ -486,6 +505,30 @@ impl App {
         self.render(i);
         if !self.hidden {
             unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
+        }
+    }
+
+    /// The floor of the screen the `nth` pet belongs on.
+    fn home_floor(&self, nth: usize) -> Floor {
+        let (x, y) = self.cfg.screen.home(&displays(), nth).unwrap_or((0, 0));
+        floor_at(POINT { x, y }, self.cfg.size)
+    }
+
+    /// Sends the pets to the screen picked in the settings. Pets already
+    /// there stay where they are.
+    pub fn set_screen(&mut self, screen: Screen) {
+        self.cfg.screen = screen;
+        self.save_config();
+        for i in 0..self.pets.len() {
+            let f = self.home_floor(i);
+            let p = &mut self.pets[i];
+            let here = p.pet.x >= f.left && p.pet.x <= f.right && p.floor.y == f.y;
+            if p.dragging || here {
+                continue;
+            }
+            p.pet.y = p.pet.y / p.floor.scale * f.scale;
+            p.pet.x = f.left + (f.right - f.left) * self.rng.range(0.2, 0.8);
+            p.floor = f;
         }
     }
 
@@ -1295,6 +1338,25 @@ pub fn show_menu() {
         }
         AppendMenuW(menu, MF_POPUP, buddies as usize, wide("Coding buddies").as_ptr());
 
+        // only worth asking with more than one screen plugged in
+        let screens = displays().len();
+        if screens > 1 {
+            let sub = CreatePopupMenu();
+            let tick = |s: Screen| if a.cfg.screen == s { MF_CHECKED } else { 0 };
+            append(sub, MF_STRING | tick(Screen::Main), CMD_SCREEN, "Main screen");
+            append(sub, MF_STRING | tick(Screen::Every), CMD_SCREEN + 1, "Spread them out");
+            append(sub, MF_SEPARATOR, 0, "");
+            for n in 0..screens {
+                let name = match n {
+                    0 => "Screen 1, on the left".to_string(),
+                    n if n + 1 == screens => format!("Screen {}, on the right", n + 1),
+                    n => format!("Screen {}", n + 1),
+                };
+                append(sub, MF_STRING | tick(Screen::Number(n)), CMD_SCREEN + 2 + n, &name);
+            }
+            AppendMenuW(menu, MF_POPUP, sub as usize, wide("Which screen").as_ptr());
+        }
+
         append(menu, MF_SEPARATOR, 0, "");
         append(menu, MF_STRING, CMD_TREAT, "Give everyone a treat");
         let none = if a.pets.is_empty() || a.paused { MF_GRAYED } else { 0 };
@@ -1355,6 +1417,9 @@ pub fn show_menu() {
             }
         }
         CMD_SETTINGS => settings::open(a),
+        CMD_SCREEN => a.set_screen(Screen::Main),
+        c if c == CMD_SCREEN + 1 => a.set_screen(Screen::Every),
+        c if (CMD_SCREEN + 2..CMD_SCREEN + 2 + 16).contains(&c) => a.set_screen(Screen::Number(c - CMD_SCREEN - 2)),
         CMD_UPDATE => {
             settings::open_about(a);
             a.start_update();
