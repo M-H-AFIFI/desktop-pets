@@ -56,6 +56,8 @@ pub struct Look<'a> {
     scale: f32,
     /// How far the pet has ducked behind the taskbar.
     sink: f32,
+    /// Extra window height below the floor, for feet hanging over the edge.
+    perch: f32,
     shadow: f32,
 }
 
@@ -69,9 +71,10 @@ impl<'a> Look<'a> {
         // the floor and the part that's gone down is cut off
         let sink = (-pose.y).max(0.0);
         let shadow = if sink > 0.0 { 1.0 - sink / (sh as f32 * scale * 0.4) } else { 1.0 - pose.y / (24.0 * scale) };
+        let perch = pose.perch.max(0.0).round();
         Look {
             w: ((sw + SIDE_ROOM) as f32 * scale) as i32,
-            h: ((sh + TOP_ROOM) as f32 * scale) as i32,
+            h: ((sh + TOP_ROOM) as f32 * scale + perch) as i32,
             sheet,
             fx_sheet,
             fx,
@@ -80,6 +83,7 @@ impl<'a> Look<'a> {
             frame,
             scale,
             sink,
+            perch,
             shadow: shadow.clamp(0.0, 1.0),
         }
     }
@@ -103,6 +107,8 @@ impl<'a> Look<'a> {
         hash_px(&mut h, self.shadow * 20.0);
         hash_px(&mut h, s);
         hash_px(&mut h, self.sink);
+        hash_px(&mut h, self.perch);
+        hash_px(&mut h, p.kick);
         for f in self.fx {
             let a = self.fx_sheet.anim(f.kind.anim());
             (f.kind as u8).hash(&mut h);
@@ -118,7 +124,8 @@ impl<'a> Look<'a> {
     /// Top left corner of the window for a floor at `floor_y`.
     pub fn origin(&self, floor_y: f32) -> (i32, i32) {
         let x = (self.pose.x - self.w as f32 / 2.0).round() as i32;
-        let y = (floor_y - self.pose.y.max(0.0).round() - self.h as f32) as i32;
+        // a sitting pet's window reaches down past the floor by `perch`
+        let y = (floor_y - self.pose.y.max(0.0).round() - self.h as f32 + self.perch) as i32;
         (x, y)
     }
 
@@ -130,14 +137,25 @@ impl<'a> Look<'a> {
         let (w, h) = (self.w as f32, self.h as f32);
         c.resize(self.w, self.h);
         c.clear(0);
-        if self.shadow > 0.0 {
+        // where the floor is inside the window
+        let ground = h - self.perch;
+        if self.shadow > 0.0 && self.perch == 0.0 {
             let a = (self.shadow * 0.18 * 255.0) as u32;
-            c.ellipse(w / 2.0, h, sw as f32 * s * 0.36, 2.2 * s, (a << 24) | 0x1a1420);
+            c.ellipse(w / 2.0, ground, sw as f32 * s * 0.36, 2.2 * s, (a << 24) | 0x1a1420);
         }
         let left = (w - sw as f32 * s) / 2.0;
         let bottom = h + self.sink.round();
         let frame = &self.anim.frames[self.frame];
-        c.sprite_turned(frame, &self.sheet.palette, left, bottom, s, (p.sx, p.sy), p.flip, p.alpha, (p.tilt, p.pivot));
+        if self.perch > 0.0 {
+            // sitting on the edge: everything above the floor stays put and
+            // the feet below it swing on their own
+            let (wi, hi, gi) = (self.w, self.h, ground as i32);
+            let pal = &self.sheet.palette;
+            c.sprite_clipped(frame, pal, left, bottom, s, p.sx, p.sy, p.flip, p.alpha, [0, 0, wi, gi]);
+            c.sprite_clipped(frame, pal, left + p.kick, bottom, s, p.sx, p.sy, p.flip, p.alpha, [0, gi, wi, hi]);
+        } else {
+            c.sprite_turned(frame, &self.sheet.palette, left, bottom, s, (p.sx, p.sy), p.flip, p.alpha, (p.tilt, p.pivot));
+        }
         let top = bottom - sh as f32 * s * p.sy;
         for f in self.fx {
             let a = self.fx_sheet.anim(f.kind.anim());
@@ -161,6 +179,34 @@ mod tests {
         assert_eq!(pick(mochi, "dance"), if mochi.has("dance") { "dance" } else { "happy" });
         assert_eq!(pick(mochi, "roll"), if mochi.has("roll") { "roll" } else { "idle" });
         assert_eq!(pick(mochi, "nonsense"), "idle");
+    }
+
+    #[test]
+    fn sitting_hangs_over_the_floor() {
+        let sheets = crate::sprite::load_built_in();
+        let mochi = sheets.iter().find(|s| s.id == "mochi").unwrap();
+        let pose = |perch| Pose {
+            anim: "idle",
+            t: 0.0,
+            flip: false,
+            sx: 1.0,
+            sy: 1.0,
+            tilt: 0.0,
+            pivot: 0.0,
+            alpha: 1.0,
+            x: 50.0,
+            y: 0.0,
+            perch,
+            kick: 0.0,
+        };
+        let (stand, sit) = (Look::new(mochi, mochi, pose(0.0), &[], 2.0), Look::new(mochi, mochi, pose(8.0), &[], 2.0));
+        assert_eq!(sit.h, stand.h + 8);
+        // same top edge, the extra height goes below the floor
+        assert_eq!(sit.origin(500.0).1, stand.origin(500.0).1);
+        let mut c = Canvas::new(1, 1);
+        sit.paint(&mut c);
+        let below = (sit.h - 8..sit.h).any(|y| (0..sit.w).any(|x| c.px[(y * sit.w + x) as usize] >> 24 != 0));
+        assert!(below, "feet should show under the floor line");
     }
 
     #[test]

@@ -112,6 +112,11 @@ pub enum State {
     Blocks,
     /// A cup of tea and a biscuit.
     Tea,
+    /// Sits on the edge of the taskbar with its feet hanging over, kicking
+    /// them now and then.
+    Sit,
+    /// Sits on the taskbar edge with a rod and waits for a bite.
+    Fish,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -164,6 +169,11 @@ pub enum FxKind {
     Block,
     BlockB,
     Rope,
+    /// A fishing rod with its line over the taskbar edge.
+    Rod,
+    /// The same rod while something's nibbling.
+    RodBite,
+    Fish,
 }
 
 impl FxKind {
@@ -216,6 +226,9 @@ impl FxKind {
             FxKind::Block => "block",
             FxKind::BlockB => "block_b",
             FxKind::Rope => "rope",
+            FxKind::Rod => "rod",
+            FxKind::RodBite => "rod_bite",
+            FxKind::Fish => "fish",
         }
     }
 
@@ -250,6 +263,8 @@ impl FxKind {
                 | FxKind::Block
                 | FxKind::BlockB
                 | FxKind::Rope
+                | FxKind::Rod
+                | FxKind::RodBite
         )
     }
 }
@@ -283,6 +298,9 @@ impl Fx {
             FxKind::Can => self.x < 0.0,
             // the lens looks right in the sheet, so turn it to face the pet
             FxKind::Camera => self.x > 0.0,
+            // the rod points away from whoever's holding it
+            FxKind::Rod | FxKind::RodBite => self.x < 0.0,
+            FxKind::Fish => self.vx > 0.0,
             _ => false,
         }
     }
@@ -358,6 +376,10 @@ pub struct Pose {
     pub alpha: f32,
     pub x: f32,
     pub y: f32,
+    /// Screen pixels hanging down over the taskbar edge while sitting.
+    pub perch: f32,
+    /// How far the dangling feet have swung sideways, in screen pixels.
+    pub kick: f32,
 }
 
 pub struct Pet {
@@ -648,6 +670,7 @@ impl Pet {
                 | State::Read
                 | State::Sigh
                 | State::Roll
+                | State::Sit
         )
     }
 
@@ -676,6 +699,7 @@ impl Pet {
                 | State::Rope
                 | State::Blocks
                 | State::Tea
+                | State::Fish
         )
     }
 
@@ -960,7 +984,7 @@ impl Pet {
             State::Snow => self.snow_step(w, dt),
             State::Stars => self.stars_step(w, dt),
             State::Roll => self.roll_step(w, dt),
-            State::Twirl | State::Hum | State::Read | State::Sigh | State::Huff | State::Hiccup => self.mood_step(w),
+            State::Twirl | State::Hum | State::Read | State::Sigh | State::Huff | State::Hiccup | State::Sit => self.mood_step(w),
             State::Howl => self.howl_step(w),
             State::Kick => self.kick_step(w, dt),
             State::Plane => self.plane_step(w, dt),
@@ -976,6 +1000,7 @@ impl Pet {
             State::Rope => self.rope_step(w),
             State::Blocks => self.blocks_step(w),
             State::Tea => self.tea_step(w),
+            State::Fish => self.fish_step(w),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
         }
         self.lean(dt);
@@ -1515,7 +1540,7 @@ impl Pet {
             State::Work => "work",
             State::Trick | State::Giggle | State::Juggle => "happy",
             State::Dizzy => "blink",
-            State::Peek | State::Look => {
+            State::Peek | State::Look | State::Sit => {
                 if self.blink_t > 0.0 {
                     "blink"
                 } else {
@@ -1548,7 +1573,9 @@ impl Pet {
             | State::Write
             | State::Hush => self.join_anim(),
             State::Mail | State::Count | State::Study | State::Pose | State::Shop => self.errand_anim(),
-            State::Howl | State::Kick | State::Plane | State::Garden | State::Rope | State::Blocks | State::Tea => self.hobby_anim(),
+            State::Howl | State::Kick | State::Plane | State::Garden | State::Rope | State::Blocks | State::Tea | State::Fish => {
+                self.hobby_anim()
+            }
             State::Sneeze => {
                 if self.step == 0 {
                     "idle"
@@ -1618,6 +1645,7 @@ impl Pet {
             | State::Read
             | State::Hum
             | State::Sigh
+            | State::Sit
             | State::Write
             | State::Hush
             | State::Mail
@@ -1675,8 +1703,9 @@ impl Pet {
             y += (a * 0.5).sin().abs() * 3.0 * self.scale;
         }
         let (tilt, pivot) = if self.state == State::Roll { (self.roll_angle, 0.5) } else { (self.tilt, self.pivot) };
+        let (perch, kick) = self.perch();
 
-        Pose { anim, t, flip, sx, sy, tilt, pivot, alpha: self.alpha, x, y }
+        Pose { anim, t, flip, sx, sy, tilt, pivot, alpha: self.alpha, x, y, perch, kick }
     }
 }
 
@@ -2166,6 +2195,45 @@ mod tests {
         assert!(most >= 3 && fell);
         run(&mut p, &w, 1.0);
         assert!(!p.fx.iter().any(|f| matches!(f.kind, FxKind::Block | FxKind::BlockB)));
+    }
+
+    #[test]
+    fn sitting_hangs_over_the_edge_and_gets_back_up() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_sit();
+        run(&mut p, &w, 1.0);
+        assert_eq!(p.state, State::Sit);
+        assert!(p.pose().perch > 0.0);
+        for _ in 0..30 * 16 {
+            p.tick(&w);
+            if p.state != State::Sit {
+                break;
+            }
+        }
+        assert_ne!(p.state, State::Sit);
+        assert_eq!(p.pose().perch, 0.0);
+    }
+
+    #[test]
+    fn fishing_puts_the_rod_away_at_the_end() {
+        let mut p = pet();
+        let w = world(ToolState::Idle);
+        p.start_fish();
+        run(&mut p, &w, 2.5);
+        assert_eq!(p.state, State::Fish, "packed up right after casting");
+        let mut cast = false;
+        for _ in 0..30 * 24 {
+            p.tick(&w);
+            cast |= p.fx.iter().any(|f| matches!(f.kind, FxKind::Rod | FxKind::RodBite));
+            if p.state != State::Fish {
+                break;
+            }
+        }
+        assert!(cast);
+        assert_ne!(p.state, State::Fish);
+        run(&mut p, &w, 1.0);
+        assert!(!p.fx.iter().any(|f| matches!(f.kind, FxKind::Rod | FxKind::RodBite)));
     }
 
     #[test]

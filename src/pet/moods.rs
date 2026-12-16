@@ -94,7 +94,11 @@ impl Pet {
     /// Something to do that suits the mood, picked now and then instead of
     /// a stroll or a fidget.
     pub(super) fn mood_idle(&mut self, w: &World, pick: f32) {
+        // the taskbar edge makes a good bench, for pets with legs to dangle
+        let can_sit = self.can_sit(w);
         match self.mood {
+            Mood::Content | Mood::Sleepy if can_sit && pick < 0.3 => self.start_sit(),
+            Mood::Bored if can_sit && pick > 0.85 => self.start_sit(),
             Mood::Cheerful if self.traits.howls && pick < 0.15 => self.start_howl(w),
             Mood::Cheerful if pick < 0.45 => self.start_twirl(w.scale),
             Mood::Cheerful => self.start_hum(),
@@ -122,6 +126,33 @@ impl Pet {
         self.say(Sound::Hum);
         let len = self.rng.range(4.0, 6.0);
         self.set(State::Hum, len);
+    }
+
+    /// The taskbar edge makes a good bench, for pets with legs to dangle.
+    pub(super) fn can_sit(&self, w: &World) -> bool {
+        w.peek && !self.traits.flies && !self.traits.float
+    }
+
+    pub(super) fn start_sit(&mut self) {
+        let len = self.rng.range(7.0, 15.0);
+        self.squash(0.2);
+        self.set(State::Sit, len);
+    }
+
+    /// How far the pet hangs over the edge and where its feet are, for the
+    /// sitting pose. Eases down onto the edge and back up again.
+    pub(super) fn perch(&self) -> (f32, f32) {
+        if !matches!(self.state, State::Sit | State::Fish) {
+            return (0.0, 0.0);
+        }
+        let s = self.scale;
+        let into = (self.state_t / 0.35).min(1.0);
+        let out = ((self.state_len - self.state_t) / 0.3).clamp(0.0, 1.0);
+        let down = (4.0 * into.min(out)).round() * s;
+        // swings for a few seconds, rests, swings again
+        let swinging = (self.state_t % 5.0) < 3.0 && into >= 1.0 && out >= 1.0 && (self.state == State::Sit || self.step == 1);
+        let kick = if swinging { ((self.t * 4.5).sin() * 1.4).round() * s } else { 0.0 };
+        (down, kick)
     }
 
     pub(super) fn start_read(&mut self, s: f32) {
@@ -190,6 +221,15 @@ impl Pet {
                     }
                 }
             }
+            State::Sit => {
+                // the odd hummed note while it sits and watches the world go by
+                if self.in_step() > 4.0 {
+                    self.next_step();
+                    if self.mood == Mood::Content && self.rng.chance(0.5) {
+                        self.note(s);
+                    }
+                }
+            }
             State::Read => {
                 if self.in_step() > 3.0 {
                     self.next_step();
@@ -221,6 +261,8 @@ impl Pet {
             match self.state {
                 State::Huff => self.grump = (self.grump - 0.3).max(0.0),
                 State::Hiccup => self.hiccups = 0,
+                // back up onto its feet with a little hop
+                State::Sit => self.hop(0.3),
                 _ => {}
             }
             self.fx.retain(|f| f.kind != FxKind::Book);

@@ -405,6 +405,74 @@ impl Pet {
         }
     }
 
+    // ---- fishing off the taskbar ------------------------------------------------------
+
+    pub(super) fn start_fish(&mut self) {
+        let len = self.rng.range(14.0, 22.0);
+        self.set(State::Fish, len);
+        self.react_t = 0.8;
+    }
+
+    /// Sit down, cast, wait, a nibble, and then either a fish or a shrug.
+    pub(super) fn fish_step(&mut self, w: &World) {
+        let s = w.scale;
+        match self.step {
+            // settled on the edge, out goes the line
+            0 if self.react_t <= 0.0 => {
+                self.spawn(FxKind::Rod, 0.0, 0.0, 0.0, 0.0, self.state_len);
+                self.say(Sound::Whee);
+                self.squash(-0.1);
+                self.react_t = self.rng.range(3.0, 6.0);
+                self.next_step();
+            }
+            // waiting, feet swinging
+            1 if self.react_t <= 0.0 => {
+                for f in self.fx.iter_mut().filter(|f| f.kind == FxKind::Rod) {
+                    f.kind = FxKind::RodBite;
+                }
+                self.say(Sound::Gasp);
+                self.react_t = 1.3;
+                self.next_step();
+            }
+            2 if self.react_t <= 0.0 => {
+                for f in self.fx.iter_mut().filter(|f| f.kind == FxKind::RodBite) {
+                    f.kind = FxKind::Rod;
+                }
+                let dir = if self.facing_right { 1.0 } else { -1.0 };
+                let tip = dir * (self.width(s) * 0.2 + 10.0 * s);
+                if self.rng.chance(0.65) {
+                    // out it comes, flapping, and goes straight back in
+                    self.spawn(FxKind::Fish, tip, -self.height(s) + 4.0 * s, -dir * 8.0 * s, 26.0 * s, 1.1);
+                    self.spawn(FxKind::Sparkle, tip, -self.height(s) + 6.0 * s, 0.0, 10.0 * s, 0.7);
+                    self.say(Sound::Cheer);
+                    self.hop(0.25);
+                    self.happiness = (self.happiness + 5.0).min(100.0);
+                    self.react_t = 1.6;
+                    self.step = 3;
+                } else {
+                    // got away
+                    self.spawn(FxKind::Puff, tip, -self.height(s) + 3.0 * s, 0.0, 4.0 * s, 0.5);
+                    self.say(Sound::Sigh);
+                    self.react_t = self.rng.range(3.0, 5.0);
+                    self.step = 1;
+                }
+            }
+            3 if self.react_t <= 0.0 => {
+                self.heart(s);
+                self.flair();
+                self.set(State::Happy, 1.2);
+                return;
+            }
+            _ => {}
+        }
+        // the rod can be knocked away by a drag or a state change, so look again here
+        let rod_out = self.fx.iter().any(|f| matches!(f.kind, FxKind::Rod | FxKind::RodBite));
+        if self.state_t > self.state_len || (self.step > 0 && !rod_out) {
+            self.hop(0.3);
+            self.set(State::Idle, 1.0);
+        }
+    }
+
     // ---- drawing ----------------------------------------------------------------
 
     /// Running after the ball or the plane, so the pose walks and the pet
@@ -428,6 +496,9 @@ impl Pet {
             State::Rope if self.y > 0.0 => "happy",
             State::Blocks if self.step == 2 && self.in_step() > 0.4 => "happy",
             State::Blocks if self.step == 0 && self.react_t > 0.6 => "work",
+            // a tug on the line pulls them about like being dragged
+            State::Fish if self.step == 2 => "drag",
+            State::Fish if self.step == 3 => "happy",
             State::Tea if self.step == 3 && self.in_step() < 0.8 => "happy",
             State::Tea if self.step > 0 && self.step != 3 && self.in_step() < 0.6 => "blink",
             _ => blink,
@@ -448,6 +519,8 @@ impl Pet {
             match (state, f.kind) {
                 (State::Rope, FxKind::Rope) => (f.x, f.y) = (0.0, -h),
                 (State::Tea, FxKind::Cup) => (f.x, f.y) = (paw, -h * 0.45 + sip),
+                // handle in the paw, line down over the edge
+                (State::Fish, FxKind::Rod | FxKind::RodBite) => (f.x, f.y) = (paw + paw.signum() * 5.0 * s, -h),
                 (State::Kick, FxKind::Ball) => (f.x, f.y) = (ball_x, -h - lift),
                 (State::Plane, FxKind::Plane) if step == 0 => (f.x, f.y) = (dir * half * 0.4, -h * 0.4),
                 (State::Plane, FxKind::Plane) => {

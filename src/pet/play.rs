@@ -171,7 +171,9 @@ impl Pet {
                 | FxKind::Mute
                 | FxKind::Letter
                 | FxKind::Card
-                | FxKind::Rope => f.life = f.life.min(f.age + 0.3),
+                | FxKind::Rope
+                | FxKind::Rod
+                | FxKind::RodBite => f.life = f.life.min(f.age + 0.3),
                 FxKind::Abacus | FxKind::Camera | FxKind::Bag => f.life = f.life.min(f.age + 0.5),
                 FxKind::Block | FxKind::BlockB => f.life = f.life.min(f.age + 0.6),
                 FxKind::Easel | FxKind::Sprout | FxKind::Bud => f.life = f.life.min(f.age + 0.5),
@@ -206,7 +208,7 @@ impl Pet {
                     (f.vx, f.vy) = (0.0, 0.0);
                 }
             }
-            State::Kick | State::Plane | State::Rope | State::Blocks | State::Tea => self.move_hobby_toys(s),
+            State::Kick | State::Plane | State::Rope | State::Blocks | State::Tea | State::Fish => self.move_hobby_toys(s),
             _ => self.move_props(s),
         }
     }
@@ -444,6 +446,8 @@ impl Pet {
                 self.start_blocks(s);
             } else if pick < 0.93 {
                 self.start_tea(s);
+            } else if pick < 0.97 && self.can_sit(w) {
+                self.start_fish();
             } else {
                 self.look_around(true);
             }
@@ -465,6 +469,7 @@ impl Pet {
             7 if lively => self.start_rope(),
             7 | 9 => self.start_tea(s),
             8 => self.start_blocks(s),
+            10 if self.can_sit(w) => self.start_fish(),
             _ => self.look_around(true),
         }
     }
