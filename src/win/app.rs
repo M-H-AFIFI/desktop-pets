@@ -22,7 +22,7 @@ use super::dib::Dib;
 use super::util::{self, wide};
 use super::{popup, settings, sfx, theme, tray, trayicon, update};
 use crate::activity::{Activity, Tool, ToolState};
-use crate::config::{Behavior, Config, Saved};
+use crate::config::{Behavior, Config, Saved, FOCUS_MINUTES};
 use crate::draw::Look;
 use crate::music::Groove;
 use crate::pet::{Pet, World};
@@ -73,6 +73,10 @@ const CMD_UPDATE: usize = 2003;
 const CMD_QUIT: usize = 2004;
 const CMD_CALL: usize = 2005;
 const CMD_PLAY: usize = 2006;
+const CMD_MUTE: usize = 2007;
+const CMD_FOCUS: usize = 2008;
+/// After a focus session the pets celebrate for this long, in seconds.
+const FOCUS_CHEER: f64 = 5.0;
 
 #[derive(Clone, PartialEq)]
 pub enum UpdateState {
@@ -193,6 +197,10 @@ pub struct App {
     tag: Option<Tag>,
     /// what the tray tooltip says right now
     tip_shown: String,
+    /// when the focus session ends, in `now()` seconds
+    focus_end: Option<f64>,
+    /// the pets celebrate a finished session until this time
+    focus_cheer: f64,
 }
 
 /// A game of tag between two pets, found by their ids.
@@ -308,6 +316,8 @@ pub fn run() {
             tag_soon: None,
             tag: None,
             tip_shown: String::new(),
+            focus_end: None,
+            focus_cheer: 0.0,
             popup: None,
             popup_due: None,
             popup_shown: false,
@@ -389,6 +399,8 @@ impl App {
     pub fn tip(&self) -> String {
         if self.paused {
             "Desktop Pets (paused)".into()
+        } else if let Some(min) = self.focus_minutes_left() {
+            format!("Desktop Pets: focusing, {min} min to go")
         } else if let UpdateState::Available { tag, .. } | UpdateState::DownloadFailed { tag, .. } = &self.update {
             format!("Desktop Pets: {tag} is available")
         } else if let UpdateState::Downloading { tag, pct, .. } = &self.update {
@@ -427,6 +439,13 @@ impl App {
     }
 
     fn tool_state_for(&self, id: &str, now: f64) -> ToolState {
+        // during a focus session everyone gets to work with you
+        if self.focus_end.is_some_and(|end| now < end) {
+            return ToolState::Busy;
+        }
+        if now < self.focus_cheer {
+            return ToolState::Done;
+        }
         Tool::ALL.iter().filter(|&&t| self.tool_pet(t) == id).map(|&t| self.activity.state(t, now)).max().unwrap_or(ToolState::Idle)
     }
 
@@ -813,7 +832,7 @@ impl App {
 
     /// Plays what the pets want to say this frame, if sounds are on.
     fn speak(&mut self, now: f64) {
-        let volume = self.cfg.volume();
+        let volume = if self.focus_end.is_some() { 0.0 } else { self.cfg.volume() };
         for i in 0..self.pets.len() {
             let said = std::mem::take(&mut self.pets[i].pet.sounds);
             if volume <= 0.0 {
@@ -924,6 +943,9 @@ impl App {
     }
 
     fn slow_tick(&mut self, now: f64) {
+        if self.focus_end.is_some_and(|end| now >= end) {
+            self.end_focus(true);
+        }
         // moods change slowly, so the tooltip only needs a look now and then
         let tip = self.tip();
         if tip != self.tip_shown {
@@ -1005,6 +1027,10 @@ impl App {
     }
 
     fn break_reminder(&mut self, dt: f32) {
+        // a focus session has its own ending, so the reminder waits
+        if self.focus_end.is_some() {
+            return;
+        }
         if self.cfg.break_minutes == 0 {
             self.break_t = 0.0;
             return;
@@ -1078,6 +1104,42 @@ impl App {
 
     pub fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
+        tray::set_tip(self.host, &self.tip());
+    }
+
+    pub fn set_muted(&mut self, muted: bool) {
+        self.cfg.sounds = !muted;
+        self.save_config();
+        if muted {
+            self.sfx.stop();
+        } else {
+            self.preview_sound();
+        }
+    }
+
+    /// Whole minutes left in the focus session, rounded up.
+    pub fn focus_minutes_left(&self) -> Option<u32> {
+        let left = self.focus_end? - self.now();
+        Some((left / 60.0).ceil().max(1.0) as u32)
+    }
+
+    pub fn start_focus(&mut self) {
+        self.focus_end = Some(self.now() + FOCUS_MINUTES * 60.0);
+        self.focus_cheer = 0.0;
+        self.sfx.stop();
+        tray::set_tip(self.host, &self.tip());
+    }
+
+    /// Ends the session early, or `finished` when the time is up.
+    pub fn end_focus(&mut self, finished: bool) {
+        if self.focus_end.take().is_none() {
+            return;
+        }
+        if finished {
+            self.focus_cheer = self.now() + FOCUS_CHEER;
+            tray::balloon(self.host, "Focus session done", "25 minutes, nicely done. Have a stretch before the next one.");
+            self.balloon = Balloon::Break;
+        }
         tray::set_tip(self.host, &self.tip());
     }
 
@@ -1238,7 +1300,16 @@ pub fn show_menu() {
         let none = if a.pets.is_empty() || a.paused { MF_GRAYED } else { 0 };
         append(menu, MF_STRING | none, CMD_CALL, "Call them over");
         append(menu, MF_STRING | none, CMD_PLAY, "Play time");
-        append(menu, MF_STRING, CMD_PAUSE, if a.paused { "Resume" } else { "Pause" });
+
+        append(menu, MF_SEPARATOR, 0, "");
+        match a.focus_minutes_left() {
+            Some(min) => append(menu, MF_STRING, CMD_FOCUS, &format!("Stop focusing ({min} min left)")),
+            None => append(menu, MF_STRING, CMD_FOCUS, "Focus for 25 minutes"),
+        }
+        append(menu, MF_STRING | if a.cfg.sounds { 0 } else { MF_CHECKED }, CMD_MUTE, "Mute sounds");
+        append(menu, MF_STRING | if a.paused { MF_CHECKED } else { 0 }, CMD_PAUSE, "Pause");
+
+        append(menu, MF_SEPARATOR, 0, "");
         append(menu, MF_STRING, CMD_SETTINGS, "Settings…");
         match &a.update {
             UpdateState::Available { tag, .. } | UpdateState::DownloadFailed { tag, .. } => {
@@ -1271,6 +1342,17 @@ pub fn show_menu() {
         CMD_PAUSE => {
             let p = !a.paused;
             a.set_paused(p);
+        }
+        CMD_MUTE => {
+            let muted = a.cfg.sounds;
+            a.set_muted(muted);
+        }
+        CMD_FOCUS => {
+            if a.focus_end.is_some() {
+                a.end_focus(false);
+            } else {
+                a.start_focus();
+            }
         }
         CMD_SETTINGS => settings::open(a),
         CMD_UPDATE => {

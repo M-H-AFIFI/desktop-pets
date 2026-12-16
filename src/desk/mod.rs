@@ -10,7 +10,7 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use crate::activity::{json_field, Activity, Tool, ToolState};
-use crate::config::{Behavior, Config, Saved, BREAK_CHOICES, SIZE_MAX, SIZE_MIN, VOLUMES};
+use crate::config::{Behavior, Config, Saved, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN, VOLUMES};
 use crate::draw::Look;
 use crate::pet::{Pet, World};
 use crate::raster::Canvas;
@@ -73,6 +73,8 @@ pub enum Cmd {
     Does(usize),
     Size(u32),
     Sounds,
+    Mute,
+    Focus,
     Volume(usize),
     Break(u32),
     Treat,
@@ -185,6 +187,10 @@ struct App<B: Backend> {
     popup_shown: bool,
     inbox: Receiver<String>,
     paused: bool,
+    /// When the focus session ends, in `now()` seconds.
+    focus_end: Option<f64>,
+    /// The pets celebrate a finished session until this time.
+    focus_cheer: f64,
     hidden: bool,
     quit: bool,
     start: Instant,
@@ -315,6 +321,8 @@ impl<B: Backend> App<B> {
             install: None,
             inbox,
             paused: false,
+            focus_end: None,
+            focus_cheer: 0.0,
             hidden: false,
             quit: false,
             start: Instant::now(),
@@ -415,6 +423,9 @@ impl<B: Backend> App<B> {
     fn tip(&self) -> String {
         if self.paused {
             "Desktop Pets (paused)".into()
+        } else if let Some(end) = self.focus_end {
+            let min = ((end - self.now()) / 60.0).ceil().max(1.0);
+            format!("Desktop Pets: focusing, {min} min to go")
         } else if let UpdateState::Available { tag, .. } = &self.update {
             format!("Desktop Pets: {tag} is available")
         } else if let UpdateState::Installing { tag, .. } = &self.update {
@@ -430,6 +441,13 @@ impl<B: Backend> App<B> {
     }
 
     fn tool_state_for(&self, id: &str, now: f64) -> ToolState {
+        // during a focus session everyone gets to work with you
+        if self.focus_end.is_some_and(|end| now < end) {
+            return ToolState::Busy;
+        }
+        if now < self.focus_cheer {
+            return ToolState::Done;
+        }
         Tool::ALL.iter().filter(|&&t| self.cfg.tool_pet(t) == id).map(|&t| self.activity.state(t, now)).max().unwrap_or(ToolState::Idle)
     }
 
@@ -540,6 +558,25 @@ impl<B: Backend> App<B> {
 
     fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
+        self.menu_dirty = true;
+    }
+
+    fn start_focus(&mut self) {
+        self.focus_end = Some(self.now() + FOCUS_MINUTES * 60.0);
+        self.focus_cheer = 0.0;
+        self.sfx.stop();
+        self.menu_dirty = true;
+    }
+
+    /// Ends the session early, or `finished` when the time is up.
+    fn end_focus(&mut self, finished: bool) {
+        if self.focus_end.take().is_none() {
+            return;
+        }
+        if finished {
+            self.focus_cheer = self.now() + 5.0;
+            sys::notify("Focus session done", "25 minutes, nicely done. Have a stretch before the next one.");
+        }
         self.menu_dirty = true;
     }
 
@@ -848,7 +885,7 @@ impl<B: Backend> App<B> {
     }
 
     fn speak(&mut self, now: f64) {
-        let volume = self.cfg.volume();
+        let volume = if self.focus_end.is_some() { 0.0 } else { self.cfg.volume() };
         for i in 0..self.pets.len() {
             let said = std::mem::take(&mut self.pets[i].pet.sounds);
             if volume <= 0.0 {
@@ -922,6 +959,9 @@ impl<B: Backend> App<B> {
     }
 
     fn slow_tick(&mut self, now: f64) {
+        if self.focus_end.is_some_and(|end| now >= end) {
+            self.end_focus(true);
+        }
         let busy = self.cfg.hide_in_fullscreen && self.sys.fullscreen();
         self.set_hidden(busy);
         self.look_at_apps();
@@ -990,6 +1030,10 @@ impl<B: Backend> App<B> {
     }
 
     fn break_reminder(&mut self, dt: f32) {
+        // a focus session has its own ending, so the reminder waits
+        if self.focus_end.is_some() {
+            return;
+        }
         if self.cfg.break_minutes == 0 {
             self.break_t = 0.0;
             return;
@@ -1215,6 +1259,22 @@ impl<B: Backend> App<B> {
                     self.sfx.stop();
                 }
             }
+            Cmd::Mute => {
+                self.cfg.sounds = !self.cfg.sounds;
+                self.save_config();
+                if self.cfg.sounds {
+                    self.preview_sound();
+                } else {
+                    self.sfx.stop();
+                }
+            }
+            Cmd::Focus => {
+                if self.focus_end.is_some() {
+                    self.end_focus(false);
+                } else {
+                    self.start_focus();
+                }
+            }
             Cmd::Volume(v) => {
                 self.cfg.sound_volume = v.min(VOLUMES.len() - 1);
                 self.cfg.sounds = true;
@@ -1318,7 +1378,12 @@ impl<B: Backend> App<B> {
         items.push(Item::Action("Give everyone a treat".into(), Some(Cmd::Treat)));
         items.push(Item::Action("Call them over".into(), (!none).then_some(Cmd::Call)));
         items.push(Item::Action("Play time".into(), (!none).then_some(Cmd::Play)));
-        items.push(Item::Action(if self.paused { "Resume".into() } else { "Pause".into() }, Some(Cmd::Pause)));
+
+        items.push(Item::Sep);
+        let focus = if self.focus_end.is_some() { "Stop focusing" } else { "Focus for 25 minutes" };
+        items.push(Item::Action(focus.into(), Some(Cmd::Focus)));
+        items.push(check("Mute sounds", !self.cfg.sounds, Cmd::Mute));
+        items.push(check("Pause", self.paused, Cmd::Pause));
 
         items.push(Item::Sep);
         let mut options = vec![

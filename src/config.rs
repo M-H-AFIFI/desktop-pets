@@ -164,6 +164,8 @@ pub fn default_tool_pet(tool: Tool) -> &'static str {
 pub const SIZE_MIN: u32 = 2;
 pub const SIZE_MAX: u32 = 6;
 pub const BREAK_CHOICES: [u32; 4] = [0, 30, 45, 60];
+/// How long a focus session from the tray lasts, in minutes.
+pub const FOCUS_MINUTES: f64 = 25.0;
 /// Pet sound volumes: the name in the settings file and how loud it plays.
 pub const VOLUMES: [(&str, f32); 3] = [("quiet", 0.3), ("medium", 0.6), ("loud", 1.0)];
 
