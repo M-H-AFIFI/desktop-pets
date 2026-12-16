@@ -156,6 +156,8 @@ pub enum Voice {
     Zoom,
     /// A wet, wiggly gloop from somewhere under the sea.
     Gloop,
+    /// A bright, bubbly little giggle.
+    Giggle,
 }
 
 #[derive(Clone, Copy)]
@@ -187,7 +189,7 @@ struct Shape {
 }
 
 impl Voice {
-    pub const ALL: [Voice; 30] = [
+    pub const ALL: [Voice; 31] = [
         Voice::Plain,
         Voice::Purr,
         Voice::Meow,
@@ -218,6 +220,7 @@ impl Voice {
         Voice::Chime,
         Voice::Zoom,
         Voice::Gloop,
+        Voice::Giggle,
     ];
 
     /// The name used in pet files, as in `voice purr`.
@@ -253,6 +256,7 @@ impl Voice {
             Voice::Chime => "chime",
             Voice::Zoom => "zoom",
             Voice::Gloop => "gloop",
+            Voice::Giggle => "giggle",
         }
     }
 
@@ -293,6 +297,7 @@ impl Voice {
             Voice::Chime => Shape { pitch: 1.6, timbre: Timbre::Hollow, vib: (7.0, 0.015), bend: 0.05, ..base },
             Voice::Zoom => Shape { pitch: 1.2, timbre: Timbre::Saw, breath: (0.12, 0.3), bend: -0.6, ..base },
             Voice::Gloop => Shape { pitch: 0.78, timbre: Timbre::Sine, vib: (9.0, 0.06), breath: (0.06, 0.8), bend: 0.45, ..base },
+            Voice::Giggle => Shape { pitch: 1.4, timbre: Timbre::Sine, trem: (15.0, 0.4), vib: (6.0, 0.02), bend: 0.2, ..base },
         }
     }
 }

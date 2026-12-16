@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.6.0] - 2026-12-16
 
-A calmer Settings window, five new pets, more for them to do around your desktop, and a couple of things you can now do straight from the tray.
+A calmer Settings window, six new pets, more for them to do around your desktop, and a couple of things you can now do straight from the tray.
 
 ### Added
 
@@ -17,6 +17,7 @@ A calmer Settings window, five new pets, more for them to do around your desktop
 - Praline, a lamb who runs a little café. She pours tea for anyone who sits still and hums while she bakes.
 - Comet, a cheetah cub in a red scarf who doesn't walk anywhere if running is an option.
 - Squiggle, an octopus in a bowler hat who waves with whichever arm is free.
+- Mallow, a girl in a pink raincoat, and Dot, the little chick who goes everywhere with her. Dot copies whatever Mallow does, naps when she reads and flaps along when you pick her up. When she's happy she jumps in a puddle and giggles.
 - Pets sit on the edge of the taskbar now, legs hanging over, and sometimes cast a fishing line off it and wait for a bite.
 - Climb onto windows: a happy pet sometimes jumps up onto the top of the window you're using and sits there for a while. Move the window and it rides along, close it and the pet drops back down. Turn it off under Activities. Works on Windows, macOS and Linux with X11.
 - If you have more than one screen, pick where the pets live: your main screen, a particular one, or spread them out so each pet gets its own. It's in the tray menu and in Settings → General, and only shows up when there's a second screen.
@@ -24,7 +25,7 @@ A calmer Settings window, five new pets, more for them to do around your desktop
 - **Mute sounds** in the tray menu, on Windows, Linux and macOS. One click and the pets go quiet; click it again to undo.
 - Focus sessions. **Focus for 25 minutes** in the tray menu or the Settings sidebar sends every pet to its laptop. They stay quiet and hold off on break reminders, the tray tooltip shows the minutes left, and when the time's up they celebrate and you get a notification. Start it again to stop early.
 - A **Surprise me** tile on the Pets page that brings out a pet that's at home.
-- New voices for the new pets: a squeaky quack, a slow sleepy drawl, a teacup chime, a quick zip and a bubbly gloop.
+- New voices for the new pets: a squeaky quack, a slow sleepy drawl, a teacup chime, a quick zip, a bubbly gloop and a giggle.
 
 ### Changed
 

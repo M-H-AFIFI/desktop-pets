@@ -374,7 +374,7 @@ impl Config {
              #                    mochi, ember, bolt, pip, biscuit, nori, moss,\n\
              #                    clover, bao, fig, pebble, bramble, sesame,\n\
              #                    olive, lumi, puddle, lazlo, praline,\n\
-             #                    comet, squiggle\n\
+             #                    comet, squiggle, mallow\n\
              # claude, codex, antigravity, opencode, hermes\n\
              #                    pet that works while that coding tool works (or none)\n\
              # size               {SIZE_MIN} to {SIZE_MAX}\n\

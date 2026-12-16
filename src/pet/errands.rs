@@ -410,6 +410,15 @@ impl Pet {
                 self.squash(0.3);
                 self.say(Sound::Pop);
             }
+            // Mallow jumps in a puddle, splashing both ways, and Dot loves it
+            Voice::Giggle => {
+                for side in [-1.0, 1.0] {
+                    self.spawn(FxKind::Puff, side * 5.0 * s, -h * 0.95, side * 14.0 * s, 4.0 * s, 0.45);
+                }
+                self.spawn(FxKind::Heart, dir * 6.0 * s, -h * 0.4, 0.0, 6.0 * s, 1.0);
+                self.hop(0.5);
+                self.say(Sound::Giggle);
+            }
             Voice::Plain => {
                 self.spawn(FxKind::Star, 0.0, 3.0 * s, 0.0, 10.0 * s, 1.0);
                 self.say(Sound::Cheer);
