@@ -386,6 +386,30 @@ impl Pet {
                 self.spawn(FxKind::Sparkle, 0.0, 2.0 * s, 0.0, 3.0 * s, 1.2);
                 self.say(Sound::Scribble);
             }
+            // Praline sets down a fresh cup, steam and all
+            Voice::Chime => {
+                self.spawn(FxKind::Steam, dir * 5.0 * s, 1.0 * s, 0.0, 5.0 * s, 0.9);
+                self.spawn(FxKind::Heart, -dir * 4.0 * s, 2.0 * s, 0.0, 6.0 * s, 1.0);
+                self.say(Sound::Sip);
+            }
+            // Comet does a lap of nothing and leaves a trail of dust
+            Voice::Zoom => {
+                for i in 0..3 {
+                    let x = -dir * (4.0 + i as f32 * 4.0) * s;
+                    self.spawn(FxKind::Puff, x, -h * 0.9, -dir * 6.0 * s, 1.0 * s, 0.35 + i as f32 * 0.1);
+                }
+                self.hop(0.6);
+                self.say(Sound::Whee);
+            }
+            // Squiggle blows a few bubbles from somewhere
+            Voice::Gloop => {
+                for i in 0..3 {
+                    let x = (i as f32 - 1.0) * 4.0 * s;
+                    self.spawn(FxKind::Soap, x, 2.0 * s, x * 0.3, 5.0 * s + i as f32 * s, 1.1);
+                }
+                self.squash(0.3);
+                self.say(Sound::Pop);
+            }
             Voice::Plain => {
                 self.spawn(FxKind::Star, 0.0, 3.0 * s, 0.0, 10.0 * s, 1.0);
                 self.say(Sound::Cheer);
