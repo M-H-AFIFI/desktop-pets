@@ -93,13 +93,14 @@ pub enum Behavior {
     Cheer,
     WelcomeBack,
     Wander,
+    Climb,
     NightNaps,
     Chime,
 }
 
 impl Behavior {
     /// In the order the settings show them, two to a row.
-    pub const ALL: [Behavior; 13] = [
+    pub const ALL: [Behavior; 14] = [
         Behavior::Dance,
         Behavior::Apps,
         Behavior::Play,
@@ -113,6 +114,7 @@ impl Behavior {
         Behavior::Wander,
         Behavior::NightNaps,
         Behavior::Chime,
+        Behavior::Climb,
     ];
 
     /// Ringing the hour starts off, everything else starts on.
@@ -141,6 +143,7 @@ impl Behavior {
             Behavior::Peek => "hide_in_taskbar",
             Behavior::Taskbar => "notice_taskbar",
             Behavior::Chime => "ring_the_hour",
+            Behavior::Climb => "climb_on_windows",
         }
     }
 
@@ -159,6 +162,7 @@ impl Behavior {
             Behavior::Peek => "Hide in the taskbar",
             Behavior::Taskbar => "Notice the taskbar",
             Behavior::Chime => "Ring the hour",
+            Behavior::Climb => "Climb onto windows",
         }
     }
 
@@ -177,6 +181,7 @@ impl Behavior {
             Behavior::Peek => "Duck down behind the taskbar and pop up somewhere else",
             Behavior::Taskbar => "Jump at clicks nearby and look up when an app flashes",
             Behavior::Chime => "Walk over to the clock and ring a little bell on the hour",
+            Behavior::Climb => "Jump up and sit on the window you're using, and ride along if you move it",
         }
     }
 }
@@ -504,7 +509,7 @@ mod tests {
             check_updates: false,
             sounds: false,
             sound_volume: 2,
-            behaviors: [true, true, false, true, false, true, false, false, true, false, true, false, true],
+            behaviors: [true, true, false, true, false, true, false, false, true, false, true, false, true, false],
             screen: Screen::Number(1),
         };
         assert_eq!(Config::parse(&c.to_text(), &KNOWN), c);

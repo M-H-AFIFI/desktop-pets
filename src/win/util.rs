@@ -281,3 +281,66 @@ pub fn foreground_app() -> Option<(String, String)> {
         Some((path, title))
     }
 }
+
+/// Left, top and right of the window you're using, in screen pixels, when
+/// it's an ordinary window a pet could sit on. Maximised, minimised,
+/// fullscreen, the desktop and the taskbar don't count. The outer `None`
+/// means one of our own windows is in front (settings, the tray menu), which
+/// shouldn't knock anyone off. Only the position is looked at.
+pub fn front_window() -> Option<Option<(i32, i32, i32)>> {
+    let mut ours = false;
+    let found = front_window_inner(&mut ours);
+    (!ours).then_some(found)
+}
+
+fn front_window_inner(ours: &mut bool) -> Option<(i32, i32, i32)> {
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed,
+    };
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() || IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 || IsZoomed(hwnd) != 0 {
+            return None;
+        }
+        let mut class = [0u16; 64];
+        let n = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
+        let class = from_wide(&class[..n.max(0) as usize]);
+        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        *ours = pid == GetCurrentProcessId();
+        if pid == 0 || *ours {
+            return None;
+        }
+        // a cloaked window is on another virtual desktop or still opening
+        let mut cloaked = 0u32;
+        DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as *mut _, 4);
+        if cloaked != 0 {
+            return None;
+        }
+        // the frame bounds leave out the invisible resize border, so the
+        // pet sits on the edge you actually see
+        let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let size = std::mem::size_of::<RECT>() as u32;
+        if DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS as u32, &mut r as *mut RECT as *mut _, size) != 0 {
+            return None;
+        }
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi) == 0 {
+            return None;
+        }
+        let work = mi.rcWork;
+        let fills = r.left <= work.left && r.right >= work.right && r.top <= work.top && r.bottom >= work.bottom;
+        // the top edge has to be on screen with room above it for a pet
+        if fills || r.top <= work.top + 40 || r.right - r.left < 120 {
+            return None;
+        }
+        Some((r.left, r.top, r.right))
+    }
+}

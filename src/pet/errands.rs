@@ -444,6 +444,7 @@ mod tests {
             click: None,
             scene,
             winter: false,
+            ledge: None,
         }
     }
 

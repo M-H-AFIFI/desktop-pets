@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use crate::activity::{json_field, Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Display, Saved, Screen, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN, VOLUMES};
 use crate::draw::Look;
-use crate::pet::{Pet, World};
+use crate::pet::{Ledge, Pet, State, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
 use crate::scene::{self, Scene};
@@ -123,6 +123,12 @@ pub trait Backend {
     /// The program and window title in front, or `None` for the desktop and
     /// our own windows.
     fn foreground_app(&mut self) -> Option<(String, String)>;
+    /// Left, top and right of the window you're using, for the pets to sit
+    /// on. The outer `None` means one of our own windows is in front, which
+    /// changes nothing. Only the position is ever looked at.
+    fn front_window(&mut self) -> Option<Option<(i32, i32, i32)>> {
+        Some(None)
+    }
     fn fullscreen(&mut self) -> bool;
     /// A window started asking for attention since the last call.
     fn attention(&mut self) -> bool;
@@ -214,6 +220,8 @@ struct App<B: Backend> {
     active_t: f32,
     notice_t: f32,
     scene: Scene,
+    /// The window you're using, for the pets to climb on: left, top, right.
+    front: Option<(i32, i32, i32)>,
     chimed: Option<u16>,
     tag_soon: Option<(String, String, f32)>,
     tag: Option<Tag>,
@@ -350,6 +358,7 @@ impl<B: Backend> App<B> {
             active_t: 0.0,
             notice_t: 0.0,
             scene: Scene::None,
+            front: None,
             chimed: Some(sys::local_time().0),
             tag_soon: None,
             tag: None,
@@ -659,6 +668,10 @@ impl<B: Backend> App<B> {
         let peek = self.cfg.does(Behavior::Peek);
         let taskbar = self.cfg.does(Behavior::Taskbar);
         self.notice_t = (self.notice_t - dt).max(0.0);
+        // only watched closely while someone is up there or on the way
+        if self.pets.iter().any(|p| p.pet.state == State::Climb) {
+            self.look_at_front_window();
+        }
         for i in 0..self.pets.len() {
             let tool = self.tool_state_for(&self.pets[i].pet.id.clone(), now);
             if self.pets[i].dragging {
@@ -670,6 +683,10 @@ impl<B: Backend> App<B> {
             }
             let p = &mut self.pets[i];
             let hovered = p.canvas.alpha_at(cursor.x - p.pos.0, cursor.y - p.pos.1) > 0;
+            let ledge = self.front.and_then(|(l, t, r)| {
+                let f = &p.floor;
+                Ledge::of_window(l as f32, t as f32, r as f32, (f.left, f.right, f.y), f.scale)
+            });
             let world = World {
                 dt,
                 scale: p.floor.scale,
@@ -690,6 +707,7 @@ impl<B: Backend> App<B> {
                 click: clicked.then_some((cursor.x as f32, p.floor.y - cursor.y as f32)),
                 scene: self.scene,
                 winter,
+                ledge,
             };
             p.pet.tick(&world);
             let keep = hovered || p.press.is_some() || p.dragging;
@@ -991,10 +1009,19 @@ impl<B: Backend> App<B> {
         }
     }
 
+    fn look_at_front_window(&mut self) {
+        if !self.cfg.does(Behavior::Climb) {
+            self.front = None;
+        } else if let Some(front) = self.sys.front_window() {
+            self.front = front;
+        }
+    }
+
     fn slow_tick(&mut self, now: f64) {
         if self.focus_end.is_some_and(|end| now >= end) {
             self.end_focus(true);
         }
+        self.look_at_front_window();
         let busy = self.cfg.hide_in_fullscreen && self.sys.fullscreen();
         self.set_hidden(busy);
         self.look_at_apps();

@@ -25,7 +25,7 @@ use crate::activity::{Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Display, Saved, Screen, FOCUS_MINUTES};
 use crate::draw::Look;
 use crate::music::Groove;
-use crate::pet::{Pet, World};
+use crate::pet::{Ledge, Pet, State, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
 use crate::scene::{self, Scene};
@@ -190,6 +190,8 @@ pub struct App {
     notice_t: f32,
     /// What kind of app you're using, looked at every slow tick.
     scene: Scene,
+    /// The window you're using, for the pets to climb on: left, top, right.
+    front: Option<(i32, i32, i32)>,
     /// the left mouse button was down last frame
     mouse_down: bool,
     /// the hour the bell last rang for
@@ -313,6 +315,7 @@ pub fn run() {
             tray_icon: trayicon::TrayIcon::new(),
             notice_t: 0.0,
             scene: Scene::None,
+            front: None,
             mouse_down: false,
             chimed: Some(util::local_time().0),
             tag_soon: None,
@@ -682,6 +685,10 @@ impl App {
         let taskbar = self.cfg.does(Behavior::Taskbar);
         let clicked = self.clicked_elsewhere(cursor);
         self.notice_t = (self.notice_t - dt).max(0.0);
+        // only watched closely while someone is up there or on the way
+        if self.pets.iter().any(|p| p.pet.state == State::Climb) {
+            self.look_at_front_window();
+        }
         for i in 0..self.pets.len() {
             let tool = self.tool_state_for(&self.pets[i].pet.id.clone(), now);
             let size = self.cfg.size;
@@ -692,6 +699,10 @@ impl App {
                 p.pet.drag_to(at, dt);
             }
             let hovered = p.canvas.alpha_at(cursor.x - p.pos.0, cursor.y - p.pos.1) > 0;
+            let ledge = self.front.and_then(|(l, t, r)| {
+                let f = &p.floor;
+                Ledge::of_window(l as f32, t as f32, r as f32, (f.left, f.right, f.y), f.scale)
+            });
             let world = World {
                 dt,
                 scale: p.floor.scale,
@@ -712,6 +723,7 @@ impl App {
                 click: clicked.then_some((cursor.x as f32, p.floor.y - cursor.y as f32)),
                 scene: self.scene,
                 winter,
+                ledge,
             };
             p.pet.tick(&world);
             self.render(i);
@@ -985,10 +997,19 @@ impl App {
         }
     }
 
+    fn look_at_front_window(&mut self) {
+        if !self.cfg.does(Behavior::Climb) {
+            self.front = None;
+        } else if let Some(front) = util::front_window() {
+            self.front = front;
+        }
+    }
+
     fn slow_tick(&mut self, now: f64) {
         if self.focus_end.is_some_and(|end| now >= end) {
             self.end_focus(true);
         }
+        self.look_at_front_window();
         // moods change slowly, so the tooltip only needs a look now and then
         let tip = self.tip();
         if tip != self.tip_shown {

@@ -96,6 +96,17 @@ impl Pet {
     pub(super) fn mood_idle(&mut self, w: &World, pick: f32) {
         // the taskbar edge makes a good bench, for pets with legs to dangle
         let can_sit = self.can_sit(w);
+        // and the window you're on makes a better one, now and then
+        let climb = match self.mood {
+            Mood::Cheerful => (0.45..0.6).contains(&pick),
+            Mood::Content => (0.3..0.4).contains(&pick),
+            Mood::Bored => (0.75..0.85).contains(&pick),
+            _ => false,
+        };
+        if climb && self.can_climb(w) {
+            self.start_climb(w);
+            return;
+        }
         match self.mood {
             Mood::Content | Mood::Sleepy if can_sit && pick < 0.3 => self.start_sit(),
             Mood::Bored if can_sit && pick > 0.85 => self.start_sit(),
@@ -142,7 +153,8 @@ impl Pet {
     /// How far the pet hangs over the edge and where its feet are, for the
     /// sitting pose. Eases down onto the edge and back up again.
     pub(super) fn perch(&self) -> (f32, f32) {
-        if !matches!(self.state, State::Sit | State::Fish) {
+        let on_ledge = self.state == State::Climb && self.step == 1;
+        if !matches!(self.state, State::Sit | State::Fish) && !on_ledge {
             return (0.0, 0.0);
         }
         let s = self.scale;
@@ -150,7 +162,7 @@ impl Pet {
         let out = ((self.state_len - self.state_t) / 0.3).clamp(0.0, 1.0);
         let down = (4.0 * into.min(out)).round() * s;
         // swings for a few seconds, rests, swings again
-        let swinging = (self.state_t % 5.0) < 3.0 && into >= 1.0 && out >= 1.0 && (self.state == State::Sit || self.step == 1);
+        let swinging = (self.state_t % 5.0) < 3.0 && into >= 1.0 && out >= 1.0 && (self.state != State::Fish || self.step == 1);
         let kick = if swinging { ((self.t * 4.5).sin() * 1.4).round() * s } else { 0.0 };
         (down, kick)
     }
@@ -335,6 +347,7 @@ mod tests {
             click: None,
             scene: Scene::None,
             winter: false,
+            ledge: None,
         }
     }
 

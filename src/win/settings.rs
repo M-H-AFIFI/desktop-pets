@@ -849,8 +849,8 @@ fn draw_coding(ui: &mut Ui, a: &App, t: f32, top: f32, copied: Option<(Tool, Ins
 /// Activities, grouped by whether you set them off or the pets do.
 const WITH_YOU: [Behavior; 7] =
     [Behavior::Dance, Behavior::Apps, Behavior::Play, Behavior::Cheer, Behavior::WelcomeBack, Behavior::Taskbar, Behavior::Chime];
-const ON_THEIR_OWN: [Behavior; 6] =
-    [Behavior::Wander, Behavior::PlayAlone, Behavior::PlayTogether, Behavior::Greet, Behavior::Peek, Behavior::NightNaps];
+const ON_THEIR_OWN: [Behavior; 7] =
+    [Behavior::Wander, Behavior::Climb, Behavior::PlayAlone, Behavior::PlayTogether, Behavior::Greet, Behavior::Peek, Behavior::NightNaps];
 
 fn draw_activities(ui: &mut Ui, a: &App, top: f32) -> f32 {
     let pal = ui.pal;

@@ -13,6 +13,7 @@ use crate::sound::Sound;
 use crate::sprite::Traits;
 
 mod apps;
+mod climb;
 mod errands;
 mod hobbies;
 mod moods;
@@ -117,6 +118,8 @@ pub enum State {
     Sit,
     /// Sits on the taskbar edge with a rod and waits for a bite.
     Fish,
+    /// Jumps up onto the window you're using and sits on its top edge.
+    Climb,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -347,6 +350,29 @@ pub struct World {
     pub scene: Scene,
     /// December to February: snowflakes come out to play.
     pub winter: bool,
+    /// The top edge of the window you're using, if there's one to sit on.
+    pub ledge: Option<Ledge>,
+}
+
+/// The top edge of a window, in screen pixels, measured up from the pet's floor.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Ledge {
+    pub left: f32,
+    pub right: f32,
+    pub height: f32,
+}
+
+impl Ledge {
+    /// The top edge of a window at screen `left..right`, `top`, as seen from
+    /// a floor. Trimmed a little at the corners, which are often rounded,
+    /// and only the part that's over this floor counts.
+    pub fn of_window(left: f32, top: f32, right: f32, floor: (f32, f32, f32), scale: f32) -> Option<Ledge> {
+        let (floor_left, floor_right, floor_y) = floor;
+        let inset = 8.0 * scale;
+        let (l, r) = ((left + inset).max(floor_left), (right - inset).min(floor_right));
+        let height = floor_y - top;
+        (r - l > 0.0 && height > 0.0).then_some(Ledge { left: l, right: r, height })
+    }
 }
 
 /// Something to do once a walk gets where it was going.
@@ -497,6 +523,9 @@ pub struct Pet {
     pub sounds: Vec<Sound>,
     /// How high it was let go from, to pick the landing sound.
     dropped_from: f32,
+    /// Where along the window's edge it sat down, so it can ride along.
+    ledge_dx: f32,
+    climb_cooldown: f32,
     rng: Rng,
 }
 
@@ -595,6 +624,8 @@ impl Pet {
             fx: Vec::new(),
             sounds: Vec::new(),
             dropped_from: 0.0,
+            ledge_dx: 0.0,
+            climb_cooldown: rng.range(20.0, 60.0),
             rng,
         }
     }
@@ -933,6 +964,7 @@ impl Pet {
         self.break_t -= dt;
         self.treat_t -= dt;
         self.startle_cooldown -= dt;
+        self.climb_cooldown -= dt;
         // a point of happiness every three minutes
         self.happiness = (self.happiness - dt / 180.0).max(0.0);
         self.update_mood(w, dt);
@@ -985,6 +1017,7 @@ impl Pet {
             State::Stars => self.stars_step(w, dt),
             State::Roll => self.roll_step(w, dt),
             State::Twirl | State::Hum | State::Read | State::Sigh | State::Huff | State::Hiccup | State::Sit => self.mood_step(w),
+            State::Climb => self.climb_step(w),
             State::Howl => self.howl_step(w),
             State::Kick => self.kick_step(w, dt),
             State::Plane => self.plane_step(w, dt),
@@ -1253,6 +1286,10 @@ impl Pet {
         let (lo, hi) = (w.left + half, (w.right - half).max(w.left + half));
 
         if self.state == State::Drag {
+            return;
+        }
+        if self.state == State::Climb {
+            self.climb_physics(w, dt);
             return;
         }
         if self.state == State::Fall || self.y > 0.0 && self.state != State::Walk {
@@ -1540,6 +1577,7 @@ impl Pet {
             State::Work => "work",
             State::Trick | State::Giggle | State::Juggle => "happy",
             State::Dizzy => "blink",
+            State::Climb => self.climb_anim(),
             State::Peek | State::Look | State::Sit => {
                 if self.blink_t > 0.0 {
                     "blink"
@@ -1734,6 +1772,7 @@ mod tests {
             click: None,
             scene: Scene::None,
             winter: false,
+            ledge: None,
         }
     }
 
@@ -2234,6 +2273,45 @@ mod tests {
         assert_ne!(p.state, State::Fish);
         run(&mut p, &w, 1.0);
         assert!(!p.fx.iter().any(|f| matches!(f.kind, FxKind::Rod | FxKind::RodBite)));
+    }
+
+    #[test]
+    fn climbs_onto_a_window_and_rides_it() {
+        let mut p = pet();
+        let mut w = world(ToolState::Idle);
+        run(&mut p, &w, 1.0);
+        w.ledge = Some(Ledge { left: 600.0, right: 1300.0, height: 400.0 });
+        p.climb_cooldown = 0.0;
+        assert!(p.can_climb(&w));
+        p.start_climb(&w);
+        run(&mut p, &w, 2.0);
+        assert_eq!((p.state, p.step), (State::Climb, 1), "never made it up");
+        assert!((p.y - 400.0).abs() < 0.01);
+
+        // the window gets dragged 150px right and 50px down
+        let before = p.x;
+        w.ledge = Some(Ledge { left: 750.0, right: 1450.0, height: 350.0 });
+        p.tick(&w);
+        assert!((p.x - before - 150.0).abs() < 0.01);
+        assert!((p.y - 350.0).abs() < 0.01);
+
+        // and then it's closed
+        w.ledge = None;
+        run(&mut p, &w, 3.0);
+        assert_ne!(p.state, State::Climb);
+        assert_eq!(p.y, 0.0);
+    }
+
+    #[test]
+    fn leaves_small_windows_alone() {
+        let mut p = pet();
+        let mut w = world(ToolState::Idle);
+        run(&mut p, &w, 1.0);
+        p.climb_cooldown = 0.0;
+        w.ledge = Some(Ledge { left: 880.0, right: 920.0, height: 400.0 });
+        assert!(!p.can_climb(&w), "too narrow to sit on");
+        w.ledge = Some(Ledge { left: 600.0, right: 1300.0, height: 30.0 });
+        assert!(!p.can_climb(&w), "barely off the floor");
     }
 
     #[test]

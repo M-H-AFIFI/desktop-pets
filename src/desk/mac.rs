@@ -1,6 +1,7 @@
 //! macOS: see-through pet windows and a menu bar icon, straight on AppKit.
 
 use std::cell::RefCell;
+use std::ffi::c_void;
 use std::time::Duration;
 
 use objc2::rc::Retained;
@@ -11,10 +12,11 @@ use objc2_app_kit::{
     NSEventMask, NSImage, NSMenu, NSMenuItem, NSScreen, NSStatusBar, NSStatusItem, NSStatusWindowLevel, NSVariableStatusItemLength,
     NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
 };
-use objc2_core_foundation::{CFData, CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CFArray, CFData, CFDictionary, CFNumber, CFString, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
-    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGEventSource, CGEventSourceStateID, CGEventType, CGImage,
-    CGImageAlphaInfo, CGImageByteOrderInfo,
+    kCGNullWindowID, kCGWindowBounds, kCGWindowLayer, kCGWindowOwnerPID, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace,
+    CGDataProvider, CGEventSource, CGEventSourceStateID, CGEventType, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
+    CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption,
 };
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSString};
 use objc2_quartz_core::kCAFilterNearest;
@@ -319,6 +321,24 @@ impl Backend for Mac {
         Some((format!("{path}/{name}"), String::new()))
     }
 
+    fn front_window(&mut self) -> Option<Option<(i32, i32, i32)>> {
+        let Some(app) = NSWorkspace::sharedWorkspace().frontmostApplication() else { return Some(None) };
+        let pid = app.processIdentifier();
+        if pid as u32 == std::process::id() {
+            return None;
+        }
+        // just where the windows are: no titles, so no screen recording permission
+        let options = CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+        let Some(list) = CGWindowListCopyWindowInfo(options, kCGNullWindowID) else { return Some(None) };
+        let visible = NSScreen::mainScreen(self.mtm).map(|s| s.visibleFrame().size.height).unwrap_or(f64::MAX);
+        // front to back, so the first normal window of the app in front is the one
+        Some(
+            front_of(&list, pid as i64)
+                .filter(|r| r.origin.y > 64.0 && r.size.width >= 120.0 && r.size.height < visible - 4.0)
+                .map(|r| (r.origin.x as i32, r.origin.y as i32, (r.origin.x + r.size.width) as i32)),
+        )
+    }
+
     fn fullscreen(&mut self) -> bool {
         false
     }
@@ -377,4 +397,34 @@ impl Backend for Mac {
         let tags = PICKED.with(|p| std::mem::take(&mut *p.borrow_mut()));
         tags.into_iter().filter_map(|t| self.cmds.get(t as usize).copied()).collect()
     }
+}
+
+/// The bounds of the frontmost ordinary window owned by `pid`, top-left
+/// origin, in points.
+fn front_of(list: &CFArray, pid: i64) -> Option<CGRect> {
+    // SAFETY: the window list is an array of dictionaries, and the keys
+    // looked up here hold numbers and a bounds dictionary, as documented
+    unsafe {
+        let get = |dict: &CFDictionary, key: &CFString| {
+            let v = dict.value(key as *const CFString as *const c_void);
+            (!v.is_null()).then_some(v)
+        };
+        let number = |dict: &CFDictionary, key: &CFString| get(dict, key).and_then(|v| (*(v as *const CFNumber)).as_i64());
+        for i in 0..list.count() {
+            let item = list.value_at_index(i);
+            if item.is_null() {
+                continue;
+            }
+            let dict = &*(item as *const CFDictionary);
+            if number(dict, kCGWindowOwnerPID) != Some(pid) || number(dict, kCGWindowLayer) != Some(0) {
+                continue;
+            }
+            let Some(bounds) = get(dict, kCGWindowBounds) else { continue };
+            let mut r = CGRect::default();
+            if CGRectMakeWithDictionaryRepresentation(Some(&*(bounds as *const CFDictionary)), &mut r) {
+                return Some(r);
+            }
+        }
+    }
+    None
 }

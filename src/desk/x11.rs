@@ -29,7 +29,11 @@ x11rb::atom_manager! {
         _NET_WM_STATE,
         _NET_WM_STATE_FULLSCREEN,
         _NET_WM_STATE_DEMANDS_ATTENTION,
+        _NET_WM_STATE_MAXIMIZED_VERT,
+        _NET_WM_STATE_HIDDEN,
         _NET_WORKAREA,
+        _NET_FRAME_EXTENTS,
+        _GTK_FRAME_EXTENTS,
     }
 }
 
@@ -463,6 +467,40 @@ impl Backend for X11 {
             return None;
         }
         Some((program, self.title(w)))
+    }
+
+    fn front_window(&mut self) -> Option<Option<(i32, i32, i32)>> {
+        let w = self.prop32(self.root, self.atoms._NET_ACTIVE_WINDOW, 1).first().copied().unwrap_or(NONE);
+        if self.ours.contains(&w) {
+            return None;
+        }
+        if w == NONE {
+            return Some(None);
+        }
+        let a = self.atoms;
+        let states = self.prop32(w, a._NET_WM_STATE, 32);
+        if [a._NET_WM_STATE_MAXIMIZED_VERT, a._NET_WM_STATE_FULLSCREEN, a._NET_WM_STATE_HIDDEN].iter().any(|s| states.contains(s)) {
+            return Some(None);
+        }
+        let geo = self.conn.get_geometry(w).ok().and_then(|c| c.reply().ok());
+        let at = self.conn.translate_coordinates(w, self.root, 0, 0).ok().and_then(|c| c.reply().ok());
+        let (Some(geo), Some(at)) = (geo, at) else { return Some(None) };
+        let (mut left, mut top) = (at.dst_x as i32, at.dst_y as i32);
+        let mut right = left + geo.width as i32;
+        // the window manager's title bar sits above the window itself...
+        if let [l, r, t, _] = self.prop32(w, a._NET_FRAME_EXTENTS, 4)[..] {
+            left -= l as i32;
+            right += r as i32;
+            top -= t as i32;
+        }
+        // ...while GTK apps that draw their own put a shadow around it
+        if let [l, r, t, _] = self.prop32(w, a._GTK_FRAME_EXTENTS, 4)[..] {
+            left += l as i32;
+            right -= r as i32;
+            top += t as i32;
+        }
+        let area = self.work.unwrap_or(Area { x: 0, y: 0, w: i32::MAX, h: i32::MAX, main: true });
+        Some((top > area.y + 40 && right - left >= 120).then_some((left, top, right)))
     }
 
     fn fullscreen(&mut self) -> bool {
