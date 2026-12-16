@@ -371,6 +371,21 @@ impl Pet {
                 }
                 self.say(Sound::Whirl);
             }
+            // the rubber duck gets the "aha" moment, squeak and all
+            Voice::Quack => {
+                self.squash(0.4);
+                self.spawn(FxKind::Bulb, 0.0, 3.0 * s, 0.0, 6.0 * s, 1.1);
+                self.say(Sound::Idea);
+            }
+            // Lazlo flicks a little paint around, in no hurry at all
+            Voice::Drawl => {
+                for i in 0..2 {
+                    let x = (i as f32 * 2.0 - 1.0) * 6.0 * s;
+                    self.spawn(FxKind::Splat, x, -h * 0.3, 0.0, 0.0, 0.9);
+                }
+                self.spawn(FxKind::Sparkle, 0.0, 2.0 * s, 0.0, 3.0 * s, 1.2);
+                self.say(Sound::Scribble);
+            }
             Voice::Plain => {
                 self.spawn(FxKind::Star, 0.0, 3.0 * s, 0.0, 10.0 * s, 1.0);
                 self.say(Sound::Cheer);

@@ -146,6 +146,10 @@ pub enum Voice {
     Howl,
     /// A fast, fuzzy little buzz, like wings going very quickly.
     Buzz,
+    /// A rubber-duck quack, a little squeezy.
+    Quack,
+    /// A slow, low, sleepy drawl.
+    Drawl,
 }
 
 #[derive(Clone, Copy)]
@@ -177,7 +181,7 @@ struct Shape {
 }
 
 impl Voice {
-    pub const ALL: [Voice; 25] = [
+    pub const ALL: [Voice; 27] = [
         Voice::Plain,
         Voice::Purr,
         Voice::Meow,
@@ -203,6 +207,8 @@ impl Voice {
         Voice::Puff,
         Voice::Howl,
         Voice::Buzz,
+        Voice::Quack,
+        Voice::Drawl,
     ];
 
     /// The name used in pet files, as in `voice purr`.
@@ -233,6 +239,8 @@ impl Voice {
             Voice::Puff => "puff",
             Voice::Howl => "howl",
             Voice::Buzz => "buzz",
+            Voice::Quack => "quack",
+            Voice::Drawl => "drawl",
         }
     }
 
@@ -268,6 +276,8 @@ impl Voice {
             Voice::Puff => Shape { pitch: 1.15, timbre: Timbre::Hollow, vib: (6.0, 0.025), breath: (0.07, 0.85), bend: -0.5, ..base },
             Voice::Howl => Shape { pitch: 0.82, timbre: Timbre::Hollow, vib: (5.0, 0.03), breath: (0.09, 0.8), bend: -0.35, ..base },
             Voice::Buzz => Shape { pitch: 1.1, timbre: Timbre::Saw, trem: (62.0, 0.45), vib: (8.0, 0.02), breath: (0.06, 0.5), ..base },
+            Voice::Quack => Shape { pitch: 1.0, timbre: Timbre::Reed, trem: (26.0, 0.5), breath: (0.18, 0.35), bend: 0.25, ..base },
+            Voice::Drawl => Shape { pitch: 0.6, timbre: Timbre::Sine, trem: (3.0, 0.35), breath: (0.08, 0.75), bend: -0.15, ..base },
         }
     }
 }

@@ -308,7 +308,7 @@ impl Config {
              # pets               which pets are out, comma separated:\n\
              #                    mochi, ember, bolt, pip, biscuit, nori, moss,\n\
              #                    clover, bao, fig, pebble, bramble, sesame,\n\
-             #                    olive, lumi\n\
+             #                    olive, lumi, puddle, lazlo\n\
              # claude, codex, antigravity, opencode, hermes\n\
              #                    pet that works while that coding tool works (or none)\n\
              # size               {SIZE_MIN} to {SIZE_MAX}\n\
