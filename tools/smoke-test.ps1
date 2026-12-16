@@ -84,7 +84,19 @@ Start-Sleep -Seconds 3
 $rows += Sample "Settings window open"
 Shot "settings"
 
-Start-Sleep -Seconds 30
+# Tab walks through the other pages, one picture each
+if ($Screenshots) {
+    $sh = New-Object -ComObject WScript.Shell
+    foreach ($page in "coding", "activities", "general", "about") {
+        $null = $sh.AppActivate("Desktop Pets")
+        Start-Sleep -Milliseconds 400
+        $sh.SendKeys("{TAB}")
+        Start-Sleep -Seconds 2
+        Shot "settings-$page"
+    }
+}
+
+Start-Sleep -Seconds 20
 $rows += Sample "A minute later, Settings still open"
 
 Stop-Process -Id $script:proc.Id

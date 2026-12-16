@@ -128,7 +128,7 @@ fn draw(p: &mut Popup, a: &App) {
     p.canvas.clear(pal.surface);
     let t = p.t0.elapsed().as_secs_f32();
     let k = p.dpi as f32 / 96.0;
-    let mut ui = Ui { c: &mut p.canvas, k, pal, texts: Vec::new(), hits: Vec::new(), hover: p.hover };
+    let mut ui = Ui { c: &mut p.canvas, k, pal, texts: Vec::new(), hits: Vec::new(), hover: p.hover, view: None };
 
     ui.stroke(0.5, 0.5, W - 1.0, H - 1.0, 8.0, 1.0, pal.border);
 
