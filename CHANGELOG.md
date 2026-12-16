@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
+A calmer Settings window, two pets made for coding, and a couple of things you can now do straight from the tray.
+
+### Added
+
+- Puddle, a yellow rubber duck. Puddle sits by your code and listens while you talk your bug through, and when a tool finishes it squeaks and lights up a little bulb.
+- Lazlo, a sloth in a purple beret who designs interfaces. Lazlo walks slower than anyone else, hates clutter, and flicks a bit of paint around when a job's done.
+- **Mute sounds** in the tray menu, on Windows, Linux and macOS. One click and the pets go quiet; click it again to undo.
+- Focus sessions. **Focus for 25 minutes** in the tray menu or the Settings sidebar sends every pet to its laptop. They stay quiet and hold off on break reminders, the tray tooltip shows the minutes left, and when the time's up they celebrate and you get a notification. Start it again to stop early.
+- A **Surprise me** tile on the Pets page that brings out a pet that's at home.
+- New voices for the two new pets: a squeaky quack and a slow, sleepy drawl.
+
+### Changed
+
+- Settings got a redesign. Pages now sit in a sidebar on the left with Mochi at the top, and the sound switch and focus button are always at the bottom of it. Pages that don't fit scroll with the mouse wheel or the arrow keys while the title stays put.
+- The Pets page has bigger tiles with just the name and hearts, so it doesn't feel crowded any more. Point at a pet to read its bio under the title, and use All, Out and Home to filter the list.
+- Coding buddies has its own page. Each tool shows its pet hard at work at a little laptop, with the picker and **Copy setup** right beside it.
+- Activities are split into two groups, things they do with you and things they do on their own, with one per row so the descriptions are easier to read.
+- General is grouped into Looks, On your desktop, and Breaks and sound.
+- Tab and Shift+Tab move between pages, and Page Up, Page Down, Home and End scroll.
+
 ## [1.5.0] - 2026-12-12
 
 Onyx and Bizzy join the gang, pets pick up hobbies and join in with a lot more of your apps, and Desktop Pets now tells you when there's an update and installs it for you.
@@ -162,7 +184,8 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.2.0...v1.3.0

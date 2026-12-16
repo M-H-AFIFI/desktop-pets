@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="All twenty-four pets, from Mochi to Bizzy, sitting on a taskbar" width="760">
+  <img src="docs/banner.png" alt="All twenty-six pets, from Mochi to Lazlo, sitting on a taskbar" width="760">
 </p>
 
 <h1 align="center">Desktop Pets</h1>
@@ -32,8 +32,9 @@ Desktop Pets is a single small program written in Rust, straight against each sy
 | <img src="docs/pets/kai.gif" width="230" alt="Kai"><br>**Kai** the ninja turtle<br><sub>A young ninja in a red mask. Practises flips and kicks, and tucks into his shell for a nap.</sub> | <img src="docs/pets/rio.gif" width="230" alt="Rio"><br>**Rio** the parrot<br><sub>Loud and proud. Bobs his head, flaps about and squawks at anything that moves.</sub> | <img src="docs/pets/gummy.gif" width="230" alt="Gummy"><br>**Gummy** the jelly bear<br><sub>Wobbly and always grinning. Squishes flat when she dances and bounces back up.</sub> |
 | <img src="docs/pets/toast.gif" width="230" alt="Toast"><br>**Toast** the slice of toast<br><sub>Warm and a bit crunchy. The pat of butter on top pops up whenever Toast gets excited.</sub> | <img src="docs/pets/nimbus.gif" width="230" alt="Nimbus"><br>**Nimbus** the rain cloud<br><sub>Drifty and dreamy. Drizzles as it goes and flashes a tiny bolt of lightning when surprised.</sub> | <img src="docs/pets/blip.gif" width="230" alt="Blip"><br>**Blip** the space blob<br><sub>Nosy and friendly. Stares at everything with one big eye and throws its arms up at anything new.</sub> |
 | <img src="docs/pets/pom.gif" width="230" alt="Pom"><br>**Pom** the mint puff<br><sub>Soft, round and bouncy. Rolls everywhere it can and squishes flat when it lands.</sub> | <img src="docs/pets/onyx.gif" width="230" alt="Onyx"><br>**Onyx** the wolf pup<br><sub>Brave and loyal, with ice-blue eyes. Trots along the taskbar like it's on patrol and howls at the moon at night.</sub> | <img src="docs/pets/bizzy.gif" width="230" alt="Bizzy"><br>**Bizzy** the bee<br><sub>Always busy and always buzzing. Flies along above the taskbar, hums while it works and only lands for a nap.</sub> |
+| <img src="docs/pets/puddle.gif" width="230" alt="Puddle"><br>**Puddle** the rubber duck<br><sub>A rubber duck who loves a good bug story. Sits by your code, listens without judging and quacks when you figure it out.</sub> | <img src="docs/pets/lazlo.gif" width="230" alt="Lazlo"><br>**Lazlo** the sloth<br><sub>A sloth who designs interfaces, one slow pixel at a time. Can't stand clutter, sketches while you work and naps between ideas.</sub> | |
 
-Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss and Clover hop, Ember can't sit still, Bramble backs away from the cursor, Pom rolls, Onyx howls at night, Bizzy flies).
+Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss and Clover hop, Ember can't sit still, Bramble backs away from the cursor, Pom rolls, Onyx howls at night, Bizzy flies, Lazlo takes its sweet time getting anywhere).
 
 ## What they do
 
@@ -41,7 +42,7 @@ Personality isn't just the bio. Each pet has its own walking speed, energy, slee
 - **Idle like real pets.** They blink, yawn, stretch, flick their tails, wander off, and curl up to sleep with little *z*s. Movement has squash and stretch so it feels soft rather than stiff.
 - **Have moods.** Each pet is cheerful, content, bored, lonely, sleepy or grumpy, depending on its day, and the mood shows in what it does: a bored pet reads a little book or hums, a lonely one sighs under a small cloud, a grumpy one stomps off in a huff until you give it a treat. Hover the tray icon to see how everyone feels.
 - **Notice you.** Move the mouse near a pet and it looks up; some come over, Pip hides. Click a pet to pet it and you'll get hearts. Drag one anywhere and drop it, even onto another monitor.
-- **Work when you work.** Connect Claude Code, Codex, Antigravity, OpenCode or Hermes Agent and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done.
+- **Work when you work.** Connect Claude Code, Codex, Antigravity, OpenCode or Hermes Agent and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done. Puddle and Lazlo were made for this job, but any pet can do it. Pick who works with which tool under **Settings → Coding buddies**.
 - **Join in with your apps.** Turn this on and the pets join in with what you're doing: they watch YouTube with a bowl of popcorn, chat along in Discord with little speech bubbles, cheer while you play a game, type on a tiny laptop while you code, paint at an easel while you draw, scribble in a notepad while you write and read a book while you read. They send little letters while you do your email, count on an abacus in a spreadsheet, study flash cards in Duolingo or Anki, pose for a camera while you look through photos and carry a shopping bag while you shop. On a video call they sit quietly with a little mute sign and don't make a sound. It works on Windows, Linux and macOS. It's off until you switch it on.
 - **Dance to your music.** Play a song or a video and the pets start bopping along, hopping on the beat and sending up little music notes. When the sound stops, they go back to what they were doing.
 - **Play with you.** Wiggle the cursor near a pet and it crouches, wiggles and pounces. Double-click a pet for a trick, click it a few times quickly to tickle it, or toss it and watch it bounce.
@@ -58,14 +59,17 @@ Every one of these can be switched on or off in **Settings → Activities**.
 
 All of these are in **Settings** (left-click the tray icon) and cost next to nothing when they're off.
 
-- **What's new.** After an update, Settings opens once to show what the new version adds. You can find it again any time under Settings → About.
+- **Mute from the tray.** Right-click the tray icon and pick **Mute sounds** when you need some quiet. Pick it again to bring the sounds back.
+- **Focus sessions.** Choose **Focus for 25 minutes** in the tray menu or in the Settings sidebar. The pets sit down at their laptops and work with you, stay quiet and hold off on break reminders until the time's up, then they celebrate.
+- **Surprise me.** Can't pick who comes out next? The first tile on the Pets page picks a pet that's at home for you.
+- **What's new.** After an update, Settings opens once to show what the new version adds. You can find it again any time at the bottom of the Settings sidebar.
 - **Treats and happiness.** Every pet has a happiness meter (the hearts in Settings). Petting and treats raise it, and it slowly drifts down if you ignore them. Happy pets have a little more bounce. Give everyone a treat from the tray menu.
 - **Break reminder.** Every 30, 45 or 60 minutes a pet brings you a cup of tea and Windows shows a gentle reminder to stand up.
 - **Hide during fullscreen.** Pets step aside while a game, a video or a presentation is fullscreen.
 - **Ghost mode.** Lets every click pass through the pets, for when you want them around but out of the way.
 - **Size.** Five sizes, from tiny to chunky.
 - **Light and dark themes.** Follows Windows, or pick one. The tray menu and title bar follow along.
-- **Pet sounds.** Every pet has a voice of its own: Mochi purrs, Rio squawks, Toast crunches and Nimbus whooshes. There are little sounds as they go about their day too: a whistle when they fall, a bump when they land, a cheer when your coding tool is done. Switch them off, or pick quiet, medium or loud, under Settings → General.
+- **Pet sounds.** Every pet has a voice of its own: Mochi purrs, Rio squawks, Toast crunches and Nimbus whooshes. There are little sounds as they go about their day too: a whistle when they fall, a bump when they land, a cheer when your coding tool is done. Switch them off, or pick quiet, medium or loud, under Settings → General, or mute them right from the tray icon.
 - **A living tray icon.** The tray icon copies your first pet, walking when it walks and dancing when it dances, and falls asleep while the pets are paused or hidden.
 - **Start with Windows.** One switch; it only writes a single value under your user's `Run` key.
 - **Updates.** Once at start-up (and once a day) the app asks GitHub whether there's a newer release. If there is, a small card with one of your pets pops up above the clock to ask if you'd like it now; choose **Update now** there, in the tray menu or in Settings → About. The app downloads the new installer, checks it against the release's SHA-256 checksum, closes, updates and opens again, keeping your pets and settings. You can turn the check off.
@@ -136,14 +140,14 @@ The pets, their animations, voices, games, coding buddies and joining in with yo
 - The pets don't dance to music.
 - On macOS, the app knows which app is in front but not its window titles, so a YouTube tab looks like any other browser tab.
 
-**Coming from 1.1.0?** 1.1.0 can't install updates by itself, so run the latest setup once. If you were using the portable `.exe`, you can delete it afterwards, and copy the coding buddy setup again from Settings → Coding so the hooks point to the installed copy.
+**Coming from 1.1.0?** 1.1.0 can't install updates by itself, so run the latest setup once. If you were using the portable `.exe`, you can delete it afterwards, and copy the coding buddy setup again from Settings → Coding buddies so the hooks point to the installed copy.
 
 Updates install themselves on all three. When one is out, a notification asks whether to update now, and **Update now** is in the tray menu too: the new version is downloaded, checked against its SHA-256 and swapped in, and the pets restart on it. If the app can't replace itself (say it's running from a read-only folder), the menu takes you to the release page instead.
 
 ## Using it
 
 - **Left-click the tray icon** to open Settings.
-- **Right-click the tray icon** (or a pet) for the quick menu: choose pets, pick a coding buddy, give treats, call them over, start play time, pause, quit.
+- **Right-click the tray icon** (or a pet) for the quick menu: choose pets, pick a coding buddy, give treats, call them over, start play time, start a focus session, mute sounds, pause, quit.
 - **Click a pet** to pet it. **Double-click** for a trick. **Drag** to move it, and let go mid-swing to toss it.
 
 Settings live in `%APPDATA%\desktop-pets\config.ini`. It's plain text with comments, so you can also edit it by hand while the app is closed.
@@ -174,7 +178,7 @@ sleepy_at_night = true
 
 Desktop Pets listens for hook events from your coding tools. The tool runs `desktop-pets.exe hook …` on each event; that tiny process passes a one-line message to the running app and exits. Nothing is sent anywhere else, and if the app isn't running the hook does nothing.
 
-Open **Settings → Coding**, pick a pet for each tool and press **Copy setup**. The line under each tool says where the text goes. Or print every snippet from a terminal:
+Open **Settings → Coding buddies**, pick a pet for each tool and press **Copy setup**. The line under each tool says where the text goes. Or print every snippet from a terminal:
 
 ```powershell
 desktop-pets.exe hooks
