@@ -489,9 +489,8 @@ impl Pet {
         let g = GRAVITY * s * 0.8;
         let (mut bx, mut by) = self.ball;
         let (mut vx, mut vy) = self.ball_v;
-        vy -= g * dt;
+        (by, vy) = ballistic(by, vy, g, dt);
         bx += vx * dt;
-        by += vy * dt;
         if self.step == 0 {
             if by <= 0.0 && vy < 0.0 {
                 // bonk: off the head and back up

@@ -541,6 +541,22 @@ const DANCE_UNTIL: f32 = 2.5;
 /// Dropped from higher than this (sprite pixels), a pet whistles on the way down.
 const FALL_WHISTLE: f32 = 12.0;
 
+/// One step of a throw under gravity `g`. Exact for any step length, so a
+/// toss goes as high at 30 frames a second as it does at 144.
+fn ballistic(y: f32, vy: f32, g: f32, dt: f32) -> (f32, f32) {
+    (y + vy * dt - 0.5 * g * dt * dt, vy - g * dt)
+}
+
+/// How far into a step of `dt` a body at height `y` going `vy` reaches the
+/// floor, if it does.
+fn touchdown(y: f32, vy: f32, g: f32, dt: f32) -> Option<f32> {
+    if y <= 0.0 {
+        return (vy < 0.0).then_some(0.0);
+    }
+    let t = (vy + (vy * vy + 2.0 * g * y).sqrt()) / g;
+    (t <= dt).then_some(t)
+}
+
 impl Pet {
     pub fn new(id: &str, traits: Traits, size: (usize, usize), fidget_secs: f32, x: f32, seed: u64) -> Pet {
         let mut rng = Rng::new(seed);
@@ -948,10 +964,35 @@ impl Pet {
         self.set(State::Happy, 1.6);
     }
 
+    /// Moving fast enough that it's worth drawing more frames: in the air,
+    /// squashing after a landing, hopping along or in the middle of
+    /// something bouncy.
+    pub fn lively(&self) -> bool {
+        let settled_up_top = self.state == State::Climb && self.step > 0;
+        let airborne = self.y > 0.0 && self.vy != 0.0 && !settled_up_top;
+        let hopping = self.state == State::Walk && (self.traits.hops >= 0.99 || self.y > 0.0);
+        let bouncy = matches!(
+            self.state,
+            State::Drag
+                | State::Fall
+                | State::Dance
+                | State::Trick
+                | State::Giggle
+                | State::Zoomies
+                | State::Juggle
+                | State::Chase
+                | State::Kick
+                | State::Rope
+                | State::Twirl
+                | State::Roll
+        );
+        airborne || hopping || bouncy || self.squash_t < 0.5 || self.state == State::Climb && !settled_up_top
+    }
+
     // ---- the main step ----------------------------------------------------
 
     pub fn tick(&mut self, w: &World) {
-        let dt = w.dt.min(0.1);
+        let dt = w.dt.min(0.25);
         let s = w.scale;
         self.scale = s;
         self.t += dt;
@@ -1293,27 +1334,38 @@ impl Pet {
             return;
         }
         if self.state == State::Fall || self.y > 0.0 && self.state != State::Walk {
-            self.vy -= GRAVITY * s * dt;
-            self.y += self.vy * dt;
-            self.x += self.vx * dt;
-            self.vx *= (1.0 - dt * 2.5).max(0.0);
+            let g = GRAVITY * s;
+            // Step to the moment it touches down rather than past it, so how
+            // high it bounces doesn't depend on how long the frame was.
+            let hit = touchdown(self.y, self.vy, g, dt);
+            let step = hit.unwrap_or(dt);
+            (self.y, self.vy) = ballistic(self.y, self.vy, g, step);
+            self.x += self.vx * step;
+            self.vx *= (-2.5 * step).exp();
             if self.x < lo || self.x > hi {
                 self.x = self.x.clamp(lo, hi);
                 self.vx = -self.vx * 0.4;
             }
+            if hit.is_some() {
+                self.y = 0.0;
+            }
             if self.y <= 0.0 && self.state == State::Fall && self.bounces > 0 && self.vy < -200.0 * s {
                 // a good toss bounces a couple of times before it settles
                 self.bounces -= 1;
-                self.y = 0.01;
                 self.vy = -self.vy * 0.45;
                 self.vx *= 0.7;
+                // spend what's left of the frame on the way back up
+                let rest = dt - step;
+                (self.y, self.vy) = ballistic(0.0, self.vy, g, rest);
+                self.y = self.y.max(0.01);
+                self.x += self.vx * rest;
                 self.squash(0.35 * (1.0 + self.traits.squish * 0.6));
                 self.spawn(FxKind::Puff, 0.0, -self.height(s) + s, 0.0, 4.0 * s, 0.4);
                 self.say(if self.traits.squish > 0.5 { Sound::Squish } else { Sound::Land });
                 return;
             }
             if self.y <= 0.0 {
-                let hard = self.vy < -250.0;
+                let hard = self.vy < -250.0 * s;
                 self.y = 0.0;
                 self.vy = 0.0;
                 self.vx = 0.0;
@@ -1525,8 +1577,9 @@ impl Pet {
                 self.squash(-0.25);
             }
         } else {
-            self.vy -= GRAVITY * s * dt;
-            self.y = (self.y + self.vy * dt).max(0.0);
+            let y;
+            (y, self.vy) = ballistic(self.y, self.vy, GRAVITY * s, dt);
+            self.y = y.max(0.0);
             if self.y == 0.0 {
                 self.squash(0.2);
             }
@@ -1849,6 +1902,46 @@ mod tests {
         run(&mut p, &w, 4.0);
         assert_eq!(p.y, 0.0);
         assert_ne!(p.state, State::Fall);
+    }
+
+    /// Height of the first bounce after a drop, run at `fps` frames a second.
+    fn bounce_height(fps: f32) -> f32 {
+        let mut p = pet();
+        let mut w = world(ToolState::Idle);
+        w.dt = 1.0 / fps;
+        p.start_drag((p.x, 0.0));
+        p.drag_to((p.x, 400.0), w.dt);
+        p.end_drag();
+        let mut landed = false;
+        let mut peak: f32 = 0.0;
+        for _ in 0..(3.0 * fps) as usize {
+            let was_falling = p.vy < 0.0;
+            p.tick(&w);
+            if was_falling && p.vy > 0.0 {
+                if landed {
+                    break;
+                }
+                landed = true;
+            }
+            if landed {
+                peak = peak.max(p.y);
+                if p.vy < 0.0 && p.y < peak {
+                    break;
+                }
+            }
+        }
+        peak
+    }
+
+    #[test]
+    fn bounces_the_same_at_any_frame_rate() {
+        let slow = bounce_height(20.0);
+        let usual = bounce_height(60.0);
+        let fast = bounce_height(144.0);
+        assert!(usual > 20.0, "it should bounce, got {usual}");
+        for h in [slow, fast] {
+            assert!((h - usual).abs() < 1.5, "{slow} / {usual} / {fast}");
+        }
     }
 
     #[test]

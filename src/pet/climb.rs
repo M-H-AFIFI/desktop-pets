@@ -45,8 +45,7 @@ impl Pet {
     pub(super) fn climb_physics(&mut self, w: &World, dt: f32) {
         let s = w.scale;
         if self.step == 0 {
-            self.vy -= GRAVITY * s * dt;
-            self.y += self.vy * dt;
+            (self.y, self.vy) = ballistic(self.y, self.vy, GRAVITY * s, dt);
             self.x += self.vx * dt;
             if self.vy < 0.0 {
                 if let Some(l) = w.ledge.filter(|l| self.y <= l.height && self.x > l.left && self.x < l.right) {
