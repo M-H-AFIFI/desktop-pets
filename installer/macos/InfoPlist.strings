@@ -1,0 +1,3 @@
+/* What the Finder, Launchpad and Spotlight call the app. */
+CFBundleName = "Taskbar Companions";
+CFBundleDisplayName = "Taskbar Companions";

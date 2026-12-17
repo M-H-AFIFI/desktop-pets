@@ -187,12 +187,12 @@ jobs:
 
           ## Download
 
-          **Already on 1.2.0 or later?** Desktop Pets updates itself: choose **Update now** in Settings → About, or click the notice in the tray. Your pets and settings stay as they are.
+          **Already on 1.2.0 or later?** Taskbar Companions updates itself: choose **Update now** in Settings → About, or click the notice in the tray. Your pets and settings stay as they are.
 
           **New, or on 1.1.0 or older?**
 
           1. Download **$env:SETUP** below.
-          2. Double-click it and follow the steps. It installs for your user only, with no admin rights, and can start Desktop Pets with Windows.
+          2. Double-click it and follow the steps. It installs for your user only, with no admin rights, and can start Taskbar Companions with Windows.
           3. Your pets appear on the taskbar and Mochi shows up in the tray. If you used an older copy that you'd put somewhere yourself, you can delete it.
 
           Rather not install anything? **$env:NAME** is the same app as a single file: put it somewhere it can stay and double-click it.
@@ -213,13 +213,13 @@ jobs:
 
           1. Download **$env:LINUX** and unpack it.
           2. In the folder, run ``./install.sh``. It installs for your user only, into ``~/.local``, with no sudo.
-          3. Open Desktop Pets from your apps. Everything is set from the paw icon in the tray.
+          3. Open Taskbar Companions from your apps. Everything is set from the paw icon in the tray.
 
           It needs an X11 session or XWayland. On GNOME the tray icon needs the AppIndicator extension. ``./install.sh --remove`` uninstalls it.
 
           ## macOS
 
-          1. Download **$env:MAC** and open it to get **Desktop Pets.app**. It runs on Apple Silicon and Intel Macs, macOS 11 or later.
+          1. Download **$env:MAC** and open it to get **Desktop Pets.app**, which the Finder shows as Taskbar Companions. It runs on Apple Silicon and Intel Macs, macOS 11 or later.
           2. Move it to Applications.
           3. The app isn't notarized by Apple yet, so the first time, right-click it and choose **Open**, then **Open** again.
 
@@ -250,7 +250,7 @@ jobs:
           if ("${{ github.event_name }}" -ne "push") {
               gh release upload "$env:TAG" "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" `
                 "dist/$env:LINUX" "dist/$env:LINUX.sha256" --clobber
-              gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md --draft=false --latest
+              gh release edit "$env:TAG" --title "Taskbar Companions $env:TAG" --notes-file notes.md --draft=false --latest
               "uploaded=1" | Add-Content $env:GITHUB_OUTPUT
           } else {
               # A release published on the Releases page also pushes its tag,
@@ -264,7 +264,7 @@ jobs:
               gh release create "$env:TAG" `
                 "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" `
                 "dist/$env:LINUX" "dist/$env:LINUX.sha256" `
-                --title "Desktop Pets $env:TAG" `
+                --title "Taskbar Companions $env:TAG" `
                 --notes-file notes.md `
                 --verify-tag
               "uploaded=1" | Add-Content $env:GITHUB_OUTPUT

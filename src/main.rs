@@ -51,5 +51,5 @@ fn main() {
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn main() {
-    eprintln!("Desktop Pets runs on Windows, Linux and macOS.");
+    eprintln!("Taskbar Companions runs on Windows, Linux and macOS.");
 }

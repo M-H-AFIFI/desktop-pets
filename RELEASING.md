@@ -16,7 +16,7 @@ To build the installer on your own PC, install Inno Setup 6, run `cargo build --
 
 ## Picking the number
 
-Desktop Pets follows [Semantic Versioning](https://semver.org):
+Taskbar Companions follows [Semantic Versioning](https://semver.org):
 
 - **Patch** (`1.0.0` → `1.0.1`): bug fixes only. Nothing new to learn.
 - **Minor** (`1.0.1` → `1.1.0`): new features, new pets, new settings. Old config files still work.
@@ -54,7 +54,7 @@ The example cuts `v1.0.1`. For `v1.1.0` the steps are the same with the other nu
 
    ```powershell
    git commit -am "Release 1.0.1"
-   git tag -a v1.0.1 -m "Desktop Pets 1.0.1"
+   git tag -a v1.0.1 -m "Taskbar Companions 1.0.1"
    git push origin main
    git push origin v1.0.1
    ```

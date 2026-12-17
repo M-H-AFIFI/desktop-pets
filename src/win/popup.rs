@@ -84,7 +84,7 @@ pub fn open(a: &mut App, tag: &str) -> bool {
         let (x, y) = (wa.right - w - gap, wa.bottom - h - gap);
 
         let class = wide(CLASS);
-        let title = wide("Desktop Pets update");
+        let title = wide("Taskbar Companions update");
         let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let hwnd = CreateWindowExW(ex, class.as_ptr(), title.as_ptr(), WS_POPUP, x, y, w, h, null_mut(), null_mut(), a.instance, null());
         if hwnd.is_null() {
@@ -148,7 +148,7 @@ fn draw(p: &mut Popup, a: &App) {
 
     let x = sx + sw + 14.0;
     let tw = W - x - 16.0;
-    ui.left(x, 14.0, tw, 24.0, &format!("Desktop Pets {} is ready", p.tag), Font::Heading, pal.text);
+    ui.left(x, 14.0, tw, 24.0, &format!("Version {} is ready", p.tag.trim_start_matches('v')), Font::Heading, pal.text);
     ui.text(
         x,
         40.0,

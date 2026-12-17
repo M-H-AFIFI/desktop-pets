@@ -1,4 +1,4 @@
-//! Desktop Pets on Linux and macOS. The pets, their sounds and everything
+//! Taskbar Companions on Linux and macOS. The pets, their sounds and everything
 //! they do are the same code as on Windows; this part runs the loop and
 //! talks to the system through a small `Backend`: an X11 one on Linux and an
 //! AppKit one on macOS.
@@ -281,10 +281,12 @@ pub fn run() {
         return;
     };
     #[cfg(target_os = "linux")]
+    sys::rename_entries();
+    #[cfg(target_os = "linux")]
     let backend = match x11::X11::new() {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("Desktop Pets needs an X11 display (XWayland works too): {e}");
+            eprintln!("Taskbar Companions needs an X11 display (XWayland works too): {e}");
             sys::unlisten();
             return;
         }
@@ -393,7 +395,7 @@ impl<B: Backend> App<B> {
         }
         self.sync_pets();
         if fresh || news {
-            let what = if fresh { "Your pets are on the way" } else { "Desktop Pets has been updated" };
+            let what = if fresh { "Your pets are on the way" } else { "Taskbar Companions has been updated" };
             sys::notify(
                 what,
                 "Their menu is in the tray. Joining in with apps starts switched off: turn it on under Activities if you'd like the pets to react to videos, chats and games.",
@@ -452,20 +454,20 @@ impl<B: Backend> App<B> {
 
     fn tip(&self) -> String {
         if self.paused {
-            "Desktop Pets (paused)".into()
+            "Taskbar Companions (paused)".into()
         } else if let Some(end) = self.focus_end {
             let min = ((end - self.now()) / 60.0).ceil().max(1.0);
-            format!("Desktop Pets: focusing, {min} min to go")
+            format!("Taskbar Companions: focusing, {min} min to go")
         } else if let UpdateState::Available { tag, .. } = &self.update {
-            format!("Desktop Pets: {tag} is available")
+            format!("Taskbar Companions: {tag} is available")
         } else if let UpdateState::Installing { tag, .. } = &self.update {
-            format!("Desktop Pets: updating to {tag}")
+            format!("Taskbar Companions: updating to {tag}")
         } else {
             let line = crate::pet::feelings(self.pets.iter().map(|p| (self.sheets[p.sheet].name.as_str(), p.pet.mood)));
             if line.is_empty() {
-                "Desktop Pets".into()
+                "Taskbar Companions".into()
             } else {
-                format!("Desktop Pets: {line}")
+                format!("Taskbar Companions: {line}")
             }
         }
     }
@@ -1254,7 +1256,7 @@ impl<B: Backend> App<B> {
             return;
         }
         self.popup_shown = true;
-        let title = format!("Desktop Pets {tag} is ready");
+        let title = format!("Taskbar Companions {tag} is ready");
         if update::target().is_some() {
             let body = "New pets and fixes are waiting. Your pets and settings stay just as they are.";
             self.asking = Some(sys::ask_update(&title, body));
@@ -1285,7 +1287,7 @@ impl<B: Backend> App<B> {
             Some(why) => {
                 sys::notify(
                     "The update didn't go in",
-                    &format!("Desktop Pets is still on {}: {why}. The release page has the download.", env!("CARGO_PKG_VERSION")),
+                    &format!("Taskbar Companions is still on {}: {why}. The release page has the download.", env!("CARGO_PKG_VERSION")),
                 );
                 sys::open(&safe_url(&url));
                 self.update = UpdateState::Available { tag, url };
@@ -1300,7 +1302,7 @@ impl<B: Backend> App<B> {
         let mut parts = msg.trim_end().split('\t');
         match parts.next() {
             Some("open") => {
-                sys::notify("Desktop Pets is already running", "Its menu is in the tray. Your pets are coming over to say hi.");
+                sys::notify("Taskbar Companions is already running", "Its menu is in the tray. Your pets are coming over to say hi.");
                 self.call_over();
             }
             Some("hook") => {
@@ -1436,7 +1438,7 @@ impl<B: Backend> App<B> {
 
     fn menu(&self) -> Vec<Item> {
         let check = |label: &str, on: bool, cmd: Cmd| Item::Check(label.to_string(), on, cmd);
-        let mut items = vec![Item::Action(format!("Desktop Pets {}", env!("CARGO_PKG_VERSION")), None), Item::Sep];
+        let mut items = vec![Item::Action(format!("Taskbar Companions {}", env!("CARGO_PKG_VERSION")), None), Item::Sep];
 
         let pets = self.sheets.iter().enumerate().map(|(i, s)| {
             let label = format!("{}: {}", s.name, first_sentence(&s.bio));

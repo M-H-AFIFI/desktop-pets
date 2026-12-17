@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs or updates Desktop Pets on Linux or macOS in one go:
+# Installs or updates Taskbar Companions on Linux or macOS in one go:
 #
 #   curl -fsSL https://raw.githubusercontent.com/M-H-AFIFI/desktop-pets/main/installer/get.sh | sh
 #
@@ -13,7 +13,7 @@ fail() {
     say "$*" >&2
     exit 1
 }
-need() { command -v "$1" >/dev/null 2>&1 || fail "Desktop Pets needs '$1' to install. Install it and try again."; }
+need() { command -v "$1" >/dev/null 2>&1 || fail "Taskbar Companions needs '$1' to install. Install it and try again."; }
 
 need curl
 case "$(uname -s)" in
@@ -47,7 +47,7 @@ fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
-say "Downloading Desktop Pets $tag..."
+say "Downloading Taskbar Companions $tag..."
 base="https://github.com/$repo/releases/download/$tag/$file"
 curl -fsSL --proto '=https' -o "$work/$file" "$base" || fail "The download didn't finish. Try again in a minute."
 curl -fsSL --proto '=https' -o "$work/$file.sha256" "$base.sha256" || fail "Couldn't get the checksum for $file."
@@ -76,5 +76,5 @@ mkdir -p "$dest"
 pkill -x desktop-pets 2>/dev/null || true
 rm -rf "$dest/Desktop Pets.app"
 ditto "$work/new/Desktop Pets.app" "$dest/Desktop Pets.app"
-say "Desktop Pets $tag is in $dest. Its menu is the paw in the menu bar."
+say "Taskbar Companions $tag is in $dest. Its menu is the paw in the menu bar."
 open "$dest/Desktop Pets.app"

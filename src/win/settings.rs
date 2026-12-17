@@ -268,7 +268,7 @@ pub fn open(a: &mut App) {
         let y = wa.top + ((wa.bottom - wa.top - h) / 2).max(0);
 
         let class = wide(CLASS);
-        let title = wide("Desktop Pets");
+        let title = wide("Taskbar Companions");
         let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), STYLE, x, y, w, h, null_mut(), null_mut(), a.instance, null());
         if hwnd.is_null() {
             return;
@@ -600,8 +600,10 @@ fn draw_sidebar(ui: &mut Ui, a: &App, t: f32, tab: Tab, bottom: f32) {
     ui.c.circle(42.0 * k, 44.0 * k, (22.0 + glow * 2.0) * k, (pal.accent & 0x00FF_FFFF) | 0x2200_0000);
     ui.c.ellipse(42.0 * k, 61.0 * k, 14.0 * k, 3.0 * k, pal.shadow | 0x1000_0000);
     ui.sprite(frame(mochi.anim("idle"), t), &mochi.palette, 42.0, 61.0, 2.0, 1.0);
-    ui.left(74.0, 25.0, SIDE - 84.0, 22.0, "Desktop Pets", Font::Heading, pal.text);
-    ui.left(74.0, 46.0, SIDE - 84.0, 18.0, &format!("Version {}", env!("CARGO_PKG_VERSION")), Font::Small, pal.subtext);
+    // the name is too wide for one line beside Mochi, so it takes two
+    ui.left(74.0, 17.0, SIDE - 84.0, 20.0, "Taskbar", Font::Heading, pal.text);
+    ui.left(74.0, 35.0, SIDE - 84.0, 20.0, "Companions", Font::Heading, pal.text);
+    ui.left(74.0, 56.0, SIDE - 84.0, 18.0, &format!("Version {}", env!("CARGO_PKG_VERSION")), Font::Small, pal.subtext);
 
     let mut y = 96.0;
     for p in TABS {
@@ -662,7 +664,7 @@ fn draw_heading(ui: &mut Ui, a: &App, tab: Tab, filter: Filter) {
         },
         Tab::Coding => "Pick a pet for each coding tool. It works along at its laptop and cheers when the tool is done.".into(),
         Tab::Activities => "What your pets get up to. Changes apply to every pet straight away.".into(),
-        Tab::General => "How Desktop Pets looks, sounds and fits in with the rest of your desktop.".into(),
+        Tab::General => "How Taskbar Companions looks, sounds and fits in with the rest of your desktop.".into(),
         Tab::About => "Who made this, and keeping it up to date.".into(),
         Tab::New => "Smoother bouncing on every screen, and a lot more for your pets to do.".into(),
     };
@@ -994,7 +996,7 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     let (x, w) = (X, CW);
     let mut y = top;
 
-    // the headline fix, shown off: a pet hopping as smoothly as the screen allows
+    // the headline: the new name, with Mochi hopping about it
     let ch = 132.0;
     ui.card(x, y, w, ch);
     let k = ui.k;
@@ -1007,13 +1009,13 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
         ui.sprite(frame(sheet.anim("idle"), t), &sheet.palette, mx, my + 34.0 - lift, 3.0, 1.0);
     }
     let tx = x + 204.0;
-    ui.left(tx, y + 20.0, w - 224.0, 24.0, "Smooth on every screen", Font::Heading, pal.text);
+    ui.left(tx, y + 20.0, w - 224.0, 24.0, "Desktop Pets is now Taskbar Companions", Font::Heading, pal.text);
     ui.text(
         tx,
         y + 46.0,
         w - 228.0,
         64.0,
-        "Bounces are the same height at 60, 120 or 240 Hz and stay smooth on battery saver. The app also wakes your computer far less often, so it uses less power just sitting there.",
+        "Same pets, same settings, just a new name that matches the Microsoft Store. Your pets keep their happiness and nothing needs setting up again.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
@@ -1021,6 +1023,7 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     y += ch + 16.0;
 
     let rows = [
+        ("sparkle", "Smooth on every screen", "Bounces look the same at 60, 120 or 240 Hz and use less power."),
         ("drum", "More apps to join in with", "Music studios, video editors, calendars, maps, recipes and the news."),
         ("gum", "Kites, yo-yos and bubble gum", "Three new things to do when they're playing on their own."),
         ("star", "High fives", "Pets that meet sometimes jump up and clap paws."),
@@ -1055,7 +1058,7 @@ fn draw_about(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     ui.sprite(frame(mochi.anim("idle"), t), &mochi.palette, cx, y + 102.0, 5.0, 1.0);
     y += 124.0;
 
-    ui.center(X, y, CW, 36.0, "Desktop Pets", Font::Big, pal.text);
+    ui.center(X, y, CW, 36.0, "Taskbar Companions", Font::Big, pal.text);
     ui.center(X, y + 36.0, CW, 22.0, &format!("Version {}  ·  made by M.H. Afifi", env!("CARGO_PKG_VERSION")), Font::Body, pal.subtext);
     ui.link(cx - 150.0, y + 60.0, 300.0, 22.0, "github.com/M-H-AFIFI/desktop-pets", Hit::Repo);
     y += 100.0;
@@ -1068,7 +1071,7 @@ fn draw_about(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
         }
         UpdateState::Downloading { tag, pct, .. } => (format!("Downloading version {}…", ver(tag)), format!("{pct}%")),
         UpdateState::Installing { tag } => {
-            (format!("Installing version {}…", ver(tag)), "Desktop Pets will open again in a moment.".into())
+            (format!("Installing version {}…", ver(tag)), "Taskbar Companions will open again in a moment.".into())
         }
         UpdateState::DownloadFailed { tag, .. } => {
             (format!("Couldn't download version {}", ver(tag)), "Try again, or get it from the release page.".into())

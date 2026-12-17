@@ -1,6 +1,10 @@
 #!/bin/sh
-# Builds "Desktop Pets.app" for Apple Silicon and Intel Macs and zips it
-# into dist/desktop-pets-<tag>-macos.zip. Runs on macOS.
+# Builds the app for Apple Silicon and Intel Macs and zips it into
+# dist/desktop-pets-<tag>-macos.zip. Runs on macOS.
+#
+# The folder is still "Desktop Pets.app": 1.7.0 and older look for that name
+# when they update themselves, and login items point inside it. The Finder,
+# Launchpad and Spotlight show "Taskbar Companions" from en.lproj instead.
 #   tools/package-macos.sh v1.3.0
 set -eu
 tag=$1
@@ -29,6 +33,9 @@ for s in 16 32 128 256; do
     sips -z $d $d assets/app.png --out "$set_/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$set_" -o "$app/Contents/Resources/AppIcon.icns"
+
+mkdir "$app/Contents/Resources/en.lproj"
+cp installer/macos/InfoPlist.strings "$app/Contents/Resources/en.lproj/InfoPlist.strings"
 
 # signed for this machine only, which Apple Silicon needs to run it at all
 codesign --force --deep --sign - "$app"

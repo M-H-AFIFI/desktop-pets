@@ -1,10 +1,22 @@
 # Changelog
 
-All notable changes to Desktop Pets are listed here.
+All notable changes to Taskbar Companions (called Desktop Pets until 1.7.1) are listed here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.7.1] - 2026-12-17
+
+Desktop Pets is now called Taskbar Companions, the same name it has in the Microsoft Store.
+
+### Changed
+
+- The new name is used everywhere you see the app: the tray, Settings, notices, the Windows setup and Start menu, the Linux apps menu and the Finder on macOS.
+- Nothing else moves. Your pets, their happiness and your settings stay where they were, an existing install keeps its folder, and updates keep coming from the same place.
+- Updating on Windows swaps the old "Desktop Pets" Start menu and desktop shortcuts for new ones. On Linux the apps menu and login entries pick up the new name the first time the new version starts.
+- On macOS the app is still `Desktop Pets.app` inside the zip, so 1.7.0 can update itself to this version, but the Finder, Launchpad and Spotlight show it as Taskbar Companions.
+- What's new leads with the new name.
 
 ## [1.7.0] - 2026-12-17
 
@@ -218,7 +230,8 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.4.0...v1.5.0

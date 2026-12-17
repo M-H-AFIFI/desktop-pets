@@ -89,7 +89,7 @@ impl ksni::Tray for PetTray {
     }
 
     fn title(&self) -> String {
-        "Desktop Pets".into()
+        "Taskbar Companions".into()
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
@@ -130,7 +130,7 @@ impl Tray {
         let (tx, rx) = channel();
         let tray = PetTray {
             icon: Icon { width: ICON_SIZE as i32, height: ICON_SIZE as i32, data: vec![0; ICON_SIZE * ICON_SIZE * 4] },
-            tip: "Desktop Pets".into(),
+            tip: "Taskbar Companions".into(),
             menu: Vec::new(),
             tx,
         };

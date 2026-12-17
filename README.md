@@ -2,7 +2,7 @@
   <img src="docs/banner.png" alt="All thirty pets, from Mochi to Mallow, sitting on a taskbar" width="760">
 </p>
 
-<h1 align="center">Desktop Pets</h1>
+<h1 align="center">Taskbar Companions</h1>
 
 <p align="center">
   Small pixel pets that live on top of your taskbar, on Windows, Linux and macOS.<br>
@@ -18,7 +18,9 @@
 
 ---
 
-Desktop Pets is a single small program written in Rust, straight against each system's own windowing: Win32 on Windows, X11 on Linux and AppKit on macOS. There's no browser engine, no runtime to install and nothing running in the background except the pets themselves. Each pet is its own tiny see-through window, so clicks on the empty space around a pet go straight through to whatever is behind it.
+Taskbar Companions was called Desktop Pets until version 1.7.1. Only the name changed: updating keeps your pets and settings.
+
+Taskbar Companions is a single small program written in Rust, straight against each system's own windowing: Win32 on Windows, X11 on Linux and AppKit on macOS. There's no browser engine, no runtime to install and nothing running in the background except the pets themselves. Each pet is its own tiny see-through window, so clicks on the empty space around a pet go straight through to whatever is behind it.
 
 ## Meet the pets
 
@@ -87,7 +89,7 @@ Measured by CI on a GitHub `windows-latest` runner (Windows Server 2025) with th
 | Claude Code working | 16.2 MB | 3.0 MB |
 | Settings window open | 25.5 MB | 6.8 MB |
 
-Working set counts the shared Windows libraries every app loads; private memory is roughly what Desktop Pets holds on its own.
+Working set counts the shared Windows libraries every app loads; private memory is roughly what Taskbar Companions holds on its own.
 <!-- ram:end -->
 
 The CI job starts the app, waits, fakes a Claude Code session, opens Settings, and records the working set and private bytes at each step. You can run the same script yourself with `pwsh tools/smoke-test.ps1`.
@@ -95,8 +97,8 @@ The CI job starts the app, waits, fakes a Claude Code session, opens Settings, a
 ## Install
 
 1. Download `desktop-pets-vX.Y.Z-setup.exe` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest).
-2. Run it. Setup explains what Desktop Pets does, then lets you choose whether to start it with Windows and add a desktop shortcut. It installs for your user only, into `%LOCALAPPDATA%\Programs\Desktop Pets`, so it doesn't need administrator rights.
-3. Desktop Pets opens when setup finishes, and it's in the Start menu from then on.
+2. Run it. Setup explains what Taskbar Companions does, then lets you choose whether to start it with Windows and add a desktop shortcut. It installs for your user only, into `%LOCALAPPDATA%\Programs\Taskbar Companions`, so it doesn't need administrator rights. An install from before 1.7.1 stays in its `Desktop Pets` folder.
+3. Taskbar Companions opens when setup finishes, and it's in the Start menu from then on.
 
 The installer isn't code-signed yet, so SmartScreen may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. Each release lists SHA-256 checksums if you'd like to check the download first:
 
@@ -104,9 +106,9 @@ The installer isn't code-signed yet, so SmartScreen may show "Windows protected 
 Get-FileHash .\desktop-pets-v1.3.0-setup.exe -Algorithm SHA256
 ```
 
-To uninstall, open **Settings → Apps → Installed apps** in Windows, find Desktop Pets and choose **Uninstall**. It removes the app, its shortcuts and the "Start with Windows" entry, then asks whether to delete your settings in `%APPDATA%\desktop-pets` too.
+To uninstall, open **Settings → Apps → Installed apps** in Windows, find Taskbar Companions and choose **Uninstall**. It removes the app, its shortcuts and the "Start with Windows" entry, then asks whether to delete your settings in `%APPDATA%\desktop-pets` too.
 
-**Portable copy.** Each release also has `desktop-pets-vX.Y.Z-windows-x64.exe`, a single file that runs without installing. Put it somewhere it can stay and double-click it. If you choose **Update now** in a portable copy, it installs Desktop Pets the usual way and opens the installed copy, so you can delete the portable `.exe` afterwards. To remove it, quit from the tray menu, turn off "Start with Windows" if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
+**Portable copy.** Each release also has `desktop-pets-vX.Y.Z-windows-x64.exe`, a single file that runs without installing. Put it somewhere it can stay and double-click it. If you choose **Update now** in a portable copy, it installs Taskbar Companions the usual way and opens the installed copy, so you can delete the portable `.exe` afterwards. To remove it, quit from the tray menu, turn off "Start with Windows" if you'd switched it on, and delete the `.exe` and `%APPDATA%\desktop-pets`.
 
 ### Linux and macOS in one line
 
@@ -122,13 +124,13 @@ On macOS it updates the copy in Applications if you have one there, and otherwis
 
 1. Download `desktop-pets-vX.Y.Z-linux-x64.tar.gz` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest) and unpack it.
 2. In the unpacked folder, run `./install.sh`. It installs for your user only, into `~/.local`, with no `sudo`.
-3. Open Desktop Pets from your apps. Everything is set from the paw icon in the tray: pets, size, sounds, activities and starting at login.
+3. Open Taskbar Companions from your apps. Everything is set from the paw icon in the tray: pets, size, sounds, activities and starting at login.
 
 It needs an X11 session or XWayland, which nearly every desktop has. On GNOME the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension. To uninstall, run `./install.sh --remove`; your settings stay in `~/.config/desktop-pets`.
 
 ### macOS
 
-1. Download `desktop-pets-vX.Y.Z-macos.zip` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest) and open it to get **Desktop Pets.app**. It runs on Apple Silicon and Intel Macs with macOS 11 or later.
+1. Download `desktop-pets-vX.Y.Z-macos.zip` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest) and open it to get **Desktop Pets.app**, which the Finder shows as Taskbar Companions. It runs on Apple Silicon and Intel Macs with macOS 11 or later.
 2. Move it to Applications.
 3. The app isn't notarized by Apple yet, so the first time, right-click it, choose **Open**, then **Open** again.
 
@@ -179,7 +181,7 @@ sleepy_at_night = true
 
 ## Coding buddies
 
-Desktop Pets listens for hook events from your coding tools. The tool runs `desktop-pets.exe hook …` on each event; that tiny process passes a one-line message to the running app and exits. Nothing is sent anywhere else, and if the app isn't running the hook does nothing.
+Taskbar Companions listens for hook events from your coding tools. The tool runs `desktop-pets.exe hook …` on each event; that tiny process passes a one-line message to the running app and exits. Nothing is sent anywhere else, and if the app isn't running the hook does nothing.
 
 Open **Settings → Coding buddies**, pick a pet for each tool and press **Copy setup**. The line under each tool says where the text goes. Or print every snippet from a terminal:
 
@@ -243,7 +245,7 @@ Want to draw a new pet? Copy one of the `.pet` files, change the palette and fra
 
 ## Releases
 
-Desktop Pets uses [semantic versioning](https://semver.org). Every release is built from a tag by GitHub Actions, with the Windows setup and `.exe`, the Linux and macOS downloads, and their SHA-256 checksums attached. See [CHANGELOG.md](CHANGELOG.md) for what changed and [RELEASING.md](RELEASING.md) for how a release is cut.
+Taskbar Companions uses [semantic versioning](https://semver.org). Every release is built from a tag by GitHub Actions, with the Windows setup and `.exe`, the Linux and macOS downloads, and their SHA-256 checksums attached. See [CHANGELOG.md](CHANGELOG.md) for what changed and [RELEASING.md](RELEASING.md) for how a release is cut.
 
 ## Privacy
 

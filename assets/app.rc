@@ -4,8 +4,8 @@
 1 24 "app.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     1,7,0,0
-PRODUCTVERSION  1,7,0,0
+FILEVERSION     1,7,1,0
+PRODUCTVERSION  1,7,1,0
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          VOS_NT_WINDOWS32
@@ -17,13 +17,13 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName",      "M.H. Afifi"
-            VALUE "FileDescription",  "Desktop Pets"
-            VALUE "FileVersion",      "1.7.0"
+            VALUE "FileDescription",  "Taskbar Companions"
+            VALUE "FileVersion",      "1.7.1"
             VALUE "InternalName",     "desktop-pets"
             VALUE "LegalCopyright",   "Copyright (c) 2026 M.H. Afifi. MIT License."
             VALUE "OriginalFilename", "desktop-pets.exe"
-            VALUE "ProductName",      "Desktop Pets"
-            VALUE "ProductVersion",   "1.7.0"
+            VALUE "ProductName",      "Taskbar Companions"
+            VALUE "ProductVersion",   "1.7.1"
         END
     END
     BLOCK "VarFileInfo"

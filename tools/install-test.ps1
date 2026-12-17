@@ -19,7 +19,9 @@ $ErrorActionPreference = "Stop"
 $Setup = (Resolve-Path $Setup).Path
 $exe = Join-Path $Dir "desktop-pets.exe"
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-$startMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "Desktop Pets.lnk"
+$startMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "Taskbar Companions.lnk"
+# the shortcut from before the app was renamed, which an update clears away
+$oldStartMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "Desktop Pets.lnk"
 
 function Check($ok, $what) {
     if (-not $ok) { throw "FAILED: $what" }
@@ -65,10 +67,12 @@ Start-Process -FilePath $exe | Out-Null
 Start-Sleep -Seconds 3
 Check ((Running).Count -eq 1) "the installed app runs"
 $before = (Running)[0].Id
+Set-Content -Path $oldStartMenu -Value ""
 Run-Setup @("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/UPDATE=1", "/MERGETASKS=`"!startup`"")
 Check (Wait-Until { (Running).Count -eq 1 -and (Running)[0].Id -ne $before }) "the update closes the old copy and opens the new one"
 Check ($null -eq (Run-Value)) "turning Start with Windows off in the update removes it"
 Check (Test-Path $startMenu) "the Start menu shortcut stays"
+Check (-not (Test-Path $oldStartMenu)) "the shortcut with the old name is gone"
 
 # 3. uninstall, with the app still open. The uninstaller hands over to a
 # copy of itself and returns at once, so wait for the files to go.

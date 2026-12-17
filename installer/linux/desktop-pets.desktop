@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Desktop Pets
+Name=Taskbar Companions
 Comment=Small pixel pets that live on your taskbar
 Exec="@EXEC@"
 Icon=desktop-pets

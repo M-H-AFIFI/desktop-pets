@@ -88,7 +88,7 @@ Shot "settings"
 if ($Screenshots) {
     $sh = New-Object -ComObject WScript.Shell
     foreach ($page in "coding", "activities", "general", "about") {
-        $null = $sh.AppActivate("Desktop Pets")
+        $null = $sh.AppActivate("Taskbar Companions")
         Start-Sleep -Milliseconds 400
         $sh.SendKeys("{TAB}")
         Start-Sleep -Seconds 2

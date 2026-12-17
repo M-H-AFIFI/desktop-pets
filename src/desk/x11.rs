@@ -363,8 +363,13 @@ impl Backend for X11 {
                 .override_redirect(1)
                 .event_mask(EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE);
             self.conn.create_window(self.depth, id, self.root, 0, 0, 1, 1, 0, WindowClass::INPUT_OUTPUT, self.visual, &aux)?;
-            let _ =
-                self.conn.change_property8(PropMode::REPLACE, id, AtomEnum::WM_CLASS, AtomEnum::STRING, b"desktop-pets\0Desktop Pets\0");
+            let _ = self.conn.change_property8(
+                PropMode::REPLACE,
+                id,
+                AtomEnum::WM_CLASS,
+                AtomEnum::STRING,
+                b"desktop-pets\0Taskbar Companions\0",
+            );
             let gc = self.conn.generate_id()?;
             self.conn.create_gc(gc, id, &CreateGCAux::new())?;
             Ok(Win { id, gc, w: 1, h: 1, mapped: false, clickable: true, shape: Vec::new() })

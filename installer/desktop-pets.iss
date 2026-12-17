@@ -1,4 +1,5 @@
-; Setup for Desktop Pets. Built by the release workflow with Inno Setup 6:
+; Setup for Taskbar Companions, called Desktop Pets until 1.7.1. Built by
+; the release workflow with Inno Setup 6:
 ;   ISCC /DAppVersion=1.3.0 installer\desktop-pets.iss
 ; It installs for the current user only, so it never asks for admin rights,
 ; and the app's own updates run it quietly over the top of an install.
@@ -6,7 +7,7 @@
 #ifndef AppVersion
   #define AppVersion GetVersionNumbersString(AddBackslash(SourcePath) + "..\target\release\desktop-pets.exe")
 #endif
-#define AppName "Desktop Pets"
+#define AppName "Taskbar Companions"
 #define AppExe "desktop-pets.exe"
 #define AppUrl "https://github.com/M-H-AFIFI/desktop-pets"
 
@@ -25,6 +26,7 @@ VersionInfoVersion={#AppVersion}
 VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} Setup
 PrivilegesRequired=lowest
+; an existing install keeps its folder, even one still called Desktop Pets
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -49,15 +51,20 @@ RestartApplications=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-WelcomeLabel2=This will install [name/ver] on your computer.%n%nSmall pixel pets that live on top of your taskbar. They nap, wander, dance to your music and keep you company while you work.%n%nIf Desktop Pets is open, setup closes it first and opens it again at the end.
+WelcomeLabel2=This will install [name/ver] on your computer.%n%nSmall pixel pets that live on top of your taskbar. They nap, wander, dance to your music and keep you company while you work.%n%nIf Taskbar Companions is open, setup closes it first and opens it again at the end.
 
 [Tasks]
-Name: "startup"; Description: "Start Desktop Pets when I sign in to Windows"; GroupDescription: "When Windows starts:"
+Name: "startup"; Description: "Start Taskbar Companions when I sign in to Windows"; GroupDescription: "When Windows starts:"
 Name: "desktopicon"; Description: "Add a shortcut on the desktop"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Files]
 Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+
+[InstallDelete]
+; the shortcuts from before the app was renamed; the new ones replace them
+Type: files; Name: "{autoprograms}\Desktop Pets.lnk"
+Type: files; Name: "{autodesktop}\Desktop Pets.lnk"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Small pixel pets on your taskbar"
@@ -68,7 +75,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Small p
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DesktopPets"; ValueData: """{app}\{#AppExe}"""; Tasks: startup; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Open Desktop Pets now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "Open Taskbar Companions now"; Flags: nowait postinstall skipifsilent
 ; an update from inside the app runs setup quietly, then the new version opens
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsAppUpdate
 
@@ -132,8 +139,8 @@ begin
   begin
     DataDir := ExpandConstant('{userappdata}\desktop-pets');
     if DirExists(DataDir) and not UninstallSilent then
-      if MsgBox('Also remove your Desktop Pets settings and your pets'' happiness?' + #13#10#13#10 +
-                'Choose No to keep them in case you install Desktop Pets again.',
+      if MsgBox('Also remove your Taskbar Companions settings and your pets'' happiness?' + #13#10#13#10 +
+                'Choose No to keep them in case you install Taskbar Companions again.',
                 mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         DelTree(DataDir, True, True, True);
   end;

@@ -109,7 +109,7 @@ pub fn codex_hooks(exe: &str) -> String {
 pub fn opencode_plugin(exe: &str) -> String {
     let exe = json_str(&slashes(exe));
     format!(
-        r#"// Desktop Pets: tells your coding buddy what OpenCode is up to.
+        r#"// Taskbar Companions: tells your coding buddy what OpenCode is up to.
 // Save this file as ~/.config/opencode/plugins/desktop-pets.js
 import {{ spawn }} from "node:child_process"
 
@@ -256,9 +256,9 @@ mod tests {
 
     #[test]
     fn claude_snippet() {
-        let s = claude_settings(r"C:\Program Files\Desktop Pets\desktop-pets.exe");
+        let s = claude_settings(r"C:\Program Files\Taskbar Companions\desktop-pets.exe");
         assert!(balanced(&s));
-        assert!(s.contains("\"C:/Program Files/Desktop Pets/desktop-pets.exe\""));
+        assert!(s.contains("\"C:/Program Files/Taskbar Companions/desktop-pets.exe\""));
         for (event, _) in CLAUDE_EVENTS {
             assert!(s.contains(&format!("[\"hook\", \"claude\", \"{event}\"]")));
         }
@@ -284,9 +284,9 @@ mod tests {
 
     #[test]
     fn opencode_snippet() {
-        let s = opencode_plugin(r"C:\Program Files\Desktop Pets\desktop-pets.exe");
+        let s = opencode_plugin(r"C:\Program Files\Taskbar Companions\desktop-pets.exe");
         assert!(balanced(&s));
-        assert!(s.contains("const EXE = \"C:/Program Files/Desktop Pets/desktop-pets.exe\""));
+        assert!(s.contains("const EXE = \"C:/Program Files/Taskbar Companions/desktop-pets.exe\""));
         assert!(s.contains("export default {"));
         // every event the plugin sends has to mean something to us
         for event in ["session.busy", "session.idle", "session.error", "session.deleted", "permission.asked", "permission.replied"] {

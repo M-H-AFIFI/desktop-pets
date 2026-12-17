@@ -139,7 +139,7 @@ pub fn notify(title: &str, body: &str) {
     }
     #[cfg(not(target_os = "macos"))]
     if on_path("notify-send") {
-        run_detached(Command::new("notify-send").args(["-a", "Desktop Pets", "--", title, body]));
+        run_detached(Command::new("notify-send").args(["-a", "Taskbar Companions", "--", title, body]));
     }
 }
 
@@ -178,7 +178,7 @@ fn ask_update_now(title: &str, body: &str) -> bool {
     // notify-send learned buttons in libnotify 0.7.9; older ones just fail
     if on_path("notify-send") {
         let mut cmd = Command::new("notify-send");
-        cmd.args(["-a", "Desktop Pets", "-u", "normal", "-A", "update=Update now", "-A", "later=Later", "--wait", "--", title, body]);
+        cmd.args(["-a", "Taskbar Companions", "-u", "normal", "-A", "update=Update now", "-A", "later=Later", "--wait", "--", title, body]);
         if let Some(o) = answered(&mut cmd) {
             if o.status.success() {
                 return String::from_utf8_lossy(&o.stdout).trim() == "update";
@@ -188,7 +188,7 @@ fn ask_update_now(title: &str, body: &str) -> bool {
     if on_path("zenity") {
         let text = format!("<b>{title}</b>\n\n{body}");
         let mut cmd = Command::new("zenity");
-        cmd.args(["--question", "--title", "Desktop Pets", "--ok-label", "Update now", "--cancel-label", "Later", "--width", "340"]);
+        cmd.args(["--question", "--title", "Taskbar Companions", "--ok-label", "Update now", "--cancel-label", "Later", "--width", "340"]);
         cmd.arg("--text").arg(text);
         if let Some(o) = answered(&mut cmd) {
             return o.status.success();
@@ -196,7 +196,7 @@ fn ask_update_now(title: &str, body: &str) -> bool {
     }
     if on_path("kdialog") {
         let mut cmd = Command::new("kdialog");
-        cmd.args(["--title", "Desktop Pets", "--yes-label", "Update now", "--no-label", "Later", "--yesno"]);
+        cmd.args(["--title", "Taskbar Companions", "--yes-label", "Update now", "--no-label", "Later", "--yesno"]);
         cmd.arg(format!("{title}\n\n{body}"));
         if let Some(o) = answered(&mut cmd) {
             return o.status.success();
@@ -379,6 +379,40 @@ pub fn autostart() -> bool {
     autostart_path().is_file()
 }
 
+/// Gives the menu and login entries an older version wrote the app's new
+/// name. The files keep their names so nothing else has to change.
+#[cfg(not(target_os = "macos"))]
+pub fn rename_entries() {
+    let data = match std::env::var_os("XDG_DATA_HOME") {
+        Some(d) if !d.is_empty() => PathBuf::from(d),
+        _ => home().join(".local/share"),
+    };
+    for path in [data.join("applications/desktop-pets.desktop"), autostart_path()] {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Some(fixed) = renamed_entry(&text) {
+                write_file(&path, &fixed);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn renamed_entry(text: &str) -> Option<String> {
+    let mut changed = false;
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|l| {
+            if l == "Name=Desktop Pets" {
+                changed = true;
+                "Name=Taskbar Companions"
+            } else {
+                l
+            }
+        })
+        .collect();
+    changed.then(|| lines.join("\n") + "\n")
+}
+
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
@@ -403,7 +437,7 @@ pub fn set_autostart(on: bool) {
         let _ = xml_escape;
         // the Exec line quotes the path in case it has spaces
         let quoted = format!("\"{}\"", exe.replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$"));
-        format!("[Desktop Entry]\nType=Application\nName=Desktop Pets\nComment=Small pixel pets that live on your taskbar\nExec={quoted}\nIcon=desktop-pets\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
+        format!("[Desktop Entry]\nType=Application\nName=Taskbar Companions\nComment=Small pixel pets that live on your taskbar\nExec={quoted}\nIcon=desktop-pets\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
     };
     write_file(&path, &text);
 }
@@ -459,5 +493,15 @@ mod tests {
     fn settings_live_in_a_folder_of_their_own() {
         assert!(config_path().ends_with("config.ini"));
         assert!(saved_path().parent() == config_path().parent());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn old_menu_entries_get_the_new_name() {
+        let old = "[Desktop Entry]\nType=Application\nName=Desktop Pets\nComment=Desktop Pets lives here\nExec=desktop-pets\n";
+        let new = renamed_entry(old).expect("the name changes");
+        assert!(new.contains("\nName=Taskbar Companions\n"));
+        assert!(new.contains("Exec=desktop-pets\n"));
+        assert!(renamed_entry(&new).is_none());
     }
 }

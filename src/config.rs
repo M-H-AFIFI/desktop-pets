@@ -367,7 +367,7 @@ impl Config {
     pub fn to_text(&self) -> String {
         let pet = |p: &str| if p.is_empty() { "none".to_string() } else { p.to_string() };
         format!(
-            "# Desktop Pets settings. You can edit this file while the app is closed,\n\
+            "# Taskbar Companions settings. You can edit this file while the app is closed,\n\
              # or use Settings from the tray icon.\n\
              #\n\
              # pets               which pets are out, comma separated:\n\
@@ -443,7 +443,7 @@ impl Saved {
     }
 
     pub fn to_text(&self) -> String {
-        let mut out = String::from("# Kept by Desktop Pets between runs.\n");
+        let mut out = String::from("# Kept by Taskbar Companions between runs.\n");
         for (id, h) in &self.happiness {
             out.push_str(&format!("happiness.{id} = {h:.0}\n"));
         }

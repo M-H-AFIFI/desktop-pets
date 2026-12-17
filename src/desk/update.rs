@@ -123,7 +123,16 @@ fn unpack(file: &Path, work: &Path) -> Result<PathBuf, String> {
         c
     };
     let ok = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-    let fresh = if cfg!(target_os = "macos") { out.join("Desktop Pets.app") } else { out.join("desktop-pets").join("desktop-pets") };
+    let fresh = if cfg!(target_os = "macos") {
+        // the app folder may carry either name, so a later release can rename it
+        ["Taskbar Companions.app", "Desktop Pets.app"]
+            .iter()
+            .map(|n| out.join(n))
+            .find(|p| p.exists())
+            .unwrap_or_else(|| out.join("Desktop Pets.app"))
+    } else {
+        out.join("desktop-pets").join("desktop-pets")
+    };
     if ok && fresh.exists() {
         Ok(fresh)
     } else {

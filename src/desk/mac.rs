@@ -98,7 +98,7 @@ fn image(w: usize, h: usize, px: &[u32]) -> Option<Retained<NSImage>> {
 
 impl Mac {
     pub fn new() -> Mac {
-        let mtm = MainThreadMarker::new().expect("Desktop Pets runs on the main thread");
+        let mtm = MainThreadMarker::new().expect("Taskbar Companions runs on the main thread");
         let app = NSApplication::sharedApplication(mtm);
         // no Dock icon: the pets live in the menu bar
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);

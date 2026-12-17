@@ -4,6 +4,8 @@
 <dict>
   <key>CFBundleName</key><string>Desktop Pets</string>
   <key>CFBundleDisplayName</key><string>Desktop Pets</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>LSHasLocalizedDisplayName</key><true/>
   <key>CFBundleIdentifier</key><string>com.mhafifi.desktop-pets</string>
   <key>CFBundleExecutable</key><string>desktop-pets</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>

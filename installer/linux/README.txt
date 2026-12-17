@@ -1,5 +1,5 @@
-Desktop Pets for Linux
-======================
+Taskbar Companions for Linux
+============================
 
 Install:    ./install.sh
 Uninstall:  ./install.sh --remove
@@ -8,7 +8,7 @@ Updates install themselves: when one is out, pick "Update now" in the
 tray menu and the pets restart on the new version.
 
 It installs for your user only, into ~/.local, with no sudo.
-Then open Desktop Pets from your apps menu. Everything is set from the
+Then open Taskbar Companions from your apps menu. Everything is set from the
 paw icon in the tray: pets, size, sounds, activities and starting at login.
 
 Needs an X11 session or XWayland, which nearly every desktop has.

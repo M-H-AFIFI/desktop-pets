@@ -268,7 +268,7 @@ pub fn run() {
         saved.seen_version = env!("CARGO_PKG_VERSION").to_string();
 
         let name = wide(HOST_CLASS);
-        let title = wide("Desktop Pets");
+        let title = wide("Taskbar Companions");
         let host = CreateWindowExW(
             WS_EX_TOOLWINDOW,
             name.as_ptr(),
@@ -443,19 +443,19 @@ impl App {
 
     pub fn tip(&self) -> String {
         if self.paused {
-            "Desktop Pets (paused)".into()
+            "Taskbar Companions (paused)".into()
         } else if let Some(min) = self.focus_minutes_left() {
-            format!("Desktop Pets: focusing, {min} min to go")
+            format!("Taskbar Companions: focusing, {min} min to go")
         } else if let UpdateState::Available { tag, .. } | UpdateState::DownloadFailed { tag, .. } = &self.update {
-            format!("Desktop Pets: {tag} is available")
+            format!("Taskbar Companions: {tag} is available")
         } else if let UpdateState::Downloading { tag, pct, .. } = &self.update {
-            format!("Desktop Pets: downloading {tag}, {pct}%")
+            format!("Taskbar Companions: downloading {tag}, {pct}%")
         } else {
             let line = crate::pet::feelings(self.pets.iter().map(|p| (self.sheets[p.sheet].name.as_str(), p.pet.mood)));
             if line.is_empty() {
-                "Desktop Pets".into()
+                "Taskbar Companions".into()
             } else {
-                format!("Desktop Pets: {line}")
+                format!("Taskbar Companions: {line}")
             }
         }
     }
@@ -1295,7 +1295,7 @@ impl App {
         if !popup::open(self, &tag) {
             tray::balloon(
                 self.host,
-                &format!("Desktop Pets {tag} is out"),
+                &format!("Taskbar Companions {tag} is out"),
                 "Click here to update now. Your pets and settings stay as they are.",
             );
             self.balloon = Balloon::Update;
@@ -1406,7 +1406,7 @@ pub fn show_menu() {
         let Some(a) = app() else { return };
         host = a.host;
         menu = CreatePopupMenu();
-        append(menu, MF_STRING | MF_DISABLED, 0, "Desktop Pets");
+        append(menu, MF_STRING | MF_DISABLED, 0, "Taskbar Companions");
         append(menu, MF_SEPARATOR, 0, "");
 
         let pets = CreatePopupMenu();
