@@ -147,7 +147,9 @@ jobs:
 
       - name: Runs on a desktop
         run: |
-          ./target/aarch64-apple-darwin/release/desktop-pets &
+          # the build for whichever kind of Mac this runner is
+          arch=$(uname -m | sed 's/arm64/aarch64/')
+          ./target/$arch-apple-darwin/release/desktop-pets &
           pid=$!
           sleep 10
           # still running after 10 seconds means it started and kept going
