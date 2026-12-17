@@ -118,6 +118,9 @@ if ($Wack) {
             $result = $t.RESULT.'#cdata-section'
             if (-not $result) { $result = $t.RESULT }
             if ($result -and $result -ne "PASS") {
+                # optional tests show up as warnings in the kit and don't
+                # stop a Store submission
+                if ($t.OPTIONAL -eq "TRUE") { $result = "WARNING (optional)" }
                 Write-Host "$result  $($t.NAME)"
                 foreach ($m in $t.SelectNodes(".//MESSAGE")) { Write-Host "    $($m.TEXT)" }
             }
