@@ -1,0 +1,32 @@
+name: Store shots
+
+on:
+  push:
+    branches: [ui-1.6-shots]
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Build
+        run: cargo build --release --locked
+      - name: Screenshots
+        shell: pwsh
+        run: ./tools/store/shots.ps1
+      - name: Print
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem store-shots -Filter *.png) {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+            for ($i = 0; $i -lt $b.Length; $i += 3000) {
+              Write-Output ("B64 {0} {1}" -f $f.BaseName, $b.Substring($i, [Math]::Min(3000, $b.Length - $i)))
+            }
+          }
