@@ -58,10 +58,34 @@ public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, int f);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+  public static string CloseTitled(string[] parts) {
+    var sb2 = new StringBuilder();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var t = new StringBuilder(256); GetWindowText(h, t, 256); var s = t.ToString();
+      foreach (var p in parts) if (s.Contains(p)) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); sb2.Append(s + "; "); }
+      return true;
+    }, IntPtr.Zero);
+    return sb2.ToString();
+  }
+  public static string Titles() {
+    var sb2 = new StringBuilder();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var t = new StringBuilder(256); GetWindowText(h, t, 256);
+      if (t.Length > 0) sb2.Append(t.ToString() + " | ");
+      return true;
+    }, IntPtr.Zero);
+    return sb2.ToString();
+  }
 }
 "@
 
+function Tidy { $c = [W]::CloseTitled(@("System Properties", "Virtual Memory", "Performance Options")); if ($c) { Write-Host "closed: $c"; Start-Sleep -Milliseconds 600 } }
 function Shot($name) {
+    Tidy
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -100,6 +124,9 @@ function Scene($name, [scriptblock]$body) {
 
 # the screen
 Write-Host "Modes: $([W]::Modes())"
+Write-Host "Windows: $([W]::Titles())"
+Tidy
+Get-Process SystemPropertiesAdvanced, SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force
 $rc = [W]::SetRes(1920, 1080); Write-Host "SetRes 1920x1080 -> $rc"
 Start-Sleep -Seconds 3
 $wall = (Resolve-Path "tools\store\wall.png").Path
@@ -120,8 +147,8 @@ if (Test-Path $data) { Remove-Item -Recurse -Force $data }
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 function Config($theme) {
 @"
-pets = mochi, mallow, bolt, praline, puddle, comet
-size = 5
+pets = bolt, ember, comet, biscuit, nori, mallow
+size = 6
 screen = main
 theme = $theme
 hide_in_fullscreen = true
@@ -194,10 +221,12 @@ Start-Sleep -Seconds 3
 Scene "focus" {
     if (Menu) { Keys "f"; [W]::SetCursorPos(1700, 300) | Out-Null
         Start-Sleep -Seconds 3; Shot "16-focus-a"; Start-Sleep -Seconds 8; Shot "16-focus-b"
-        if (Menu) { Shot "16-focus-menu"; Keys "f" } }
+        if (Menu) { Shot "16-focus-menu"; Keys "{ESC}"; Keys "{ESC}" } }
 }
 Scene "idle" {
-    foreach ($n in 1..10) { Start-Sleep -Seconds 9; Shot ("17-idle-{0:d2}" -f $n) }
+    foreach ($n in 1..10) {
+        [W]::SetCursorPos(1500 + ($n % 2) * 60, 250 + $n * 10) | Out-Null
+        Start-Sleep -Seconds 9; Shot ("17-idle-{0:d2}" -f $n) }
 }
 Scene "settings light" {
     Start-Process -FilePath $Exe -Wait
