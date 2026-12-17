@@ -115,9 +115,11 @@ jobs:
           path: dist/*.tar.gz
           retention-days: 14
 
+  # Same Intel machine as the release build, since the Apple Silicon ones
+  # kept getting cancelled in the queue. The app it makes runs on both.
   macos:
     name: macOS build and test
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
