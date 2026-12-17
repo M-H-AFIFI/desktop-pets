@@ -56,6 +56,10 @@ jobs:
         shell: pwsh
         run: ./tools/install-test.ps1 -Setup (Get-ChildItem dist/*-setup.exe | Select-Object -First 1).FullName
 
+      - name: Microsoft Store package
+        shell: pwsh
+        run: ./tools/msix-test.ps1 -Exe target/release/desktop-pets.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-pets-${{ github.sha }}

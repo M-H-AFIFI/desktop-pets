@@ -251,6 +251,10 @@ pub fn open(a: &mut App) {
             SetForegroundWindow(s.hwnd);
             return;
         }
+        // it may have been switched in Task Manager since we last looked
+        if super::store::packaged() {
+            super::store::refresh();
+        }
         let mut cur = POINT { x: 0, y: 0 };
         GetCursorPos(&mut cur);
         let mon = MonitorFromPoint(cur, MONITOR_DEFAULTTONEAREST);
@@ -1063,6 +1067,22 @@ fn draw_about(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     ui.link(cx - 150.0, y + 60.0, 300.0, 22.0, "github.com/M-H-AFIFI/desktop-pets", Hit::Repo);
     y += 100.0;
 
+    if super::store::packaged() {
+        ui.card(X, y, CW, 64.0);
+        ui.left(X + 20.0, y + 12.0, CW - 40.0, 22.0, "Updates come from the Microsoft Store", Font::Heading, pal.text);
+        ui.left(
+            X + 20.0,
+            y + 34.0,
+            CW - 40.0,
+            20.0,
+            "It installs new versions for you. Your pets and settings stay as they are.",
+            Font::Small,
+            pal.subtext,
+        );
+        y += 86.0;
+        return about_footer(ui, y, cx);
+    }
+
     ui.card(X, y, CW, 128.0);
     let ver = |tag: &str| tag.trim_start_matches('v').to_string();
     let (title, sub) = match &a.update {
@@ -1101,7 +1121,11 @@ fn draw_about(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     ui.row_text(y + 64.0, 64.0, "Check for updates when the app starts", None, 320.0);
     ui.toggle(X + CW - 60.0, y + 85.0, a.cfg.check_updates, Hit::CheckUpdates);
     y += 150.0;
+    about_footer(ui, y, cx)
+}
 
+fn about_footer(ui: &mut Ui, y: f32, cx: f32) -> f32 {
+    let pal = ui.pal;
     ui.center(X, y, CW, 20.0, "Free and open source, under the MIT License.", Font::Small, pal.subtext);
     ui.link(cx - 150.0, y + 24.0, 140.0, 20.0, "See what's new", Hit::WhatsNew);
     ui.link(cx + 10.0, y + 24.0, 140.0, 20.0, "Release notes", Hit::Releases);
@@ -1210,7 +1234,7 @@ fn act(a: &mut App, hit: Hit) {
             a.set_tool_pet(tool, &next);
         }
         Hit::CopyHooks(tool) => {
-            let exe = util::exe_path();
+            let exe = util::command_path();
             let text = hooks::setup(tool, &exe, &util::short_path(&exe));
             if let Some(s) = &mut a.settings {
                 if util::copy_text(s.hwnd, &text) {

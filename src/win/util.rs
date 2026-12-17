@@ -43,6 +43,19 @@ pub fn exe_path() -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
+/// The path to put in hook commands. The Store package lives in a folder
+/// named after its version, so there it's the command alias Windows keeps
+/// in the user's WindowsApps folder instead.
+pub fn command_path() -> String {
+    if super::store::packaged() {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let alias = PathBuf::from(local).join(r"Microsoft\WindowsApps").join(super::store::ALIAS);
+            return alias.to_string_lossy().into_owned();
+        }
+    }
+    exe_path()
+}
+
 /// The 8.3 form of a path, so it can go on a command line without quotes.
 /// Falls back to the long path if short names are turned off on that drive.
 pub fn short_path(path: &str) -> String {
@@ -95,6 +108,16 @@ pub fn open_url(url: &str) {
     unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), url.as_ptr(), null(), null(), SW_SHOWNORMAL) };
 }
 
+/// Opens a page of the Settings app, such as `ms-settings:startupapps`.
+pub fn open_settings(page: &str) {
+    if !page.starts_with("ms-settings:") {
+        return;
+    }
+    let verb = wide("open");
+    let page = wide(page);
+    unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), page.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+}
+
 pub fn copy_text(owner: HWND, text: &str) -> bool {
     let data = wide(text);
     let bytes = data.len() * 2;
@@ -144,10 +167,16 @@ fn reg_dword(key: &str, value: &str) -> Option<u32> {
 }
 
 pub fn autostart_enabled() -> bool {
+    if super::store::packaged() {
+        return super::store::starts_with_windows();
+    }
     reg_string(RUN_KEY, RUN_VALUE).is_some()
 }
 
 pub fn set_autostart(on: bool) {
+    if super::store::packaged() {
+        return super::store::set_starts_with_windows(on);
+    }
     let (k, v) = (wide(RUN_KEY), wide(RUN_VALUE));
     unsafe {
         if on {

@@ -7,6 +7,7 @@ mod dib;
 mod popup;
 mod settings;
 mod sfx;
+mod store;
 mod theme;
 mod tray;
 mod trayicon;
@@ -54,7 +55,7 @@ pub fn hook(tool: &str, event: &str) {
 
 /// `desktop-pets hooks`: prints the snippets to paste into each tool's config.
 pub fn print_hooks() {
-    let exe = util::exe_path();
+    let exe = util::command_path();
     let short = util::short_path(&exe);
     let text: String =
         Tool::ALL.iter().map(|&t| format!("{}: {}\n\n{}\n\n", t.label(), hooks::setup_hint(t), hooks::setup(t, &exe, &short))).collect();

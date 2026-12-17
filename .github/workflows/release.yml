@@ -288,6 +288,21 @@ jobs:
           if ($gone) { throw "The release is missing: $($gone -join ', ')" }
           Write-Host "All $($want.Count) files are on $env:TAG."
 
+      # The Microsoft Store copy is uploaded to Partner Center by hand, so it
+      # stays with this run instead of going on the release. It's skipped
+      # until installer/msix/identity.json has the Store's values in it.
+      - name: Microsoft Store package
+        continue-on-error: true
+        shell: pwsh
+        run: ./tools/build-msix.ps1 -Version ("$env:TAG".TrimStart("v")) -SkipIfNoIdentity
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: microsoft-store-${{ env.TAG }}
+          path: dist/*.msix
+          if-no-files-found: ignore
+
   # The Mac download joins the release once its build is done, with its
   # checksum added to the notes. A Mac that's on an older version is only
   # offered the update once this file is there, so a slow Mac build never

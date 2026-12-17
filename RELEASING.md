@@ -63,6 +63,32 @@ The example cuts `v1.0.1`. For `v1.1.0` the steps are the same with the other nu
 
 5. Watch the **Release** workflow in the Actions tab. When it finishes, open the release page, download the setup, check the checksum and run it once.
 
+## Microsoft Store
+
+The Store copy is an `.msix` package. Partner Center signs it, so it needs no certificate of ours, and the Store installs and updates it, so the app's own updater is switched off inside it.
+
+The package has to carry the identity Partner Center gave the app. Open the app in Partner Center, go to **Product management → Product identity**, and copy three values into `installer/msix/identity.json`:
+
+| identity.json          | Partner Center                          |
+| ---------------------- | --------------------------------------- |
+| `name`                 | `Package/Identity/Name`                 |
+| `publisher`            | `Package/Identity/Publisher` (`CN=...`) |
+| `publisherDisplayName` | `Package/Properties/PublisherDisplayName` |
+
+Once they're in, every release run also builds `desktop-pets-vX.Y.Z-x64.msix` and keeps it with the run (Actions → the Release run → **microsoft-store-vX.Y.Z**). It isn't attached to the GitHub release, because Windows won't install it until the Store has signed it. Download it from there and upload it as a new submission in Partner Center. The Store wants a version higher than the last one it took, which a new release always is.
+
+To build one without a release, run the **Microsoft Store package** workflow from the Actions tab. You can paste the name and publisher into its two boxes instead of committing them. The same workflow installs a self-signed test copy on the runner, checks that it starts and that the `desktop-pets` command works from inside the package, and runs the Windows App Certification Kit, the checks the Store runs on every submission. Its report is in the **msix-checks** download.
+
+Locally, with the Windows SDK installed:
+
+```powershell
+cargo build --release
+./tools/build-msix.ps1 -Name "..." -Publisher "CN=..."
+./tools/msix-test.ps1 -Wack   # from an admin PowerShell
+```
+
+The tile and Store logos in `installer/msix/Assets` are made by `tools/previews.py` from the same pixel grid as the app icon.
+
 ## If something goes wrong
 
 - **The workflow says the tag doesn't match `Cargo.toml`.** Delete the tag (`git tag -d v1.0.1` and `git push origin :refs/tags/v1.0.1`), fix the version, and tag again.

@@ -21,7 +21,7 @@ use super::audio::Meter;
 use super::clock::{self, Clock};
 use super::dib::Dib;
 use super::util::{self, wide};
-use super::{popup, settings, sfx, theme, tray, trayicon, update};
+use super::{popup, settings, sfx, store, theme, tray, trayicon, update};
 use crate::activity::{Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Display, Saved, Screen, FOCUS_MINUTES};
 use crate::draw::Look;
@@ -348,11 +348,14 @@ pub fn run() {
         a.sync_pets();
         clock::keep_timers_precise();
         a.check_screen();
-        if a.cfg.check_updates {
-            SetTimer(host, TIMER_UPDATE, 10_000, None);
+        // the Microsoft Store keeps its copy up to date by itself
+        if !store::packaged() {
+            if a.cfg.check_updates {
+                SetTimer(host, TIMER_UPDATE, 10_000, None);
+            }
+            // a setup left from an earlier update has finished by now
+            std::thread::spawn(update::clear_downloads);
         }
-        // a setup left from an earlier update has finished by now
-        std::thread::spawn(update::clear_downloads);
         if show_news {
             a.save_state();
             SetTimer(host, TIMER_NEWS, 3_000, None);
@@ -1278,6 +1281,9 @@ impl App {
     }
 
     pub fn check_updates_now(&mut self) {
+        if store::packaged() {
+            return;
+        }
         if matches!(self.update, UpdateState::Checking | UpdateState::Downloading { .. } | UpdateState::Installing { .. }) {
             return;
         }

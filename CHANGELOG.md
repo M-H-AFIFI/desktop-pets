@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Taskbar Companions can now be installed from the Microsoft Store. The Store copy updates through the Store, turns **Start with Windows** on and off through Windows' own startup list, and keeps the pets and settings from an earlier install.
+
 ## [1.7.1] - 2026-12-17
 
 Desktop Pets is now called Taskbar Companions, the same name it has in the Microsoft Store.

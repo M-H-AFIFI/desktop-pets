@@ -1,0 +1,82 @@
+name: Microsoft Store package
+
+# Builds the .msix that goes to Partner Center. The package's identity comes
+# from installer/msix/identity.json, or from the two boxes below when it's run
+# by hand. Partner Center shows the values under the app's
+# Product management > Product identity.
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Package/Identity/Name, for example 12345Mohamed.TaskbarCompanions (blank: use identity.json)"
+        required: false
+      publisher:
+        description: "Package/Identity/Publisher, for example CN=1A2B3C4D-... (blank: use identity.json)"
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - installer/msix/**
+      - tools/build-msix.ps1
+      - tools/msix-test.ps1
+      - src/win/store.rs
+      - .github/workflows/msix.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  msix:
+    name: Build and check the package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      - name: Build
+        run: cargo build --release --locked
+
+      # Installs a test copy, runs it from the package, and puts it through
+      # the Windows App Certification Kit, the same checks the Store runs.
+      - name: Install and certify a test copy
+        shell: pwsh
+        run: ./tools/msix-test.ps1 -Exe target/release/desktop-pets.exe -Wack
+
+      - name: Build the Store package
+        shell: pwsh
+        env:
+          STORE_NAME: ${{ inputs.name }}
+          STORE_PUBLISHER: ${{ inputs.publisher }}
+        run: |
+          $opts = @{ SkipIfNoIdentity = $true }
+          if ($env:STORE_NAME) { $opts.Name = $env:STORE_NAME.Trim() }
+          if ($env:STORE_PUBLISHER) { $opts.Publisher = $env:STORE_PUBLISHER.Trim() }
+          ./tools/build-msix.ps1 @opts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store-${{ github.sha }}
+          path: dist/*.msix
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: msix-checks-${{ github.sha }}
+          path: smoke/
+          if-no-files-found: ignore

@@ -2,7 +2,8 @@
 
     python tools/previews.py
 
-Needs Pillow. Writes docs/pets/<id>.gif, docs/banner.png, assets/app.ico and assets/app.png.
+Needs Pillow. Writes docs/pets/<id>.gif, docs/banner.png, assets/app.ico, assets/app.png
+and the Microsoft Store logos in installer/msix/Assets.
 The app itself never runs this; it's only for keeping the pictures in step
 with the sprites.
 """
@@ -144,7 +145,8 @@ def banner(scale=5):
     return out
 
 
-def icon():
+def icon_pixels():
+    """Mochi's first idle frame, one pixel per sprite pixel, on a square."""
     _, pal, anims = load("mochi")
     rows = anims["idle"][1][0]
     # crop to the drawn pixels, then centre on a square
@@ -155,6 +157,12 @@ def icon():
     side = max(small.size) + 2
     square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     square.alpha_composite(small, ((side - small.width) // 2, (side - small.height) // 2))
+    return square
+
+
+def icon():
+    square = icon_pixels()
+    side = square.width
     big = square.resize((side * 12, side * 12), Image.NEAREST).resize((256, 256), Image.NEAREST)
     out = os.path.join(ROOT, "assets", "app.ico")
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -164,9 +172,56 @@ def icon():
     return out
 
 
+def store_logos():
+    """The logos the MSIX package needs. Pixel art only scales cleanly by whole
+    numbers, so each picture gets the biggest whole step that leaves a margin,
+    centred on a clear background. The small taskbar sizes come from app.ico,
+    which already has them."""
+    square = icon_pixels()
+    side = square.width
+    out_dir = os.path.join(ROOT, "installer", "msix", "Assets")
+    os.makedirs(out_dir, exist_ok=True)
+
+    def logo(w, h, fill):
+        step = max(1, int(min(w, h) * fill) // side)
+        art = square.resize((side * step, side * step), Image.NEAREST)
+        im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        im.alpha_composite(art, ((w - art.width) // 2, (h - art.height) // 2))
+        return im
+
+    # name: (width, height, how much of the shorter side the pet fills)
+    plates = {
+        "Square44x44Logo": (44, 44, 0.92),
+        "Square150x150Logo": (150, 150, 0.66),
+        "Wide310x150Logo": (310, 150, 0.66),
+        "StoreLogo": (50, 50, 0.92),
+    }
+    written = []
+    for name, (w, h, fill) in plates.items():
+        for scale, suffix in ((1, ""), (2, ".scale-200")):
+            path = os.path.join(out_dir, f"{name}{suffix}.png")
+            logo(w * scale, h * scale, fill).save(path, optimize=True)
+            written.append(path)
+    ico = Image.open(os.path.join(ROOT, "assets", "app.ico"))
+    for size in (16, 24, 32, 48, 256):
+        if size in (16, 24, 32, 48):
+            ico.size = (size, size)
+            ico.load()
+            im = ico.convert("RGBA")
+        else:
+            im = logo(size, size, 0.94)
+        for form in ("", "_altform-unplated"):
+            path = os.path.join(out_dir, f"Square44x44Logo.targetsize-{size}{form}.png")
+            im.save(path, optimize=True)
+            written.append(path)
+    return written
+
+
 if __name__ == "__main__":
     for name in PETS:
         print(pet_gif(name))
     print(banner())
     print(icon())
+    for path in store_logos():
+        print(path)
     sys.exit(0)
