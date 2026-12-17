@@ -1263,6 +1263,11 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             0
         }
         WM_ERASEBKGND => 1,
+        // dragging the window runs its own loop until you let go
+        WM_ENTERSIZEMOVE | WM_EXITSIZEMOVE => {
+            a.modal(msg == WM_ENTERSIZEMOVE);
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
         WM_TIMER => {
             let s = a.settings.as_mut().unwrap();
             s.ticks = s.ticks.wrapping_add(1);

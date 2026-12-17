@@ -39,6 +39,8 @@ x11rb::atom_manager! {
 
 /// How long to trust what we read about the screens and the compositor.
 const CACHE: Duration = Duration::from_secs(2);
+/// How long a tray menu pick can wait before the loop notices it.
+const TRAY_POLL: Duration = Duration::from_millis(50);
 
 struct Win {
     id: Window,
@@ -90,6 +92,8 @@ pub struct X11 {
     wins: Vec<Option<Win>>,
     ours: HashSet<Window>,
     screens: Vec<Area>,
+    /// Each lit-up output's area and refresh rate.
+    rates: Vec<(Area, f32)>,
     work: Option<Area>,
     dpi: f32,
     screens_at: Option<Instant>,
@@ -147,6 +151,7 @@ impl X11 {
             work: None,
             dpi: 96.0,
             screens_at: None,
+            rates: Vec::new(),
             composited: false,
             composited_at: None,
             asking: HashSet::new(),
@@ -200,6 +205,7 @@ impl X11 {
             screens.push(Area { x: 0, y: 0, w: self.screen_w, h: self.screen_h, main: true });
         }
         self.screens = screens;
+        self.rates = if self.has_randr { self.read_rates() } else { Vec::new() };
         let wa = self.prop32(self.root, self.atoms._NET_WORKAREA, 4);
         self.work = (wa.len() >= 4 && wa[2] > 0 && wa[3] > 0).then(|| Area {
             x: wa[0] as i32,
@@ -210,6 +216,37 @@ impl X11 {
         });
         let res = self.prop_bytes(self.root, AtomEnum::RESOURCE_MANAGER.into(), AtomEnum::STRING.into());
         self.dpi = xft_dpi(&String::from_utf8_lossy(&res)).unwrap_or(96.0);
+    }
+
+    /// The refresh rate of every output that's showing something, worked
+    /// out from its video mode's timings the way xrandr does.
+    fn read_rates(&self) -> Vec<(Area, f32)> {
+        use x11rb::protocol::randr::ModeFlag;
+        let Some(res) = self.conn.randr_get_screen_resources_current(self.root).ok().and_then(|c| c.reply().ok()) else {
+            return Vec::new();
+        };
+        let mut rates = Vec::new();
+        for &crtc in &res.crtcs {
+            let Some(info) = self.conn.randr_get_crtc_info(crtc, res.config_timestamp).ok().and_then(|c| c.reply().ok()) else {
+                continue;
+            };
+            let Some(mode) = res.modes.iter().find(|m| m.id == info.mode && info.mode != 0) else { continue };
+            let lines = mode.htotal as f64 * mode.vtotal as f64;
+            if lines <= 0.0 {
+                continue;
+            }
+            let mut hz = mode.dot_clock as f64 / lines;
+            let flags = u32::from(mode.mode_flags);
+            if flags & u32::from(ModeFlag::DOUBLE_SCAN) != 0 {
+                hz /= 2.0;
+            }
+            if flags & u32::from(ModeFlag::INTERLACE) != 0 {
+                hz *= 2.0;
+            }
+            let area = Area { x: info.x as i32, y: info.y as i32, w: info.width as i32, h: info.height as i32, main: false };
+            rates.push((area, hz as f32));
+        }
+        rates
     }
 
     fn active(&self) -> Option<Window> {
@@ -526,8 +563,20 @@ impl Backend for X11 {
         self.tray.set_menu(items);
     }
 
-    fn pump(&mut self, wait: Duration) -> Vec<Cmd> {
-        let until = Instant::now() + wait;
+    fn refresh_at(&mut self, x: i32, y: i32) -> Option<f32> {
+        self.read_screens();
+        let rates = &self.rates;
+        rates.iter().find(|(a, _)| a.contains(x, y)).or(rates.first()).map(|r| r.1).filter(|hz| *hz >= 20.0)
+    }
+
+    fn saving_power(&mut self) -> bool {
+        // set by power-profiles-daemon (and the desktop's power menu) on
+        // laptops that support it
+        std::fs::read_to_string("/sys/firmware/acpi/platform_profile").is_ok_and(|p| p.trim() == "low-power")
+    }
+
+    fn pump(&mut self, until: Instant) -> Vec<Cmd> {
+        use std::os::fd::AsRawFd;
         let mut picks = Vec::new();
         loop {
             loop {
@@ -540,16 +589,23 @@ impl Backend for X11 {
                     }
                 }
             }
-            if self.broken {
+            if self.broken || self.conn.flush().is_err() {
                 // the display went away: nothing left to draw on
                 picks.push(Cmd::Quit);
                 return picks;
             }
             picks.extend(self.tray.picks());
-            if !picks.is_empty() || Instant::now() >= until {
+            let left = until.saturating_duration_since(Instant::now());
+            if !picks.is_empty() || left.is_zero() {
                 return picks;
             }
-            std::thread::sleep(Duration::from_millis(4).min(until.saturating_duration_since(Instant::now())));
+            // sleep until the X server has something for us or the frame is
+            // due; tray picks come in on another thread, so look for them
+            // every so often too
+            let ms = left.min(TRAY_POLL).as_micros().div_ceil(1000) as i32;
+            let mut fd = libc::pollfd { fd: self.conn.stream().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: one valid pollfd, which lives across the call
+            unsafe { libc::poll(&mut fd, 1, ms) };
         }
     }
 }

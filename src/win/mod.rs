@@ -2,6 +2,7 @@
 
 mod app;
 mod audio;
+mod clock;
 mod dib;
 mod popup;
 mod settings;

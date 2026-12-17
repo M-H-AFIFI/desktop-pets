@@ -15,6 +15,7 @@ mod draw;
 mod hooks;
 mod icon;
 mod music;
+mod pace;
 mod pet;
 mod raster;
 mod rng;

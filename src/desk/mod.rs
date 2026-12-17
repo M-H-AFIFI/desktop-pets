@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use crate::activity::{json_field, Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Display, Saved, Screen, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN, VOLUMES};
 use crate::draw::Look;
+use crate::pace::{self, Need, Pacer};
 use crate::pet::{Ledge, Pet, State, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
@@ -29,8 +30,6 @@ mod sni;
 #[cfg(target_os = "linux")]
 mod x11;
 
-const FRAME: Duration = Duration::from_millis(33);
-const IDLE: Duration = Duration::from_millis(250);
 /// Pets that only came out because a coding tool started working go back in
 /// after this long with nothing to do.
 const TOOL_PET_LINGER: f32 = 20.0;
@@ -139,9 +138,18 @@ pub trait Backend {
     fn set_menu(&mut self, items: &[Item]);
     /// Shows the tray menu at the cursor, where the system allows it.
     fn popup_menu(&mut self) {}
-    /// Handles the system's events for up to `wait`, and returns the menu
-    /// picks that came in.
-    fn pump(&mut self, wait: Duration) -> Vec<Cmd>;
+    /// Handles the system's events until `until`, and returns the menu
+    /// picks that came in. Returns early when there are picks.
+    fn pump(&mut self, until: Instant) -> Vec<Cmd>;
+    /// How many times a second the screen at this point refreshes, if the
+    /// system says.
+    fn refresh_at(&mut self, _x: i32, _y: i32) -> Option<f32> {
+        None
+    }
+    /// The system is trying to save power (battery saver, low power mode).
+    fn saving_power(&mut self) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -205,7 +213,10 @@ struct App<B: Backend> {
     hidden: bool,
     quit: bool,
     start: Instant,
-    last: Instant,
+    pace: Pacer,
+    /// The screen's refresh rate, and whether it's saving power.
+    hz: f32,
+    saver: bool,
     cursor: Pointer,
     slow_t: f32,
     save_t: f32,
@@ -341,7 +352,9 @@ impl<B: Backend> App<B> {
             hidden: false,
             quit: false,
             start: Instant::now(),
-            last: Instant::now(),
+            pace: Pacer::new(Instant::now()),
+            hz: 60.0,
+            saver: false,
             cursor: Pointer::default(),
             slow_t: 10.0,
             save_t: 0.0,
@@ -386,10 +399,9 @@ impl<B: Backend> App<B> {
                 "Their menu is in the tray. Joining in with apps starts switched off: turn it on under Activities if you'd like the pets to react to videos, chats and games.",
             );
         }
+        self.check_screen();
         while !self.quit {
-            let wait = if self.paused || self.hidden { IDLE } else { FRAME };
-            let started = Instant::now();
-            for cmd in self.sys.pump(wait) {
+            for cmd in self.sys.pump(self.pace.due()) {
                 self.command(cmd);
             }
             while let Ok(msg) = self.inbox.try_recv() {
@@ -398,17 +410,17 @@ impl<B: Backend> App<B> {
             if self.quit {
                 break;
             }
-            self.tick();
+            let now = Instant::now();
+            if self.pace.is_due(now) {
+                let dt = self.pace.frame(now);
+                self.tick(dt);
+                self.pick_frame_rate();
+            }
             if self.menu_dirty {
                 self.menu_dirty = false;
                 self.screens = self.sys.displays().len();
                 let menu = self.menu();
                 self.sys.set_menu(&menu);
-            }
-            // pump returns early when events come in; keep a steady frame
-            let spent = started.elapsed();
-            if spent < Duration::from_millis(8) {
-                std::thread::sleep(Duration::from_millis(8) - spent);
             }
         }
         self.save_state();
@@ -624,10 +636,31 @@ impl<B: Backend> App<B> {
 
     // ---- the frame ------------------------------------------------------------
 
-    fn tick(&mut self) {
-        let now_i = Instant::now();
-        let dt = (now_i - self.last).as_secs_f32().min(0.1);
-        self.last = now_i;
+    /// Looks again at the screen's refresh rate and whether the system is
+    /// saving power, which decide how often to draw.
+    fn check_screen(&mut self) {
+        let at = self.pets.first().map(|p| (p.pos.0 + p.size.0 / 2, p.pos.1 + p.size.1 / 2)).unwrap_or((self.cursor.x, self.cursor.y));
+        self.hz = self.sys.refresh_at(at.0, at.1).unwrap_or(60.0);
+        self.saver = self.sys.saving_power();
+    }
+
+    /// How much is going on, for picking the frame rate.
+    fn need(&self) -> Need {
+        if self.paused || self.hidden || self.pets.is_empty() {
+            Need::Rest
+        } else if self.pets.iter().any(|p| p.dragging || p.pet.lively()) {
+            Need::Lively
+        } else {
+            Need::Calm
+        }
+    }
+
+    fn pick_frame_rate(&mut self) {
+        let every = pace::interval(self.hz, self.need(), self.saver);
+        self.pace.set_every(every, Instant::now());
+    }
+
+    fn tick(&mut self, dt: f32) {
         let now = self.now();
 
         let cursor = self.sys.pointer();
@@ -640,6 +673,7 @@ impl<B: Backend> App<B> {
         self.slow_t += dt;
         if self.slow_t >= 2.0 {
             self.slow_t = 0.0;
+            self.check_screen();
             self.slow_tick(now);
         }
         self.save_t += dt;

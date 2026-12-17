@@ -18,6 +18,7 @@ use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::audio::Meter;
+use super::clock::{self, Clock};
 use super::dib::Dib;
 use super::util::{self, wide};
 use super::{popup, settings, sfx, theme, tray, trayicon, update};
@@ -25,6 +26,7 @@ use crate::activity::{Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Display, Saved, Screen, FOCUS_MINUTES};
 use crate::draw::Look;
 use crate::music::Groove;
+use crate::pace::{self, Need, Pacer};
 use crate::pet::{Ledge, Pet, State, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
@@ -43,8 +45,6 @@ pub const COPY_OPEN: usize = 0x5045_5402;
 const TIMER_FRAME: usize = 1;
 const TIMER_UPDATE: usize = 2;
 const TIMER_NEWS: usize = 3;
-const FRAME_MS: u32 = 33;
-const IDLE_MS: u32 = 500;
 
 /// Pets that only came out because a coding tool started working go back in
 /// after this long with nothing to do.
@@ -164,14 +164,21 @@ pub struct App {
     popup_shown: bool,
     hidden: bool,
     start: Instant,
-    last: Instant,
+    /// when to draw the next frame
+    pace: Pacer,
+    /// refresh rate of the screen the pets are on
+    hz: f32,
+    /// battery saver is on
+    saver: bool,
+    /// menus open, windows being moved: our message loop isn't running, so
+    /// a plain timer keeps the pets going meanwhile
+    modal: u32,
     cursor: POINT,
     slow_t: f32,
     save_t: f32,
     break_t: f32,
     balloon: Balloon,
     taskbar_created: u32,
-    frame_ms: u32,
     rng: Rng,
     meter: Meter,
     groove: Groove,
@@ -296,14 +303,16 @@ pub fn run() {
             settings: None,
             hidden: false,
             start: Instant::now(),
-            last: Instant::now(),
+            pace: Pacer::new(Instant::now()),
+            hz: 60.0,
+            saver: false,
+            modal: 0,
             cursor: POINT { x: 0, y: 0 },
             slow_t: 10.0,
             save_t: 0.0,
             break_t: 0.0,
             balloon: Balloon::None,
             taskbar_created: RegisterWindowMessageW(msg.as_ptr()),
-            frame_ms: 0,
             rng: Rng::new(seed),
             meter: Meter::default(),
             groove: Groove::default(),
@@ -337,7 +346,8 @@ pub fn run() {
         theme::set_menu_mode(a.dark);
         tray::add(host, icon, &a.tip());
         a.sync_pets();
-        a.set_frame_rate(FRAME_MS);
+        clock::keep_timers_precise();
+        a.check_screen();
         if a.cfg.check_updates {
             SetTimer(host, TIMER_UPDATE, 10_000, None);
         }
@@ -348,10 +358,22 @@ pub fn run() {
             SetTimer(host, TIMER_NEWS, 3_000, None);
         }
 
+        // Our own loop rather than GetMessage, so a frame can be drawn at
+        // the exact moment it's due instead of whenever a timer gets round
+        // to it.
+        let clock = Clock::new();
         let mut m: MSG = std::mem::zeroed();
-        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
+        loop {
+            while PeekMessageW(&mut m, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                if m.message == WM_QUIT {
+                    return;
+                }
+                TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+            let Some(a) = app() else { return };
+            a.frame_if_due();
+            clock.wait_until(a.pace.due());
         }
     }
 }
@@ -438,10 +460,48 @@ impl App {
         }
     }
 
-    fn set_frame_rate(&mut self, ms: u32) {
-        if self.frame_ms != ms {
-            self.frame_ms = ms;
-            unsafe { SetTimer(self.host, TIMER_FRAME, ms, None) };
+    /// Draws a frame if one is due.
+    pub fn frame_if_due(&mut self) {
+        let now = Instant::now();
+        if self.pace.is_due(now) {
+            let dt = self.pace.frame(now);
+            self.tick(dt);
+        }
+    }
+
+    /// A menu or a window move is about to hold up the message loop (or has
+    /// finished). Frames run off a plain timer in the meantime.
+    pub fn modal(&mut self, on: bool) {
+        self.modal = if on { self.modal + 1 } else { self.modal.saturating_sub(1) };
+        let ms = (self.pace.every().as_millis() as u32).max(10);
+        unsafe {
+            if self.modal > 0 {
+                SetTimer(self.host, TIMER_FRAME, ms, None);
+            } else {
+                KillTimer(self.host, TIMER_FRAME);
+            }
+        }
+    }
+
+    /// Looks again at the screen's refresh rate and whether battery saver
+    /// is on, which decide how often to draw.
+    fn check_screen(&mut self) {
+        let at = (self.pets.iter()).find(|p| p.pos.0 != i32::MIN).map(|p| POINT { x: p.pos.0, y: p.pos.1 }).unwrap_or(self.cursor);
+        let dwm = clock::vblank();
+        self.hz = clock::refresh_at(at).or(dwm.map(|d| d.1)).unwrap_or(60.0);
+        // only line up with the compositor if it's running at this screen's rate
+        self.pace.set_vblank(dwm.filter(|d| (d.1 - self.hz).abs() < 1.0).map(|d| d.0));
+        self.saver = clock::saving_power();
+    }
+
+    /// How much is going on, for picking the frame rate.
+    fn need(&self) -> Need {
+        if self.paused || self.hidden || self.pets.is_empty() {
+            Need::Rest
+        } else if self.pets.iter().any(|p| p.dragging || p.pet.lively()) {
+            Need::Lively
+        } else {
+            Need::Calm
         }
     }
 
@@ -641,10 +701,7 @@ impl App {
         }
     }
 
-    fn tick(&mut self) {
-        let now_i = Instant::now();
-        let dt = (now_i - self.last).as_secs_f32().min(0.1);
-        self.last = now_i;
+    fn tick(&mut self, dt: f32) {
         let now = self.now();
 
         let mut cursor = POINT { x: 0, y: 0 };
@@ -667,13 +724,12 @@ impl App {
         self.animate_tray(now);
 
         if self.paused || self.hidden {
-            self.set_frame_rate(IDLE_MS);
             for p in &mut self.pets {
                 p.pet.sounds.clear();
             }
+            self.pick_frame_rate();
             return;
         }
-        self.set_frame_rate(FRAME_MS);
 
         let night = self.cfg.does(Behavior::NightNaps) && matches!(util::local_hour(), 23 | 0..=5);
         let winter = matches!(util::local_month(), 12 | 1 | 2);
@@ -734,6 +790,12 @@ impl App {
         self.play_tag(dt);
         self.break_reminder(dt);
         self.speak(now);
+        self.pick_frame_rate();
+    }
+
+    fn pick_frame_rate(&mut self) {
+        let every = pace::interval(self.hz, self.need(), self.saver);
+        self.pace.set_every(every, Instant::now());
     }
 
     /// A fresh left click this frame that didn't land on a pet.
@@ -1006,6 +1068,7 @@ impl App {
     }
 
     fn slow_tick(&mut self, now: f64) {
+        self.check_screen();
         if self.focus_end.is_some_and(|end| now >= end) {
             self.end_focus(true);
         }
@@ -1411,7 +1474,13 @@ pub fn show_menu() {
         let mut pt = POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
         SetForegroundWindow(host);
+        if let Some(a) = app() {
+            a.modal(true);
+        }
         let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, host, null());
+        if let Some(a) = app() {
+            a.modal(false);
+        }
         PostMessageW(host, WM_NULL, 0, 0);
         DestroyMenu(menu);
         cmd as usize
@@ -1490,7 +1559,7 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     let Some(a) = app() else { return DefWindowProcW(hwnd, msg, wp, lp) };
     match msg {
         WM_TIMER if wp == TIMER_FRAME => {
-            a.tick();
+            a.frame_if_due();
             0
         }
         WM_TIMER if wp == TIMER_NEWS => {

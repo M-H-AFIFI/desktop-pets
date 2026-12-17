@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
-use std::time::Duration;
+use std::time::Instant;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
@@ -18,7 +18,7 @@ use objc2_core_graphics::{
     CGDataProvider, CGEventSource, CGEventSourceStateID, CGEventType, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
     CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption,
 };
-use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSString};
+use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSProcessInfo, NSString};
 use objc2_quartz_core::kCAFilterNearest;
 
 use super::{Backend, Cmd, Floor, Item, Pointer};
@@ -381,17 +381,42 @@ impl Backend for Mac {
         self.menu.popUpMenuPositioningItem_atLocation_inView(None, at, None);
     }
 
-    fn pump(&mut self, wait: Duration) -> Vec<Cmd> {
-        let mut first = true;
+    fn refresh_at(&mut self, x: i32, y: i32) -> Option<f32> {
+        let top = self.top();
+        let (px, py) = (x as f64, top - y as f64);
+        let screens = NSScreen::screens(self.mtm);
+        let mut pick = screens.firstObject()?;
+        for s in screens.iter() {
+            let f = s.frame();
+            if px >= f.origin.x && px < f.origin.x + f.size.width && py >= f.origin.y && py < f.origin.y + f.size.height {
+                pick = s;
+                break;
+            }
+        }
+        // only macOS 12 and later can say
+        let known: bool = unsafe { msg_send![&*pick, respondsToSelector: sel!(maximumFramesPerSecond)] };
+        known.then(|| pick.maximumFramesPerSecond() as f32).filter(|hz| *hz >= 20.0)
+    }
+
+    fn saving_power(&mut self) -> bool {
+        let info = NSProcessInfo::processInfo();
+        let known: bool = unsafe { msg_send![&*info, respondsToSelector: sel!(isLowPowerModeEnabled)] };
+        known && info.isLowPowerModeEnabled()
+    }
+
+    fn pump(&mut self, until: Instant) -> Vec<Cmd> {
         loop {
-            let until = if first { NSDate::dateWithTimeIntervalSinceNow(wait.as_secs_f64()) } else { NSDate::distantPast() };
-            first = false;
+            let left = until.saturating_duration_since(Instant::now());
+            let date = NSDate::dateWithTimeIntervalSinceNow(left.as_secs_f64());
             let event = unsafe {
-                self.app.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::Any, Some(&until), NSDefaultRunLoopMode, true)
+                self.app.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::Any, Some(&date), NSDefaultRunLoopMode, true)
             };
             match event {
                 Some(e) => self.app.sendEvent(&e),
                 None => break,
+            }
+            if PICKED.with(|p| !p.borrow().is_empty()) {
+                break;
             }
         }
         let tags = PICKED.with(|p| std::mem::take(&mut *p.borrow_mut()));
