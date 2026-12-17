@@ -77,9 +77,12 @@ jobs:
           name: linux
           path: dist/*.tar.gz
 
+  # The Apple Silicon machines kept sitting in GitHub's queue until the
+  # job got cancelled, so the Mac build runs on Intel. The script builds
+  # for both kinds of Mac either way.
   macos:
     name: macOS build
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,10 +100,14 @@ jobs:
           name: macos
           path: dist/*.zip
 
+  # Windows and Linux go out without waiting for the Mac build, which
+  # adds its own download to the release when it's done (macos-publish).
   release:
     name: Build and publish
-    needs: [linux, macos]
+    needs: [linux]
     runs-on: windows-latest
+    outputs:
+      uploaded: ${{ steps.publish.outputs.uploaded }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,7 +156,7 @@ jobs:
           $linux = "desktop-pets-$env:TAG-linux-x64.tar.gz"
           $mac = "desktop-pets-$env:TAG-macos.zip"
           Copy-Item target/release/desktop-pets.exe "dist/$name"
-          foreach ($f in @($setup, $name, $linux, $mac)) {
+          foreach ($f in @($setup, $name, $linux)) {
               $hash = (Get-FileHash "dist/$f" -Algorithm SHA256).Hash.ToLower()
               "$hash  $f" | Set-Content -Encoding ascii -NoNewline "dist/$f.sha256"
           }
@@ -160,7 +167,6 @@ jobs:
           "LINUX=$linux" | Add-Content $env:GITHUB_ENV
           "LINUX_HASH=$((Get-FileHash "dist/$linux" -Algorithm SHA256).Hash.ToLower())" | Add-Content $env:GITHUB_ENV
           "MAC=$mac" | Add-Content $env:GITHUB_ENV
-          "MAC_HASH=$((Get-FileHash "dist/$mac" -Algorithm SHA256).Hash.ToLower())" | Add-Content $env:GITHUB_ENV
 
       - name: Release notes
         shell: pwsh
@@ -231,20 +237,21 @@ jobs:
           $env:SETUP_HASH  $env:SETUP
           $env:HASH  $env:NAME
           $env:LINUX_HASH  $env:LINUX
-          $env:MAC_HASH  $env:MAC
           ``````
           "@
           $notes | Set-Content -Encoding utf8 notes.md
 
       - name: Publish
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           if ("${{ github.event_name }}" -ne "push") {
               gh release upload "$env:TAG" "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" `
-                "dist/$env:LINUX" "dist/$env:LINUX.sha256" "dist/$env:MAC" "dist/$env:MAC.sha256" --clobber
+                "dist/$env:LINUX" "dist/$env:LINUX.sha256" --clobber
               gh release edit "$env:TAG" --title "Desktop Pets $env:TAG" --notes-file notes.md --draft=false --latest
+              "uploaded=1" | Add-Content $env:GITHUB_OUTPUT
           } else {
               # A release published on the Releases page also pushes its tag,
               # and the run for that release attaches the files itself.
@@ -256,14 +263,16 @@ jobs:
               }
               gh release create "$env:TAG" `
                 "dist/$env:SETUP" "dist/$env:SETUP.sha256" "dist/$env:NAME" "dist/$env:NAME.sha256" `
-                "dist/$env:LINUX" "dist/$env:LINUX.sha256" "dist/$env:MAC" "dist/$env:MAC.sha256" `
+                "dist/$env:LINUX" "dist/$env:LINUX.sha256" `
                 --title "Desktop Pets $env:TAG" `
                 --notes-file notes.md `
                 --verify-tag
+              "uploaded=1" | Add-Content $env:GITHUB_OUTPUT
           }
 
       # The app installs updates by these exact names, so a release is only
-      # done when every one of them is there.
+      # done when every one of them is there. The Mac zip is checked by
+      # macos-publish.
       # Left to the release's own run when that's the one uploading, since
       # this one can finish first and find nothing there yet.
       - name: Every download is on the release
@@ -273,18 +282,53 @@ jobs:
         shell: pwsh
         run: |
           $have = gh release view "$env:TAG" --json assets --jq '.assets[].name'
-          $want = @($env:SETUP, $env:NAME, $env:LINUX, $env:MAC)
+          $want = @($env:SETUP, $env:NAME, $env:LINUX)
           $want += $want | ForEach-Object { "$_.sha256" }
           $gone = $want | Where-Object { $have -notcontains $_ }
           if ($gone) { throw "The release is missing: $($gone -join ', ')" }
           Write-Host "All $($want.Count) files are on $env:TAG."
+
+  # The Mac download joins the release once its build is done, with its
+  # checksum added to the notes. A Mac that's on an older version is only
+  # offered the update once this file is there, so a slow Mac build never
+  # holds up anyone else.
+  macos-publish:
+    name: Add the macOS download
+    needs: [macos, release]
+    if: needs.release.outputs.uploaded == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mac="desktop-pets-$TAG-macos.zip"
+          test -f "dist/$mac" || { echo "::error::The Mac build didn't make $mac."; exit 1; }
+          hash=$(sha256sum "dist/$mac" | cut -d' ' -f1)
+          printf '%s  %s' "$hash" "$mac" > "dist/$mac.sha256"
+          gh release upload "$TAG" "dist/$mac" "dist/$mac.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+          # add its line to the checksums at the end of the notes
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r' > notes.md
+          if ! grep -q "  $mac\$" notes.md; then
+            awk -v line="$hash  $mac" '
+              /-linux-x64\.tar\.gz$/ && /^[0-9a-f]+  / { print; print line; next }
+              { print }' notes.md > notes.new
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.new
+          fi
+          have=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          echo "$have" | grep -qx "$mac" && echo "$have" | grep -qx "$mac.sha256" || { echo "::error::$mac isn't on $TAG."; exit 1; }
+          echo "$mac is on $TAG."
 
   # If anything above fails after the release was published, it goes back to
   # a draft. Then the app never offers an update that has nothing to install,
   # and fixing it is a matter of publishing the draft again once it's sorted.
   hide-broken:
     name: Hide a broken release
-    needs: [linux, macos, release]
+    needs: [linux, release]
     if: failure() && github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
