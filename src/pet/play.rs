@@ -184,6 +184,13 @@ impl Pet {
                     f.life = f.life.min(f.age + 0.6);
                 }
                 FxKind::Soap => f.life = f.life.min(f.age + 1.5),
+                FxKind::List | FxKind::Map | FxKind::Paper | FxKind::Clapper | FxKind::ClapperShut => f.life = f.life.min(f.age + 0.3),
+                FxKind::Drum | FxKind::Pot | FxKind::Yoyo | FxKind::Gum => f.life = f.life.min(f.age + 0.4),
+                // the kite drifts off as the line goes slack
+                FxKind::Kite => {
+                    f.vy = -8.0 * s;
+                    f.life = f.life.min(f.age + 0.6);
+                }
                 _ => {}
             }
         }
@@ -432,20 +439,26 @@ impl Pet {
         }
         if !w.wander {
             // games that don't need any room
-            if pick < 0.3 {
+            if pick < 0.22 {
                 self.start_juggle(s);
-            } else if pick < 0.5 {
+            } else if pick < 0.36 {
                 self.start_bubbles();
-            } else if pick < 0.6 {
+            } else if pick < 0.44 {
                 self.start_garden(s);
-            } else if pick < 0.7 {
+            } else if pick < 0.51 {
                 self.start_plane();
-            } else if pick < 0.78 {
+            } else if pick < 0.58 {
                 self.start_rope();
-            } else if pick < 0.86 {
+            } else if pick < 0.65 {
                 self.start_blocks(s);
-            } else if pick < 0.93 {
+            } else if pick < 0.72 {
                 self.start_tea(s);
+            } else if pick < 0.79 {
+                self.start_yoyo(s);
+            } else if pick < 0.86 {
+                self.start_gum(s);
+            } else if pick < 0.92 {
+                self.start_kite(s);
             } else if pick < 0.97 && self.can_sit(w) {
                 self.start_fish();
             } else {
@@ -453,7 +466,7 @@ impl Pet {
             }
             return;
         }
-        match (pick * 11.0) as u8 {
+        match (pick * 14.0) as u8 {
             0 => self.start_juggle(s),
             1 => self.start_butterfly(),
             2 if lively => {
@@ -470,6 +483,9 @@ impl Pet {
             7 | 9 => self.start_tea(s),
             8 => self.start_blocks(s),
             10 if self.can_sit(w) => self.start_fish(),
+            11 => self.start_kite(s),
+            12 if lively => self.start_yoyo(s),
+            12 | 13 => self.start_gum(s),
             _ => self.look_around(true),
         }
     }

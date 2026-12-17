@@ -1113,9 +1113,16 @@ impl<B: Backend> App<B> {
                 let s = a.floor.scale;
                 if (a.pet.x - b.pet.x).abs() < 22.0 * s && a.pet.can_greet() && b.pet.can_greet() {
                     let (ax, bx) = (a.pet.x, b.pet.x);
-                    a.pet.greet(bx, s);
-                    b.pet.greet(ax, s);
-                    if self.cfg.does(Behavior::PlayTogether) && self.tag.is_none() && self.tag_soon.is_none() && self.rng.chance(0.4) {
+                    // now and then a hello turns into a high five
+                    let five = self.rng.chance(0.35);
+                    a.pet.greet(bx, s, five);
+                    b.pet.greet(ax, s, five);
+                    if !five
+                        && self.cfg.does(Behavior::PlayTogether)
+                        && self.tag.is_none()
+                        && self.tag_soon.is_none()
+                        && self.rng.chance(0.4)
+                    {
                         self.tag_soon = Some((a.pet.id.clone(), b.pet.id.clone(), 1.7));
                     }
                 }

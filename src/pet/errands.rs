@@ -226,7 +226,7 @@ impl Pet {
                 let b = (self.t * 3.0).sin() * 0.02;
                 (0.0, 1.0 - b * 0.5, 1.0 + b)
             }
-            _ => (0.0, 1.0, 1.0),
+            _ => self.craft_wobble(),
         }
     }
 
@@ -248,6 +248,7 @@ impl Pet {
             }
             (f.vx, f.vy) = (0.0, 0.0);
         }
+        self.move_craft_props(s);
     }
 
     /// Each pet celebrates in its own way.

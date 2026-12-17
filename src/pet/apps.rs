@@ -111,6 +111,9 @@ impl Pet {
             Scene::Mail | Scene::Sheets | Scene::Learn | Scene::Photo | Scene::Shop => {
                 self.start_errand(self.scene, s);
             }
+            Scene::Studio | Scene::Film | Scene::Plan | Scene::Travel | Scene::Cook | Scene::News => {
+                self.start_craft(self.scene, s);
+            }
             Scene::None | Scene::Music => {}
         }
     }
@@ -132,6 +135,12 @@ impl Pet {
                 | State::Study
                 | State::Pose
                 | State::Shop
+                | State::Drum
+                | State::Direct
+                | State::Plan
+                | State::Trip
+                | State::Cook
+                | State::News
         )
     }
 
@@ -660,6 +669,12 @@ mod tests {
             (Scene::Learn, State::Study),
             (Scene::Photo, State::Pose),
             (Scene::Shop, State::Shop),
+            (Scene::Studio, State::Drum),
+            (Scene::Film, State::Direct),
+            (Scene::Plan, State::Plan),
+            (Scene::Travel, State::Trip),
+            (Scene::Cook, State::Cook),
+            (Scene::News, State::News),
         ] {
             let mut p = pet();
             let w = world(scene);
@@ -791,6 +806,21 @@ mod tests {
             FxKind::Block,
             FxKind::BlockB,
             FxKind::Rope,
+            FxKind::Rod,
+            FxKind::RodBite,
+            FxKind::Fish,
+            FxKind::Drum,
+            FxKind::Clapper,
+            FxKind::ClapperShut,
+            FxKind::List,
+            FxKind::Tick,
+            FxKind::Map,
+            FxKind::Pin,
+            FxKind::Pot,
+            FxKind::Paper,
+            FxKind::Kite,
+            FxKind::Yoyo,
+            FxKind::Gum,
         ] {
             assert!(fx.has(kind.anim()), "{}", kind.anim());
         }

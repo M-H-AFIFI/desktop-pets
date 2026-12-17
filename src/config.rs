@@ -169,14 +169,14 @@ impl Behavior {
     pub fn about(self) -> &'static str {
         match self {
             Behavior::Dance => "Hop and groove along whenever your computer is playing sound",
-            Behavior::Apps => "Watch videos with you, chat along in Discord, play along with games",
+            Behavior::Apps => "Watch videos with you, drum along in music apps, cook along with recipes",
             Behavior::Play => "Wiggle the cursor near a pet and it pounces",
             Behavior::WelcomeBack => "Curl up when you step away, then greet you when you're back",
             Behavior::Cheer => "A little celebration after a long stretch of work",
-            Behavior::Greet => "Pets that bump into each other share a heart",
+            Behavior::Greet => "Pets that bump into each other share a heart or a high five",
             Behavior::Wander => "Stroll along the taskbar and follow the cursor around",
             Behavior::NightNaps => "Nap more often late at night",
-            Behavior::PlayAlone => "Bounce a ball, chase butterflies and get the zoomies",
+            Behavior::PlayAlone => "Bounce a ball, fly a kite, blow bubble gum and get the zoomies",
             Behavior::PlayTogether => "Pets that meet sometimes start a game of tag",
             Behavior::Peek => "Duck down behind the taskbar and pop up somewhere else",
             Behavior::Taskbar => "Jump at clicks nearby and look up when an app flashes",

@@ -37,6 +37,18 @@ pub enum Scene {
     Photo,
     /// Shopping online: Amazon, eBay, AliExpress, Noon.
     Shop,
+    /// Making music: FL Studio, Ableton, GarageBand, Audacity, BandLab.
+    Studio,
+    /// Editing a video: Premiere, DaVinci Resolve, CapCut, OBS.
+    Film,
+    /// A calendar or a to-do list: Google Calendar, Todoist, Trello.
+    Plan,
+    /// Maps and trips: Google Maps, Booking.com, Airbnb, Skyscanner.
+    Travel,
+    /// Looking at a recipe.
+    Cook,
+    /// Reading the news.
+    News,
 }
 
 const BROWSERS: &[&str] = &[
@@ -108,6 +120,60 @@ const PHOTO_SITES: &[&str] = &["google photos", "icloud photos", "flickr", "inst
 // "noon" alone would match every afternoon
 const SHOP_SITES: &[&str] =
     &["amazon.", "ebay", "aliexpress", "etsy", "shein", "temu", "noon.com", "jumia", "walmart", "best buy", "ikea", "zalando"];
+// Making music in the browser. "bandcamp" is listening, so it stays music.
+const STUDIO_SITES: &[&str] = &["bandlab", "soundtrap", "audiotool", "beepbox", "flat.io", "noteflight", "musescore"];
+// Checked before the video sites, so YouTube Studio is editing, not watching
+const FILM_SITES: &[&str] = &["youtube studio", "capcut", "clipchamp", "kapwing", "veed", "wevideo", "descript", "flexclip"];
+// Checked before the mail sites, so Outlook's calendar is a calendar
+const PLAN_SITES: &[&str] = &[
+    "google calendar",
+    "calendar - ",
+    "trello",
+    "todoist",
+    "ticktick",
+    "asana",
+    "clickup",
+    "monday.com",
+    "jira",
+    "basecamp",
+    "any.do",
+    "microsoft to do",
+    "calendly",
+];
+const TRAVEL_SITES: &[&str] = &[
+    "google maps",
+    "openstreetmap",
+    "booking.com",
+    "airbnb",
+    "expedia",
+    "skyscanner",
+    "tripadvisor",
+    "kayak",
+    "hotels.com",
+    "agoda",
+    "trivago",
+    "google flights",
+];
+const COOK_SITES: &[&str] =
+    &["recipe", "allrecipes", "bbc good food", "food network", "cookpad", "serious eats", "epicurious", "nyt cooking"];
+const NEWS_SITES: &[&str] = &[
+    "bbc news",
+    "| cnn",
+    "- cnn",
+    "al jazeera",
+    "reuters",
+    "the guardian",
+    "new york times",
+    "washington post",
+    "ap news",
+    "bloomberg",
+    "sky news",
+    "hacker news",
+    "google news",
+    "the verge",
+    "techcrunch",
+    "ars technica",
+];
 // A chat app's window or tab with one of these in its title is a call
 const CALL_WORDS: &[&str] =
     &["meeting", "webinar", "huddle", "call with", "calling", "in a call", "on a call", "video call", "voice call", "voice connected"];
@@ -309,6 +375,57 @@ const PHOTO_APPS: &[&str] = &[
     "i_view",
 ];
 const PHOTO_APPS_EXACT: &[&str] = &["photos", "eog", "loupe", "image capture"];
+const STUDIO_APPS: &[&str] = &[
+    "fl studio",
+    "ableton",
+    "bitwig",
+    "audacity",
+    "lmms",
+    "cubase",
+    "studio one",
+    "logic pro",
+    "garageband",
+    "ardour",
+    "musescore",
+    "mixcraft",
+    "renoise",
+    "pro tools",
+    "protools",
+    "cakewalk",
+];
+// FL Studio's program is just "FL64"
+const STUDIO_APPS_EXACT: &[&str] = &["fl64", "fl", "reaper", "reason"];
+const FILM_APPS: &[&str] = &[
+    "davinci",
+    "resolve",
+    "premiere",
+    "afterfx",
+    "after effects",
+    "capcut",
+    "kdenlive",
+    "shotcut",
+    "openshot",
+    "filmora",
+    "hitfilm",
+    "lightworks",
+    "clipchamp",
+    "imovie",
+    "final cut",
+    "vegas",
+    "olive-editor",
+    "pitivi",
+    "flowblade",
+];
+const FILM_APPS_EXACT: &[&str] = &["obs", "obs64"];
+const PLAN_APPS: &[&str] =
+    &["todoist", "ticktick", "trello", "fantastical", "gnome-calendar", "korganizer", "asana", "clickup", "microsoft.todos"];
+const PLAN_APPS_EXACT: &[&str] = &["calendar", "reminders", "things", "things3"];
+const TRAVEL_APPS: &[&str] = &["gnome-maps", "marble", "googleearth", "google earth"];
+const TRAVEL_APPS_EXACT: &[&str] = &["maps"];
+const COOK_APPS: &[&str] = &["paprika"];
+const COOK_APPS_EXACT: &[&str] = &["mela", "crouton"];
+const NEWS_APPS: &[&str] = &["netnewswire", "reeder", "feedly", "newsflash", "akregator", "liferea", "quiterss", "fluent reader"];
+const NEWS_APPS_EXACT: &[&str] = &["news"];
 const GAME_APPS: &[&str] =
     &["robloxplayerbeta", "minecraft.windows", "minecraftlauncher", "javaw", "osu!", "terraria", "minecraft", "steam_osx"];
 // Games installed by a store live in one of these folders.
@@ -346,12 +463,18 @@ pub fn classify(path: &str, title: &str) -> Scene {
     let folder = path.to_lowercase().replace('/', "\\");
 
     if BROWSERS.contains(&exe.as_str()) {
-        return if any_in(&title, MUSIC_SITES) {
+        return if any_in(&title, STUDIO_SITES) {
+            Scene::Studio
+        } else if any_in(&title, MUSIC_SITES) {
             Scene::Music
+        } else if any_in(&title, FILM_SITES) {
+            Scene::Film
         } else if any_in(&title, VIDEO_SITES) {
             Scene::Video
         } else if any_in(&title, MEETING_SITES) {
             Scene::Meeting
+        } else if any_in(&title, PLAN_SITES) {
+            Scene::Plan
         } else if any_in(&title, MAIL_SITES) {
             Scene::Mail
         } else if any_in(&title, SHEET_SITES) {
@@ -376,6 +499,12 @@ pub fn classify(path: &str, title: &str) -> Scene {
             Scene::Shop
         } else if any_in(&title, PHOTO_SITES) {
             Scene::Photo
+        } else if any_in(&title, COOK_SITES) {
+            Scene::Cook
+        } else if any_in(&title, TRAVEL_SITES) {
+            Scene::Travel
+        } else if any_in(&title, NEWS_SITES) {
+            Scene::News
         } else {
             Scene::None
         };
@@ -395,6 +524,15 @@ pub fn classify(path: &str, title: &str) -> Scene {
     }
     if CODE_APPS.contains(&exe.as_str()) {
         return Scene::Code;
+    }
+    if app_in(&exe, STUDIO_APPS, STUDIO_APPS_EXACT) {
+        return Scene::Studio;
+    }
+    if app_in(&exe, FILM_APPS, FILM_APPS_EXACT) {
+        return Scene::Film;
+    }
+    if app_in(&exe, PLAN_APPS, PLAN_APPS_EXACT) {
+        return Scene::Plan;
     }
     // LibreOffice is one program for everything, so look at the window
     if exe.starts_with("soffice") || exe.starts_with("libreoffice") {
@@ -418,7 +556,8 @@ pub fn classify(path: &str, title: &str) -> Scene {
         return Scene::Read;
     }
     if app_in(&exe, MAIL_APPS, MAIL_APPS_EXACT) {
-        return Scene::Mail;
+        // Outlook and Thunderbird have the calendar in the same window
+        return if title.starts_with("calendar") { Scene::Plan } else { Scene::Mail };
     }
     if app_in(&exe, SHEET_APPS, SHEET_APPS_EXACT) {
         return Scene::Sheets;
@@ -428,6 +567,15 @@ pub fn classify(path: &str, title: &str) -> Scene {
     }
     if app_in(&exe, PHOTO_APPS, PHOTO_APPS_EXACT) {
         return Scene::Photo;
+    }
+    if app_in(&exe, TRAVEL_APPS, TRAVEL_APPS_EXACT) {
+        return Scene::Travel;
+    }
+    if app_in(&exe, COOK_APPS, COOK_APPS_EXACT) {
+        return Scene::Cook;
+    }
+    if app_in(&exe, NEWS_APPS, NEWS_APPS_EXACT) {
+        return Scene::News;
     }
     // Java runs lots of things, but a window called Minecraft is a game
     if exe == "javaw" {
@@ -565,6 +713,50 @@ mod tests {
         // Photoshop is still drawing, and an afternoon isn't a shop
         assert_eq!(classify("C:\\x\\Photoshop.exe", "photo.psd"), Scene::Draw);
         assert_eq!(classify("C:\\x\\chrome.exe", "Plans for the afternoon - Google Chrome"), Scene::None);
+    }
+
+    #[test]
+    fn making_music_and_editing_video() {
+        assert_eq!(classify("C:\\Program Files\\Image-Line\\FL Studio 2024\\FL64.exe", "Song.flp - FL Studio"), Scene::Studio);
+        assert_eq!(classify("C:\\ProgramData\\Ableton\\Live 12 Suite\\Program\\Ableton Live 12 Suite.exe", "Set"), Scene::Studio);
+        assert_eq!(classify("/usr/bin/audacity", "Voice memo"), Scene::Studio);
+        assert_eq!(classify("/Applications/GarageBand.app/Contents/MacOS/GarageBand", "Beat"), Scene::Studio);
+        assert_eq!(classify("C:\\x\\chrome.exe", "My track | BandLab - Google Chrome"), Scene::Studio);
+        assert_eq!(classify("C:\\x\\Resolve.exe", "DaVinci Resolve - Vlog"), Scene::Film);
+        assert_eq!(classify("C:\\x\\Adobe Premiere Pro.exe", "Edit"), Scene::Film);
+        assert_eq!(classify("C:\\x\\obs64.exe", "OBS 30.2"), Scene::Film);
+        assert_eq!(classify("/usr/bin/kdenlive", "trip.kdenlive"), Scene::Film);
+        // editing your own channel isn't watching it
+        assert_eq!(classify("C:\\x\\chrome.exe", "Channel content - YouTube Studio - Google Chrome"), Scene::Film);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Lofi beats - YouTube - Google Chrome"), Scene::Video);
+        // Android Studio is still code
+        assert_eq!(classify("C:\\x\\studio64.exe", "MainActivity.kt"), Scene::Code);
+    }
+
+    #[test]
+    fn calendars_and_to_do_lists() {
+        assert_eq!(classify("C:\\x\\chrome.exe", "Google Calendar - Week of 14 December - Google Chrome"), Scene::Plan);
+        assert_eq!(classify("C:\\x\\msedge.exe", "Calendar - Sara - Outlook - Microsoft Edge"), Scene::Plan);
+        assert_eq!(classify("C:\\x\\OUTLOOK.EXE", "Calendar - me@work.com - Outlook"), Scene::Plan);
+        assert_eq!(classify("C:\\x\\firefox.exe", "Sprint board - Trello \u{2014} Mozilla Firefox"), Scene::Plan);
+        assert_eq!(classify("C:\\x\\Todoist.exe", "Today: Todoist"), Scene::Plan);
+        assert_eq!(classify("/System/Applications/Calendar.app/Contents/MacOS/Calendar", "Calendar"), Scene::Plan);
+        // the inbox is still mail
+        assert_eq!(classify("C:\\x\\OUTLOOK.EXE", "Inbox - me@work.com - Outlook"), Scene::Mail);
+    }
+
+    #[test]
+    fn trips_recipes_and_news() {
+        assert_eq!(classify("C:\\x\\chrome.exe", "Cairo Tower - Google Maps - Google Chrome"), Scene::Travel);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Hotels in Dahab | Booking.com - Google Chrome"), Scene::Travel);
+        assert_eq!(classify("/System/Applications/Maps.app/Contents/MacOS/Maps", "Maps"), Scene::Travel);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Easy koshari recipe - Google Chrome"), Scene::Cook);
+        assert_eq!(classify("C:\\x\\firefox.exe", "Lentil Soup - NYT Cooking \u{2014} Mozilla Firefox"), Scene::Cook);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Home - BBC News - Google Chrome"), Scene::News);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Hacker News - Google Chrome"), Scene::News);
+        assert_eq!(classify("/usr/bin/liferea", "Liferea"), Scene::News);
+        // a cooking video is still a video
+        assert_eq!(classify("C:\\x\\chrome.exe", "Pasta recipe - YouTube - Google Chrome"), Scene::Video);
     }
 
     #[test]

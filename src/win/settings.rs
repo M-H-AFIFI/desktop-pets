@@ -664,7 +664,7 @@ fn draw_heading(ui: &mut Ui, a: &App, tab: Tab, filter: Filter) {
         Tab::Activities => "What your pets get up to. Changes apply to every pet straight away.".into(),
         Tab::General => "How Desktop Pets looks, sounds and fits in with the rest of your desktop.".into(),
         Tab::About => "Who made this, and keeping it up to date.".into(),
-        Tab::New => "Two new pets, a tidier window and a couple of handy extras.".into(),
+        Tab::New => "Smoother bouncing on every screen, and a lot more for your pets to do.".into(),
     };
     let title = if tab == Tab::New { format!("What's new in {}", env!("CARGO_PKG_VERSION")) } else { tab.name().to_string() };
     let pills = if tab == Tab::Pets { 3.0 * 80.0 + 8.0 } else { 0.0 };
@@ -994,49 +994,37 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     let (x, w) = (X, CW);
     let mut y = top;
 
-    // the two new pets share the big card
-    let ch = 158.0;
+    // the headline fix, shown off: a pet hopping as smoothly as the screen allows
+    let ch = 132.0;
     ui.card(x, y, w, ch);
     let k = ui.k;
     let (mx, my) = (x + 100.0, y + ch / 2.0);
-    ui.c.circle(mx * k, my * k, 66.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
-    let new_pets = [("puddle", "Puddle"), ("lazlo", "Lazlo")];
-    let found = new_pets.map(|(id, _)| a.sheet_index(id));
-    for (n, i) in found.iter().enumerate() {
-        if let Some(sheet) = i.map(|i| &a.sheets[i]) {
-            let cx = mx - 32.0 + 64.0 * n as f32;
-            ui.sprite(frame(sheet.anim("idle"), t + n as f32 * 0.4), &sheet.palette, cx, my + 30.0, 3.0, 1.0);
-        }
+    ui.c.circle(mx * k, my * k, 54.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
+    if let Some(sheet) = a.sheet_index("mochi").map(|i| &a.sheets[i]) {
+        // the arc of a real hop, up and down a bit over once a second
+        let p = (t * 1.6).fract();
+        let lift = 4.0 * p * (1.0 - p) * 22.0;
+        ui.sprite(frame(sheet.anim("idle"), t), &sheet.palette, mx, my + 34.0 - lift, 3.0, 1.0);
     }
     let tx = x + 204.0;
-    ui.left(tx, y + 20.0, w - 224.0, 24.0, "Say hi to Puddle and Lazlo", Font::Heading, pal.text);
+    ui.left(tx, y + 20.0, w - 224.0, 24.0, "Smooth on every screen", Font::Heading, pal.text);
     ui.text(
         tx,
         y + 46.0,
         w - 228.0,
-        48.0,
-        "Puddle is a rubber duck who listens while you talk your bug through. Lazlo is a sloth who designs interfaces, one slow pixel at a time. Both make great coding buddies.",
+        64.0,
+        "Bounces are the same height at 60, 120 or 240 Hz and stay smooth on battery saver. The app also wakes your computer far less often, so it uses less power just sitting there.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
     );
-    let mut bx = tx;
-    for ((id, name), i) in new_pets.into_iter().zip(found) {
-        let Some(i) = i else { continue };
-        if a.cfg.pets.iter().any(|p| p == id) {
-            ui.left(bx, y + 110.0, 130.0, 24.0, &format!("{name} is out"), Font::Small, pal.subtext);
-        } else {
-            ui.button(bx, y + 106.0, 130.0, &format!("Add {name}"), Hit::Pet(i), true);
-        }
-        bx += 142.0;
-    }
     y += ch + 16.0;
 
     let rows = [
-        ("mute", "Mute from the tray", "Right-click the tray icon and pick Mute sounds. Pick it again to undo."),
-        ("notepad", "Focus for 25 minutes", "Pets sit down and work with you, stay quiet, and cheer when time's up."),
-        ("star", "A tidier Settings window", "Pages down the side, roomier pet tiles, and long pages scroll now."),
-        ("question", "Surprise me", "Can't choose who comes out next? Let the app pick for you."),
+        ("drum", "More apps to join in with", "Music studios, video editors, calendars, maps, recipes and the news."),
+        ("gum", "Kites, yo-yos and bubble gum", "Three new things to do when they're playing on their own."),
+        ("star", "High fives", "Pets that meet sometimes jump up and clap paws."),
+        ("note", "New sounds", "A drum, a clapperboard, a rustling map, a simmering pot and more."),
     ];
     let row = 60.0;
     ui.card(x, y, w, row * rows.len() as f32);

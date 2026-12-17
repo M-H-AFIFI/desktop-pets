@@ -89,6 +89,22 @@ pub enum Sound {
     Clatter,
     /// A sip of something warm, then "ahh".
     Sip,
+    /// A quick roll on a little drum, then a cymbal tap.
+    Drum,
+    /// A film clapperboard snapping shut.
+    Clack,
+    /// Ticking something off a list.
+    Tick,
+    /// Unfolding a paper map.
+    Rustle,
+    /// A pot bubbling away on the stove.
+    Simmer,
+    /// A yo-yo running down its string and back.
+    Zip,
+    /// A kite catching the wind.
+    Flutter,
+    /// Two paws meeting in a high five.
+    Clap,
 }
 
 /// Each pet's own way of talking. It changes the sound of the "voice" parts
@@ -304,7 +320,7 @@ impl Voice {
 
 impl Sound {
     #[cfg(test)]
-    pub const ALL: [Sound; 40] = [
+    pub const ALL: [Sound; 48] = [
         Sound::Boop,
         Sound::Wake,
         Sound::Pickup,
@@ -345,17 +361,26 @@ impl Sound {
         Sound::Idea,
         Sound::Clatter,
         Sound::Sip,
+        Sound::Drum,
+        Sound::Clack,
+        Sound::Tick,
+        Sound::Rustle,
+        Sound::Simmer,
+        Sound::Zip,
+        Sound::Flutter,
+        Sound::Clap,
     ];
 
     /// When two sounds want to play at once, the bigger moment wins.
     pub fn priority(self) -> u8 {
         match self {
             Sound::Boop | Sound::Tap | Sound::Coo | Sound::Page | Sound::Snore | Sound::Drip | Sound::Scribble | Sound::Sip => 1,
-            Sound::Shutter | Sound::Idea => 2,
+            Sound::Tick | Sound::Rustle | Sound::Simmer | Sound::Zip | Sound::Flutter => 1,
+            Sound::Shutter | Sound::Idea | Sound::Drum | Sound::Clack => 2,
             Sound::Hello | Sound::Wake | Sound::Boing | Sound::Pop | Sound::Yawn => 2,
             Sound::Hum | Sound::Sigh | Sound::Hiccup | Sound::Gasp | Sound::Squish | Sound::Kick | Sound::Swoosh => 2,
             Sound::Pickup | Sound::Land | Sound::Munch | Sound::Whee | Sound::Giggle | Sound::Sneeze => 3,
-            Sound::Huff | Sound::Whirl | Sound::Roll | Sound::Howl | Sound::Clatter => 3,
+            Sound::Huff | Sound::Whirl | Sound::Roll | Sound::Howl | Sound::Clatter | Sound::Clap => 3,
             Sound::Coin => 4,
             Sound::Fall | Sound::Thud | Sound::Welcome => 4,
             Sound::Cheer | Sound::Ding | Sound::Chime => 5,
@@ -569,6 +594,54 @@ impl Sound {
                 s.tone(0.0, 0.16, 260.0 * p, 420.0 * p, 0.08, Wave::Sine);
                 // ahh
                 s.vibrato_wave(0.24, 0.3, 560.0 * p, 420.0 * p, 0.2, 4.0, 0.01, Wave::Soft);
+            }
+            Sound::Drum => {
+                // ba-da-dum, and a little tss
+                for (at, f, amp) in [(0.0, 190.0, 0.5), (0.08, 210.0, 0.42), (0.16, 150.0, 0.6)] {
+                    s.tone(at, 0.1, f, f * 0.55, amp, Wave::Sine);
+                    s.noise(at, 0.025, 0.16, 0.5);
+                }
+                s.noise(0.27, 0.32, 0.12, 0.05);
+            }
+            Sound::Clack => {
+                s.noise(0.0, 0.03, 0.4, 0.3);
+                s.tone(0.0, 0.05, 1200.0, 700.0, 0.26, Wave::Sine);
+                s.tone(0.0, 0.08, 240.0, 160.0, 0.22, Wave::Sine);
+            }
+            Sound::Tick => {
+                s.noise(0.0, 0.05, 0.12, 0.25);
+                s.tone(0.05, 0.08, 980.0 * p, 1320.0 * p, 0.26, Wave::Soft);
+            }
+            Sound::Rustle => {
+                for i in 0..4 {
+                    let at = i as f32 * 0.07 + s.rng.range(0.0, 0.03);
+                    s.noise(at, 0.09, 0.14, 0.35);
+                }
+            }
+            Sound::Simmer => {
+                // a few bubbles coming up through the soup
+                for i in 0..5 {
+                    let at = i as f32 * 0.11 + s.rng.range(0.0, 0.04);
+                    let f = s.rng.range(320.0, 520.0);
+                    s.tone(at, 0.05, f, f * 1.6, 0.18, Wave::Sine);
+                }
+                s.noise(0.0, 0.6, 0.03, 0.9);
+            }
+            Sound::Zip => {
+                s.vibrato(0.0, 0.22, 900.0, 300.0, 0.14, 40.0, 0.05);
+                s.vibrato(0.24, 0.2, 300.0, 900.0, 0.14, 40.0, 0.05);
+            }
+            Sound::Flutter => {
+                // the wind, and the tail snapping about in it
+                s.noise(0.0, 0.5, 0.1, 0.9);
+                for i in 0..4 {
+                    s.noise(0.08 + i as f32 * 0.09, 0.03, 0.12, 0.4);
+                }
+            }
+            Sound::Clap => {
+                s.noise(0.0, 0.05, 0.42, 0.2);
+                s.tone(0.0, 0.05, 520.0, 300.0, 0.2, Wave::Sine);
+                s.tone(0.09, 0.14, 880.0 * p, 1320.0 * p, 0.32, Wave::Soft);
             }
         }
         s.finish()

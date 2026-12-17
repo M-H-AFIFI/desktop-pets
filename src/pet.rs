@@ -14,6 +14,7 @@ use crate::sprite::Traits;
 
 mod apps;
 mod climb;
+mod crafts;
 mod errands;
 mod hobbies;
 mod moods;
@@ -120,6 +121,24 @@ pub enum State {
     Fish,
     /// Jumps up onto the window you're using and sits on its top edge.
     Climb,
+    /// Keeping the beat on a little drum while you make music.
+    Drum,
+    /// Calling "action" with a clapperboard while you edit a video.
+    Direct,
+    /// Ticking things off a checklist while your calendar or to-do list is open.
+    Plan,
+    /// Poring over a map and pinning places while you plan a trip.
+    Trip,
+    /// Stirring a pot of soup while you look at recipes.
+    Cook,
+    /// Reading its own paper while you read the news.
+    News,
+    /// Flying a kite on the breeze.
+    Kite,
+    /// A yo-yo, down and up, with a trick now and then.
+    Yoyo,
+    /// Blowing bubble gum until it pops.
+    Gum,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -177,6 +196,25 @@ pub enum FxKind {
     /// The same rod while something's nibbling.
     RodBite,
     Fish,
+    Drum,
+    /// The clapperboard open, ready for the next take.
+    Clapper,
+    /// The same clapperboard snapped shut.
+    ClapperShut,
+    /// A checklist on a clipboard.
+    List,
+    /// A tick flying off the checklist.
+    Tick,
+    Map,
+    /// A pin dropping onto the map.
+    Pin,
+    Pot,
+    /// A newspaper.
+    Paper,
+    Kite,
+    Yoyo,
+    /// A bubble of gum that grows frame by frame.
+    Gum,
 }
 
 impl FxKind {
@@ -232,6 +270,18 @@ impl FxKind {
             FxKind::Rod => "rod",
             FxKind::RodBite => "rod_bite",
             FxKind::Fish => "fish",
+            FxKind::Drum => "drum",
+            FxKind::Clapper => "clapper",
+            FxKind::ClapperShut => "clapper_shut",
+            FxKind::List => "list",
+            FxKind::Tick => "tick",
+            FxKind::Map => "map",
+            FxKind::Pin => "pin",
+            FxKind::Pot => "pot",
+            FxKind::Paper => "paper",
+            FxKind::Kite => "kite",
+            FxKind::Yoyo => "yoyo",
+            FxKind::Gum => "gum",
         }
     }
 
@@ -268,6 +318,16 @@ impl FxKind {
                 | FxKind::Rope
                 | FxKind::Rod
                 | FxKind::RodBite
+                | FxKind::Drum
+                | FxKind::Clapper
+                | FxKind::ClapperShut
+                | FxKind::List
+                | FxKind::Map
+                | FxKind::Pot
+                | FxKind::Paper
+                | FxKind::Kite
+                | FxKind::Yoyo
+                | FxKind::Gum
         )
     }
 }
@@ -304,6 +364,8 @@ impl Fx {
             // the rod points away from whoever's holding it
             FxKind::Rod | FxKind::RodBite => self.x < 0.0,
             FxKind::Fish => self.vx > 0.0,
+            // the line runs back down to the paw that holds it
+            FxKind::Kite => self.x < 0.0,
             _ => false,
         }
     }
@@ -747,6 +809,9 @@ impl Pet {
                 | State::Blocks
                 | State::Tea
                 | State::Fish
+                | State::Kite
+                | State::Yoyo
+                | State::Gum
         )
     }
 
@@ -806,7 +871,13 @@ impl Pet {
             | State::Count
             | State::Study
             | State::Pose
-            | State::Shop => {
+            | State::Shop
+            | State::Drum
+            | State::Direct
+            | State::Plan
+            | State::Trip
+            | State::Cook
+            | State::News => {
                 // don't interrupt the typing, just say hi
                 self.heart(scale);
                 self.say(Sound::Boop);
@@ -953,11 +1024,16 @@ impl Pet {
         self.greet_cooldown <= 0.0 && matches!(self.state, State::Idle | State::Walk)
     }
 
-    pub fn greet(&mut self, other_x: f32, scale: f32) {
+    /// `five` turns the hello into a high five: both hop up and clap paws.
+    pub fn greet(&mut self, other_x: f32, scale: f32, five: bool) {
         self.greet_cooldown = self.rng.range(90.0, 180.0);
         // a friend's company helps, though not as much as yours
         self.alone_t *= 0.5;
         self.facing_right = other_x > self.x;
+        if five {
+            self.high_five(other_x, scale);
+            return;
+        }
         self.heart(scale);
         self.say(Sound::Hello);
         self.squash(-0.2);
@@ -1075,6 +1151,15 @@ impl Pet {
             State::Blocks => self.blocks_step(w),
             State::Tea => self.tea_step(w),
             State::Fish => self.fish_step(w),
+            State::Drum => self.drum_step(w),
+            State::Direct => self.direct_step(w),
+            State::Plan => self.plan_step(w),
+            State::Trip => self.trip_step(w),
+            State::Cook => self.cook_step(w),
+            State::News => self.news_step(w),
+            State::Kite => self.kite_step(w),
+            State::Yoyo => self.yoyo_step(w),
+            State::Gum => self.gum_step(w),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
         }
         self.lean(dt);
@@ -1667,6 +1752,15 @@ impl Pet {
             State::Howl | State::Kick | State::Plane | State::Garden | State::Rope | State::Blocks | State::Tea | State::Fish => {
                 self.hobby_anim()
             }
+            State::Drum
+            | State::Direct
+            | State::Plan
+            | State::Trip
+            | State::Cook
+            | State::News
+            | State::Kite
+            | State::Yoyo
+            | State::Gum => self.craft_anim(),
             State::Sneeze => {
                 if self.step == 0 {
                     "idle"
@@ -1741,7 +1835,12 @@ impl Pet {
             | State::Hush
             | State::Mail
             | State::Study
-            | State::Tea => {
+            | State::Tea
+            | State::Plan
+            | State::Trip
+            | State::News
+            | State::Kite
+            | State::Gum => {
                 // everyone breathes, just not all at once; whole pixels only,
                 // so a still pet is only redrawn when it actually changes
                 let h = self.size.1 * self.scale;
