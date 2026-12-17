@@ -70,6 +70,17 @@ public static class W {
     }, IntPtr.Zero);
     return sb2.ToString();
   }
+  public static int MoveTitled(string title, int x, int y) {
+    int n = 0;
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var t = new StringBuilder(256); GetWindowText(h, t, 256);
+      var c = new StringBuilder(256); GetClassName(h, c, 256);
+      if (t.ToString() == title && c.ToString() != "DesktopPetsPet") { SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x1 | 0x4); n++; }
+      return true;
+    }, IntPtr.Zero);
+    return n;
+  }
   public static string Titles() {
     var sb2 = new StringBuilder();
     EnumWindows((h, l) => {
@@ -107,7 +118,9 @@ function Keys($k) { $sh.SendKeys($k); Start-Sleep -Milliseconds 350 }
 function Menu {
     $p = Pets
     if (-not $p) { Write-Host "no pets for menu"; return $false }
-    $xy = Body $p[0]; Click $xy[0] $xy[1] $true; Start-Sleep -Milliseconds 900; return $true
+    $pick = $p | Where-Object { (($_.L + $_.R) / 2) -gt 200 -and (($_.L + $_.R) / 2) -lt 900 } | Select-Object -First 1
+    if (-not $pick) { $pick = $p | Sort-Object { $_.L } | Select-Object -First 1 }
+    $xy = Body $pick; Click $xy[0] $xy[1] $true; Start-Sleep -Milliseconds 900; return $true
 }
 function Hook($event) {
     $si = New-Object System.Diagnostics.ProcessStartInfo
@@ -127,7 +140,7 @@ Write-Host "Modes: $([W]::Modes())"
 Write-Host "Windows: $([W]::Titles())"
 Tidy
 Get-Process SystemPropertiesAdvanced, SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force
-$rc = [W]::SetRes(1920, 1080); Write-Host "SetRes 1920x1080 -> $rc"
+$rc = [W]::SetRes(1600, 900); Write-Host "SetRes 1600x900 -> $rc"
 Start-Sleep -Seconds 3
 $wall = (Resolve-Path "tools\store\wall.png").Path
 Set-ItemProperty "HKCU:\Control Panel\Desktop" WallpaperStyle 10
@@ -147,7 +160,7 @@ if (Test-Path $data) { Remove-Item -Recurse -Force $data }
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 function Config($theme) {
 @"
-pets = bolt, ember, comet, biscuit, nori, mallow
+pets = bolt, ember, comet, biscuit, fig, mallow
 size = 6
 screen = main
 theme = $theme
@@ -171,12 +184,12 @@ Shot "02-desk-b"
 
 Scene "click" {
     foreach ($r in (Pets | Select-Object -First 3)) { $xy = Body $r; Click $xy[0] $xy[1]; Start-Sleep -Milliseconds 250 }
-    [W]::SetCursorPos(1700, 300) | Out-Null
+    [W]::SetCursorPos(1500, 200) | Out-Null
     Start-Sleep -Milliseconds 700; Shot "03-click-a"
     Start-Sleep -Milliseconds 1200; Shot "04-click-b"
 }
 Scene "menu and treat" {
-    if (Menu) { Shot "05-menu"; Keys "g"; [W]::SetCursorPos(1700, 300) | Out-Null
+    if (Menu) { Shot "05-menu"; Keys "g"; [W]::SetCursorPos(1500, 200) | Out-Null
         Start-Sleep -Milliseconds 900; Shot "06-treat-a"; Start-Sleep -Seconds 2; Shot "07-treat-b" }
 }
 Start-Sleep -Seconds 3
@@ -185,7 +198,7 @@ Scene "pets submenu" {
 }
 Start-Sleep -Seconds 2
 Scene "play time" {
-    if (Menu) { Keys "p"; Keys "p"; Start-Sleep -Milliseconds 300; Shot "09-menu-play"; Keys "{ENTER}"; [W]::SetCursorPos(1700, 300) | Out-Null
+    if (Menu) { Keys "p"; Keys "p"; Start-Sleep -Milliseconds 300; Shot "09-menu-play"; Keys "{ENTER}"; [W]::SetCursorPos(1500, 200) | Out-Null
         foreach ($n in "a", "b", "c", "d", "e") { Start-Sleep -Milliseconds 1500; Shot "10-play-$n" } }
 }
 Start-Sleep -Seconds 4
@@ -206,8 +219,8 @@ Scene "window" {
     $np = Start-Process notepad.exe $txt -PassThru
     Start-Sleep -Seconds 4
     $np.Refresh()
-    if ($np.MainWindowHandle -ne [IntPtr]::Zero) { [W]::SetWindowPos($np.MainWindowHandle, [IntPtr]::Zero, 360, 240, 900, 520, 0x40) | Out-Null }
-    else { $h = (Get-Process notepad | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle; if ($h) { [W]::SetWindowPos($h, [IntPtr]::Zero, 360, 240, 900, 520, 0x40) | Out-Null } }
+    if ($np.MainWindowHandle -ne [IntPtr]::Zero) { [W]::SetWindowPos($np.MainWindowHandle, [IntPtr]::Zero, 150, 330, 820, 430, 0x40) | Out-Null }
+    else { $h = (Get-Process notepad | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle; if ($h) { [W]::SetWindowPos($h, [IntPtr]::Zero, 150, 330, 820, 430, 0x40) | Out-Null } }
     foreach ($n in 1..8) { Start-Sleep -Seconds 8; Shot ("13-window-{0:d2}" -f $n) }
     Hook "UserPromptSubmit"
     Start-Sleep -Seconds 6; Shot "14-work-a"
@@ -219,18 +232,19 @@ Scene "window" {
 }
 Start-Sleep -Seconds 3
 Scene "focus" {
-    if (Menu) { Keys "f"; [W]::SetCursorPos(1700, 300) | Out-Null
+    if (Menu) { Keys "f"; [W]::SetCursorPos(1500, 200) | Out-Null
         Start-Sleep -Seconds 3; Shot "16-focus-a"; Start-Sleep -Seconds 8; Shot "16-focus-b"
         if (Menu) { Shot "16-focus-menu"; Keys "{ESC}"; Keys "{ESC}" } }
 }
 Scene "idle" {
     foreach ($n in 1..10) {
-        [W]::SetCursorPos(1500 + ($n % 2) * 60, 250 + $n * 10) | Out-Null
+        [W]::SetCursorPos(1450 + ($n % 2) * 60, 150 + $n * 10) | Out-Null
         Start-Sleep -Seconds 9; Shot ("17-idle-{0:d2}" -f $n) }
 }
 Scene "settings light" {
     Start-Process -FilePath $Exe -Wait
-    Start-Sleep -Seconds 3; Shot "20-set-pets"
+    Start-Sleep -Seconds 2; Write-Host "moved: $([W]::MoveTitled('Desktop Pets', 230, 150))"
+    Start-Sleep -Seconds 1; Shot "20-set-pets"
     foreach ($page in "coding", "activities", "general", "about") {
         $null = $sh.AppActivate("Desktop Pets"); Start-Sleep -Milliseconds 400
         $sh.SendKeys("{TAB}"); Start-Sleep -Seconds 2; Shot "21-set-$page"
@@ -243,7 +257,8 @@ Scene "settings dark and what's new" {
     Config "dark"
     "seen_version = 1.6.0`n" | Set-Content -Encoding utf8 (Join-Path $data "state.ini")
     $script:proc2 = Start-Process -FilePath $Exe -PassThru
-    Start-Sleep -Seconds 9; Shot "30-new-dark"
+    Start-Sleep -Seconds 8; Write-Host "moved: $([W]::MoveTitled('Desktop Pets', 230, 150))"
+    Start-Sleep -Seconds 1; Shot "30-new-dark"
     Start-Sleep -Seconds 3; Shot "30-new-dark-b"
     foreach ($page in "a", "b", "c", "d", "e") {
         $null = $sh.AppActivate("Desktop Pets"); Start-Sleep -Milliseconds 400
