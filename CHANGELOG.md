@@ -6,6 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-17
+
+Smoother bouncing on every screen, a lighter footprint while the pets sit around, and a lot more for them to do.
+
+### Fixed
+
+- Bounces, hops and tosses were taller or shorter depending on the screen's refresh rate, and stuttered on battery saver. They now follow the same arc at 60, 120, 144 or 240 Hz, and each frame is drawn in step with the screen, so motion stays even when the app slows down to save power.
+
+### Changed
+
+- The pets wake your computer far less often. When nothing is moving they tick over a couple of times a second, settle into a calm pace while they walk and idle, and only run at full speed while they jump, dance or get thrown. On battery saver they run a little slower still. On Linux this cut idle CPU use by about a third and timer wake-ups by three quarters.
+- What's new shows Mochi bouncing and lists the new things to try.
+
+### Added
+
+- Six more kinds of apps to join in with:
+  - **Music making** (FL Studio, Ableton, Logic Pro, GarageBand, Audacity, BandLab, MuseScore and more): a pet drums along on a little drum, with a fill every so often.
+  - **Video editing** (DaVinci Resolve, Premiere, CapCut, Clipchamp, OBS, YouTube Studio and more): a pet snaps a clapperboard and acts out each take.
+  - **Planning** (Google Calendar, Trello, Todoist, TickTick, Asana and more): a pet ticks items off a checklist and cheers when it's done.
+  - **Travel** (Google Maps, Booking.com, Airbnb, Skyscanner and more): a pet studies a map, sticks pins in it and throws a paper plane at the end.
+  - **Cooking** (recipe sites such as Allrecipes, BBC Good Food and NYT Cooking, and recipe apps): a pet stirs a steaming pot and tastes it now and then.
+  - **News** (BBC News, Reuters, The Guardian, Hacker News, RSS readers and more): a pet reads the paper and gasps at the headlines.
+- New things to do on their own: fly a kite that catches gusts of wind, play with a yo-yo, and blow bubble gum until it pops.
+- High fives. Two pets that meet sometimes jump up and slap paws instead of just sharing a heart.
+- Eight new sounds: a drum, a clapperboard clack, a tick, rustling paper, a simmering pot, a yo-yo zip, a fluttering kite and a clap.
+
 ## [1.6.0] - 2026-12-16
 
 A calmer Settings window, six new pets, more for them to do around your desktop, and a couple of things you can now do straight from the tray.
@@ -192,7 +218,8 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.3.0...v1.4.0
