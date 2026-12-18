@@ -44,7 +44,7 @@ features = [
 
 # only for the Microsoft Store build, to switch its startup task on and off
 [target.'cfg(windows)'.dependencies.windows]
-version = "0.61"
+version = "0.101"
 default-features = false
 features = ["std", "ApplicationModel", "Foundation"]
 
