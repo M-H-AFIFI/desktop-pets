@@ -50,6 +50,18 @@ fn main() {
     }
 }
 
+/// Release builds abort on a panic without a word, so the message is kept in
+/// `crash.txt` next to the settings, where a bug report can pick it up.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn note_panics(dir: std::path::PathBuf) {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let text = format!("desktop-pets {} stopped: {info}\n", env!("CARGO_PKG_VERSION"));
+        let _ = std::fs::write(dir.join("crash.txt"), text);
+        default(info);
+    }));
+}
+
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn main() {
     eprintln!("Taskbar Companions runs on Windows, Linux and macOS.");

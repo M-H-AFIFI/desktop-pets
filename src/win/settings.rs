@@ -366,6 +366,11 @@ impl Ui<'_> {
     }
 
     pub(super) fn text(&mut self, x: f32, y: f32, w: f32, h: f32, s: &str, font: Font, color: u32, flags: u32) {
+        // DrawTextW can read through the pointer of an empty string, which
+        // for an empty Vec is no real address at all
+        if s.is_empty() {
+            return;
+        }
         let k = self.k;
         let clip = match self.view {
             Some((v0, v1)) if y + h <= v0 || y >= v1 => return,
@@ -1808,6 +1813,15 @@ mod tests {
         for b in Behavior::ALL {
             assert_eq!(listed.iter().filter(|&&x| x == b).count(), 1, "{}", b.title());
         }
+    }
+
+    #[test]
+    fn empty_text_is_never_drawn() {
+        let mut c = Canvas::new(10, 10);
+        let mut ui = Ui { c: &mut c, k: 1.0, pal: theme::palette(false), texts: Vec::new(), hits: Vec::new(), hover: None, view: None };
+        ui.text(0.0, 0.0, 10.0, 10.0, "", Font::Small, 0, DT_RIGHT | DT_SINGLELINE);
+        ui.left(0.0, 0.0, 10.0, 10.0, "Hi", Font::Small, 0);
+        assert_eq!(ui.texts.len(), 1);
     }
 
     #[test]
