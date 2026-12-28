@@ -9,6 +9,7 @@ curiosity = 0.75
 shyness = 0.1
 hops = 0.15
 howls = true
+body = o s i g
 
 color k 0d0b12
 color o 26232f
@@ -24,6 +25,10 @@ color h 8f98b3
 color l bff3ff
 color a 9bd9ff
 color w ffffff
+
+coat Snow o=eef1f7 s=d3d8e4 i=b9c0d0 g=f6f8fc
+coat Timber o=6b6f7d s=868a99 i=a2a6b3 g=c9ccd6
+coat Dusk o=5a4232 s=6e5240 i=8a6a54 g=c9a98a
 
 @idle 650
 ....................

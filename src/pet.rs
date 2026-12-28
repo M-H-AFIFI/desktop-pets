@@ -19,6 +19,7 @@ mod errands;
 mod hobbies;
 mod moods;
 mod play;
+mod quirks;
 
 pub use moods::{feelings, Mood};
 
@@ -139,6 +140,21 @@ pub enum State {
     Yoyo,
     /// Blowing bubble gum until it pops.
     Gum,
+    /// Winds up, curls into a ball and shoots across the taskbar. Only pets
+    /// that dash.
+    Dash,
+    /// Soaking in a warm bath. Only pets that like one.
+    Bath,
+    /// A big roar that comes out small. Only pets that roar.
+    Roar,
+    /// Turning a little 3D cube round and round while you model something.
+    Build,
+    /// Headphones on, nodding along to your podcast or audiobook.
+    Listen,
+    /// Checking the sky under an umbrella while you look at the forecast.
+    Weather,
+    /// Waving a flag for your team while you follow the scores.
+    Sports,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -215,6 +231,15 @@ pub enum FxKind {
     Yoyo,
     /// A bubble of gum that grows frame by frame.
     Gum,
+    /// A little 3D cube that turns while a pet works on it.
+    Cube,
+    /// The same cube, finished and painted.
+    CubeDone,
+    Headphones,
+    Umbrella,
+    Flag,
+    /// Speed lines left behind by a dash.
+    Trail,
 }
 
 impl FxKind {
@@ -282,6 +307,12 @@ impl FxKind {
             FxKind::Kite => "kite",
             FxKind::Yoyo => "yoyo",
             FxKind::Gum => "gum",
+            FxKind::Cube => "cube",
+            FxKind::CubeDone => "cube_done",
+            FxKind::Headphones => "headphones",
+            FxKind::Umbrella => "umbrella",
+            FxKind::Flag => "flag",
+            FxKind::Trail => "trail",
         }
     }
 
@@ -328,6 +359,11 @@ impl FxKind {
                 | FxKind::Kite
                 | FxKind::Yoyo
                 | FxKind::Gum
+                | FxKind::Cube
+                | FxKind::CubeDone
+                | FxKind::Headphones
+                | FxKind::Umbrella
+                | FxKind::Flag
         )
     }
 }
@@ -366,6 +402,10 @@ impl Fx {
             FxKind::Fish => self.vx > 0.0,
             // the line runs back down to the paw that holds it
             FxKind::Kite => self.x < 0.0,
+            // the umbrella's handle and the flag's pole are on the pet's side
+            FxKind::Umbrella | FxKind::Flag => self.x < 0.0,
+            // speed lines trail off behind
+            FxKind::Trail => self.vx > 0.0,
             _ => false,
         }
     }
@@ -579,6 +619,10 @@ pub struct Pet {
     snored: bool,
     /// So pets standing side by side don't all breathe in step.
     breath: f32,
+    /// Seconds into a nap when it next makes a sleepy sound.
+    sleep_sound_at: f32,
+    /// It's late at night, as of the last step.
+    night: bool,
 
     pub fx: Vec<Fx>,
     /// Sounds to play this frame; the app empties it.
@@ -699,6 +743,8 @@ impl Pet {
             hiccups: 0,
             snored: false,
             breath,
+            sleep_sound_at: 6.0,
+            night: false,
             fx: Vec::new(),
             sounds: Vec::new(),
             dropped_from: 0.0,
@@ -706,6 +752,11 @@ impl Pet {
             climb_cooldown: rng.range(20.0, 60.0),
             rng,
         }
+    }
+
+    /// The sprite got bigger or smaller, as when a hat goes on.
+    pub fn set_size(&mut self, size: (usize, usize)) {
+        self.size = (size.0 as f32, size.1 as f32);
     }
 
     pub fn width(&self, scale: f32) -> f32 {
@@ -731,6 +782,7 @@ impl Pet {
         }
         if state == State::Sleep {
             self.snored = false;
+            self.sleep_sound_at = self.rng.range(5.0, 9.0);
         }
         self.step = 0;
         self.step_t = 0.0;
@@ -812,6 +864,9 @@ impl Pet {
                 | State::Kite
                 | State::Yoyo
                 | State::Gum
+                | State::Dash
+                | State::Bath
+                | State::Roar
         )
     }
 
@@ -830,6 +885,13 @@ impl Pet {
         if self.scene == Scene::Meeting {
             return;
         }
+        // a wolf has its own way of saying some things
+        let s = match s {
+            Sound::Hello if self.traits.howls => Sound::Yelp,
+            Sound::Sigh if self.traits.howls => Sound::Whine,
+            Sound::Huff if self.traits.howls => Sound::Growl,
+            other => other,
+        };
         if self.sounds.len() < 4 {
             self.sounds.push(s);
         }
@@ -1061,6 +1123,7 @@ impl Pet {
                 | State::Rope
                 | State::Twirl
                 | State::Roll
+                | State::Dash
         );
         airborne || hopping || bouncy || self.squash_t < 0.5 || self.state == State::Climb && !settled_up_top
     }
@@ -1082,6 +1145,7 @@ impl Pet {
         self.treat_t -= dt;
         self.startle_cooldown -= dt;
         self.climb_cooldown -= dt;
+        self.night = w.night;
         // a point of happiness every three minutes
         self.happiness = (self.happiness - dt / 180.0).max(0.0);
         self.update_mood(w, dt);
@@ -1160,6 +1224,13 @@ impl Pet {
             State::Kite => self.kite_step(w),
             State::Yoyo => self.yoyo_step(w),
             State::Gum => self.gum_step(w),
+            State::Dash => self.dash_step(w, dt),
+            State::Bath => self.bath_step(w),
+            State::Roar => self.roar_step(w),
+            State::Build => self.build_step(w),
+            State::Listen => self.listen_step(w),
+            State::Weather => self.weather_step(w),
+            State::Sports => self.sports_step(w),
             State::Work | State::Waiting | State::Drag | State::Fall => {}
         }
         self.lean(dt);
@@ -1519,6 +1590,9 @@ impl Pet {
             self.start_howl(w);
             return;
         }
+        if self.quirk(w) {
+            return;
+        }
         let mut sleepy = self.traits.sleepiness * 0.22;
         if w.night {
             sleepy *= 2.5;
@@ -1678,11 +1752,20 @@ impl Pet {
             let side = if self.facing_right { -1.0 } else { 1.0 };
             self.spawn(FxKind::Z, side * 5.0 * s, 0.0, side * 5.0 * s, 9.0 * s, 2.2);
         }
-        if !self.snored && self.state_t > 4.0 {
-            // one little snore a nap, and only on some naps
-            self.snored = true;
-            if self.rng.chance(0.5) {
+        if self.state_t > self.sleep_sound_at {
+            // slow breaths, now and then a mumble, and a snore from the
+            // sleepier ones, never more than one a nap
+            self.sleep_sound_at += self.rng.range(9.0, 15.0);
+            let pick = self.rng.f();
+            if !self.snored && self.traits.sleepiness >= 0.45 && pick < 0.4 {
+                self.snored = true;
                 self.say(Sound::Snore);
+            } else if pick > 0.8 {
+                self.say(Sound::Dream);
+                let side = if self.facing_right { -1.0 } else { 1.0 };
+                self.spawn(FxKind::Note, side * 4.0 * s, 0.0, side * 3.0 * s, 5.0 * s, 1.2);
+            } else {
+                self.say(Sound::Breathe);
             }
         }
         // stay asleep longer at night
@@ -1702,6 +1785,8 @@ impl Pet {
             State::Idle | State::Waiting => {
                 if self.blink_t > 0.0 {
                     "blink"
+                } else if self.night && self.traits.lantern {
+                    "lantern"
                 } else {
                     "idle"
                 }
@@ -1769,6 +1854,8 @@ impl Pet {
                 }
             }
             State::Roll => "roll",
+            State::Dash | State::Bath | State::Roar => self.quirk_anim(),
+            State::Build | State::Listen | State::Weather | State::Sports => self.craft_anim(),
             State::Twirl => "twirl",
             State::Hum => "hum",
             State::Read => "read",
@@ -1786,6 +1873,7 @@ impl Pet {
             State::Zoomies => self.anim_t * 2.4,
             State::Chase => self.anim_t * 1.8,
             State::Kick => self.anim_t * 1.6,
+            State::Dash if self.step == 1 => self.anim_t * 2.0,
             _ => self.anim_t,
         };
 
@@ -1840,7 +1928,10 @@ impl Pet {
             | State::Trip
             | State::News
             | State::Kite
-            | State::Gum => {
+            | State::Gum
+            | State::Bath
+            | State::Listen
+            | State::Weather => {
                 // everyone breathes, just not all at once; whole pixels only,
                 // so a still pet is only redrawn when it actually changes
                 let h = self.size.1 * self.scale;
@@ -1892,7 +1983,8 @@ impl Pet {
             }
             y += (a * 0.5).sin().abs() * 3.0 * self.scale;
         }
-        let (tilt, pivot) = if self.state == State::Roll { (self.roll_angle, 0.5) } else { (self.tilt, self.pivot) };
+        let rolling = self.state == State::Roll || (self.state == State::Dash && self.step == 1) || self.flipping();
+        let (tilt, pivot) = if rolling { (self.roll_angle, 0.5) } else { (self.tilt, self.pivot) };
         let (perch, kick) = self.perch();
 
         Pose { anim, t, flip, sx, sy, tilt, pivot, alpha: self.alpha, x, y, perch, kick }

@@ -8,6 +8,7 @@ sleepiness = 0.4
 curiosity = 0.45
 shyness = 0.4
 hops = 0.85
+body = o O
 
 color k 4a3a52
 color o fffaf4
@@ -19,6 +20,8 @@ color n ee7d98
 color c ffcfdc
 color h 8f98b3
 color l bff3ff
+
+coat Chocolate o=8a5a3c O=6e4530
 
 @idle 650
 ....................

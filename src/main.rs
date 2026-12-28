@@ -14,6 +14,7 @@ mod desk;
 mod draw;
 mod hooks;
 mod icon;
+mod looks;
 mod music;
 mod pace;
 mod pet;

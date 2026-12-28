@@ -9,6 +9,7 @@ curiosity = 0.55
 shyness = 0.35
 hops = 0.25
 squish = 0.4
+body = c q
 
 color k 5c3b4b
 color c fff4ea

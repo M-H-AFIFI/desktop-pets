@@ -9,6 +9,7 @@ curiosity = 0.8
 shyness = 0
 hops = 0
 flies = true
+body = y o Y
 
 color k 2b1d12
 color y ffd23f

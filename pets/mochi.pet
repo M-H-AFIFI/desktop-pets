@@ -8,6 +8,7 @@ sleepiness = 0.8
 curiosity = 0.3
 shyness = 0
 hops = 0.05
+body = o d
 
 color k 4a3040
 color o f6a55a
@@ -19,6 +20,9 @@ color w ffffff
 color n e8697a
 color h 8f98b3
 color l bff3ff
+
+coat Smoke o=a8a8b8 d=8a8a9c
+coat Snow o=f8f6f2 d=e0dcd6
 
 @idle 700
 ....................

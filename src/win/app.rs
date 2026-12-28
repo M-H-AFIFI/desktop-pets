@@ -23,8 +23,9 @@ use super::dib::Dib;
 use super::util::{self, wide};
 use super::{popup, settings, sfx, store, theme, tray, trayicon, update};
 use crate::activity::{Activity, Tool, ToolState};
-use crate::config::{Behavior, Config, Display, Saved, Screen, FOCUS_MINUTES};
+use crate::config::{Behavior, Config, DanceTo, Display, Saved, Screen, FOCUS_MINUTES};
 use crate::draw::Look;
+use crate::looks;
 use crate::music::Groove;
 use crate::pace::{self, Need, Pacer};
 use crate::pet::{Ledge, Pet, State, World};
@@ -146,7 +147,11 @@ pub struct App {
     pub host: HWND,
     pub instance: HINSTANCE,
     pub icon: HICON,
+    /// Each pet as you've dressed it up, in the order the menus show them.
     pub sheets: Vec<Sheet>,
+    /// The same pets as they were drawn, to dress up again from.
+    plain: Vec<Sheet>,
+    outfits: Sheet,
     pub fx: Sheet,
     pub cfg: Config,
     pub saved: Saved,
@@ -287,11 +292,15 @@ pub fn run() {
         let msg = wide("TaskbarCreated");
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let dark = theme::resolve(cfg.theme);
+        let outfits = sprite::parse("outfits", sprite::OUTFITS).expect("outfits.pet is broken");
+        let dressed = sheets.iter().map(|s| looks::dress(s, &cfg.look(&s.id), &outfits)).collect();
         let boxed = Box::new(App {
             host,
             instance,
             icon,
-            sheets,
+            sheets: dressed,
+            plain: sheets,
+            outfits,
             fx: sprite::load_effects(),
             cfg,
             saved,
@@ -440,6 +449,21 @@ impl App {
         self.start.elapsed().as_secs_f64()
     }
 
+    /// A pet as it was drawn, before any dressing up.
+    pub fn plain_sheet(&self, i: usize) -> &Sheet {
+        &self.plain[i]
+    }
+
+    pub fn outfits(&self) -> &Sheet {
+        &self.outfits
+    }
+
+    /// Apps that have played sound since they started, to pick which ones
+    /// the pets dance to.
+    pub fn heard_apps(&mut self) -> Vec<String> {
+        self.meter.apps()
+    }
+
     pub fn sheet_index(&self, id: &str) -> Option<usize> {
         self.sheets.iter().position(|s| s.id == id)
     }
@@ -510,6 +534,26 @@ impl App {
 
     pub fn save_config(&self) {
         util::write_file(&config_path(), &self.cfg.to_text());
+    }
+
+    /// Dresses a pet up, or changes its name, and saves it.
+    pub fn set_look(&mut self, id: &str, look: looks::Look) {
+        let Some(idx) = self.sheet_index(id) else { return };
+        let redraw = look.changes_picture(&self.cfg.look(id));
+        let renamed = looks::tidy_name(&look.name) != looks::tidy_name(&self.cfg.look(id).name);
+        self.cfg.set_look(id, look);
+        self.save_config();
+        if redraw || renamed {
+            self.sheets[idx] = looks::dress(&self.plain[idx], &self.cfg.look(id), &self.outfits);
+            let size = self.sheets[idx].size();
+            let name = wide(&self.sheets[idx].name);
+            for p in self.pets.iter_mut().filter(|p| p.sheet == idx) {
+                p.pet.set_size(size);
+                p.key = 0;
+                unsafe { SetWindowTextW(p.hwnd, name.as_ptr()) };
+            }
+            self.tray_icon.forget();
+        }
     }
 
     pub fn save_state(&mut self) {
@@ -762,6 +806,9 @@ impl App {
                 let f = &p.floor;
                 Ledge::of_window(l as f32, t as f32, r as f32, (f.left, f.right, f.y), f.scale)
             });
+            // a pet you've kept out of the dancing doesn't hear the music
+            let dances = self.cfg.looks.get(&p.pet.id).map_or(true, |l| l.dances);
+            let (music, beat) = if dances { (music, beat) } else { (0.0, false) };
             let world = World {
                 dt,
                 scale: p.floor.scale,
@@ -987,8 +1034,9 @@ impl App {
             self.quiet_t += dt;
             return (0.0, false);
         }
-        let mut peak = self.meter.peak(dt);
-        if self.sfx.busy(self.now()) {
+        let only = (self.cfg.dance_to == DanceTo::Picked).then_some(self.cfg.dance_apps.as_slice());
+        let mut peak = self.meter.peak(dt, only);
+        if only.is_none() && self.sfx.busy(self.now()) {
             // that's the pets themselves, not music
             peak = 0.0;
         }

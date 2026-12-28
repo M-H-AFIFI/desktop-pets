@@ -8,6 +8,7 @@ sleepiness = 0.3
 curiosity = 0.75
 shyness = 0.1
 hops = 0.45
+body = r R
 
 color k 1e1a24
 color r e8413c
@@ -21,6 +22,10 @@ color y f6c945
 color g 8d8a99
 color h 8f98b3
 color l bff3ff
+
+coat Lime r=6cc24a R=4a9a34
+coat Sky r=3d7be0 R=2a5bb0 b=f6c945
+coat Sunflower r=f6c945 R=d9a72e
 
 @idle 650
 ....................

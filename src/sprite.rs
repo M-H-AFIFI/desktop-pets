@@ -57,6 +57,14 @@ pub struct Traits {
     pub voice: crate::sound::Voice,
     /// Sits up and howls at the moon now and then.
     pub howls: bool,
+    /// Curls into a ball and dashes off across the taskbar now and then.
+    pub dash: bool,
+    /// Holds up a little lantern after dark. Needs a `@lantern` animation.
+    pub lantern: bool,
+    /// Runs itself a warm bath now and then. Needs a `@bath` animation.
+    pub bath: bool,
+    /// Has a go at a big roar, which comes out small. Needs a `@roar` animation.
+    pub roars: bool,
 }
 
 impl Default for Traits {
@@ -74,6 +82,10 @@ impl Default for Traits {
             squish: 0.0,
             voice: crate::sound::Voice::Plain,
             howls: false,
+            dash: false,
+            lantern: false,
+            bath: false,
+            roars: false,
         }
     }
 }
@@ -86,7 +98,23 @@ pub struct Sheet {
     pub traits: Traits,
     /// ARGB colours; index 0 is always transparent.
     pub palette: Vec<u32>,
+    /// The colours its fur, feathers or skin are made of, main one first.
+    /// Picking another coat in Dress up recolours these and leaves the
+    /// outline, eyes and clothes alone.
+    pub body: Vec<u8>,
+    /// Coats drawn for this pet in particular, such as a white wolf: a name
+    /// and the colours it swaps in.
+    pub coats: Vec<Coat>,
+    /// The colour of its eyes, if it has a key `e`, for glasses to go round.
+    pub eye: Option<u8>,
     anims: HashMap<String, Anim>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coat {
+    pub name: String,
+    /// Palette index and the colour that replaces it.
+    pub colours: Vec<(u8, u32)>,
 }
 
 impl Sheet {
@@ -96,6 +124,15 @@ impl Sheet {
 
     pub fn has(&self, name: &str) -> bool {
         self.anims.contains_key(name)
+    }
+
+    #[cfg(test)]
+    pub fn frames(&self) -> impl Iterator<Item = &Frame> {
+        self.anims.values().flat_map(|a| a.frames.iter())
+    }
+
+    pub fn frames_mut(&mut self) -> impl Iterator<Item = &mut Frame> {
+        self.anims.values_mut().flat_map(|a| a.frames.iter_mut())
     }
 
     pub fn size(&self) -> (usize, usize) {
@@ -127,8 +164,14 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
         bio: String::new(),
         traits: Traits::default(),
         palette: vec![0],
+        body: Vec::new(),
+        coats: Vec::new(),
+        eye: None,
         anims: HashMap::new(),
     };
+    // read after the colours they name, at the end
+    let mut body_keys = String::new();
+    let mut coat_lines: Vec<(usize, String)> = Vec::new();
     let mut keys: HashMap<char, u8> = HashMap::new();
     let mut current: Option<(String, Anim)> = None;
     let mut rows: Vec<&str> = Vec::new();
@@ -203,10 +246,17 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
                         return Err(ParseError { line, msg: "too many colours".into() });
                     }
                     keys.insert(k, sheet.palette.len() as u8);
+                    if k == 'e' {
+                        sheet.eye = Some(sheet.palette.len() as u8);
+                    }
                     sheet.palette.push(0xff00_0000 | rgb);
                 }
                 _ => return Err(ParseError { line, msg: "expected `color <key> <rrggbb>`".into() }),
             }
+            continue;
+        }
+        if let Some(rest) = t.strip_prefix("coat ") {
+            coat_lines.push((line, rest.to_string()));
             continue;
         }
         if let Some((k, v)) = t.split_once('=') {
@@ -224,6 +274,11 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
                 "float" => sheet.traits.float = v == "true",
                 "flies" => sheet.traits.flies = v == "true",
                 "howls" => sheet.traits.howls = v == "true",
+                "dash" => sheet.traits.dash = v == "true",
+                "lantern" => sheet.traits.lantern = v == "true",
+                "bath" => sheet.traits.bath = v == "true",
+                "roars" => sheet.traits.roars = v == "true",
+                "body" => body_keys = v.to_string(),
                 "roll" => sheet.traits.roll = num()?,
                 "squish" => sheet.traits.squish = num()?,
                 "voice" => sheet.traits.voice = crate::sound::Voice::from_key(v).unwrap_or_default(),
@@ -240,11 +295,35 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
     if sheet.anims.is_empty() {
         return Err(ParseError { line: 0, msg: "no animations".into() });
     }
+    for k in body_keys.split_whitespace().filter_map(|k| k.chars().next()) {
+        match keys.get(&k) {
+            Some(&i) => sheet.body.push(i),
+            None => return Err(ParseError { line: 0, msg: format!("body colour '{k}' isn't one of the colours") }),
+        }
+    }
+    // `coat Snow y=f4f6fb s=c9cfdc`: a name, then the colours it changes
+    for (line, rest) in coat_lines {
+        let mut parts = rest.split_whitespace();
+        let name = parts.next().unwrap_or_default().replace('_', " ");
+        let mut colours = Vec::new();
+        for p in parts {
+            let swap = p.split_once('=').and_then(|(k, hex)| {
+                let i = *keys.get(&k.chars().next()?)?;
+                let rgb = u32::from_str_radix(hex, 16).ok()?;
+                Some((i, 0xff00_0000 | rgb))
+            });
+            match swap {
+                Some(c) => colours.push(c),
+                None => return Err(ParseError { line, msg: format!("can't read `{p}` in this coat") }),
+            }
+        }
+        sheet.coats.push(Coat { name, colours });
+    }
     Ok(sheet)
 }
 
 /// The pets that ship inside the executable, in the order the menus show them.
-pub const BUILT_IN: [(&str, &str); 30] = [
+pub const BUILT_IN: [(&str, &str); 35] = [
     ("mochi", include_str!("../pets/mochi.pet")),
     ("ember", include_str!("../pets/ember.pet")),
     ("bolt", include_str!("../pets/bolt.pet")),
@@ -275,7 +354,15 @@ pub const BUILT_IN: [(&str, &str); 30] = [
     ("comet", include_str!("../pets/comet.pet")),
     ("squiggle", include_str!("../pets/squiggle.pet")),
     ("mallow", include_str!("../pets/mallow.pet")),
+    ("yuzu", include_str!("../pets/yuzu.pet")),
+    ("taro", include_str!("../pets/taro.pet")),
+    ("pickle", include_str!("../pets/pickle.pet")),
+    ("fudge", include_str!("../pets/fudge.pet")),
+    ("sunny", include_str!("../pets/sunny.pet")),
 ];
+
+/// The things a pet can wear, in `outfits.pet`.
+pub const OUTFITS: &str = include_str!("../pets/outfits.pet");
 
 pub const EFFECTS: &str = include_str!("../pets/fx.pet");
 

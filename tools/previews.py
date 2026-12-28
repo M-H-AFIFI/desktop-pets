@@ -14,7 +14,7 @@ import sys
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PETS = ["mochi", "pip", "nori", "biscuit", "ember", "moss", "bolt", "clover", "bao", "fig", "pebble", "bramble", "sesame", "olive", "lumi", "kai", "rio", "gummy", "toast", "nimbus", "blip", "pom", "onyx", "bizzy", "puddle", "lazlo", "praline", "comet", "squiggle", "mallow"]
+PETS = ["mochi", "pip", "nori", "biscuit", "ember", "moss", "bolt", "clover", "bao", "fig", "pebble", "bramble", "sesame", "olive", "lumi", "kai", "rio", "gummy", "toast", "nimbus", "blip", "pom", "onyx", "bizzy", "puddle", "lazlo", "praline", "comet", "squiggle", "mallow", "yuzu", "taro", "pickle", "fudge", "sunny"]
 
 BG = (246, 244, 241, 255)
 BAR = (43, 37, 48, 255)

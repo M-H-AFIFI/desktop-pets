@@ -3,6 +3,10 @@
 //! a trip, a pot of soup next to a recipe and a paper of its own while you
 //! read the news. Plus three things to do on its own: a kite, a yo-yo and
 //! bubble gum. And a high five when two pets meet.
+//!
+//! Since 1.8: a cube to turn over while you model something in 3D or work
+//! on a game, headphones for podcasts and audiobooks, an umbrella for the
+//! forecast and a flag for the football.
 
 use super::*;
 
@@ -62,6 +66,30 @@ impl Pet {
                 self.spawn(FxKind::Paper, 0.0, 0.0, 0.0, 0.0, len + 0.3);
                 self.say(Sound::Rustle);
                 self.react_t = 2.0;
+            }
+            Scene::Build => {
+                let len = self.rng.range(14.0, 22.0);
+                self.set(State::Build, len);
+                self.spawn(FxKind::Cube, 0.0, 0.0, 0.0, 0.0, len + 0.6);
+                self.react_t = 1.2;
+            }
+            Scene::Listen => {
+                let len = self.rng.range(20.0, 36.0);
+                self.set(State::Listen, len);
+                self.spawn(FxKind::Headphones, 0.0, 0.0, 0.0, 0.0, len + 0.3);
+                self.react_t = 2.5;
+            }
+            Scene::Weather => {
+                let len = self.rng.range(10.0, 16.0);
+                self.set(State::Weather, len);
+                self.spawn(FxKind::Umbrella, 0.0, 0.0, 0.0, 0.0, len + 0.4);
+                self.react_t = 0.4;
+            }
+            Scene::Sports => {
+                let len = self.rng.range(14.0, 24.0);
+                self.set(State::Sports, len);
+                self.spawn(FxKind::Flag, 0.0, 0.0, 0.0, 0.0, len + 0.3);
+                self.react_t = 1.0;
             }
             _ => return false,
         }
@@ -251,6 +279,106 @@ impl Pet {
         }
     }
 
+    /// Turns the cube round, nudges a corner, and every so often stands
+    /// back to look. At the end it gets its colours.
+    pub(super) fn build_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.react_t = self.rng.range(1.4, 2.6);
+            self.next_step();
+            if self.step % 4 == 0 {
+                self.spawn(FxKind::Question, 3.0 * s, 2.0 * s, 0.0, 3.0 * s, 1.1);
+            } else {
+                self.say(Sound::Tick);
+                self.squash(-0.08);
+            }
+        }
+        if self.state_t > self.state_len - 1.0 && !self.fx.iter().any(|f| f.kind == FxKind::CubeDone) {
+            for f in self.fx.iter_mut().filter(|f| f.kind == FxKind::Cube) {
+                f.kind = FxKind::CubeDone;
+            }
+            self.say(Sound::Ding);
+            self.spawn(FxKind::Sparkle, self.paw_x(s), -self.height(s) * 0.2, 0.0, 6.0 * s, 0.9);
+        }
+        if self.state_t > self.state_len {
+            self.done_joining();
+        }
+    }
+
+    /// Headphones on. Nods along, laughs at the jokes and now and then
+    /// looks very thoughtful.
+    pub(super) fn listen_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.react_t = self.rng.range(3.0, 6.0);
+            self.next_step();
+            let roll = self.rng.f();
+            if roll < 0.35 {
+                self.squash(-0.15);
+                self.say(Sound::Giggle);
+            } else if roll < 0.6 {
+                self.spawn(FxKind::Bulb, 0.0, 4.0 * s, 0.0, 4.0 * s, 1.2);
+            } else {
+                self.spawn(FxKind::Note, self.side(s), 0.0, self.side(s).signum() * 3.0 * s, 6.0 * s, 1.2);
+            }
+        }
+        if self.state_t > self.state_len {
+            self.done_joining();
+        }
+    }
+
+    /// Rain on the umbrella, then the sun comes out and it gets put away.
+    pub(super) fn weather_step(&mut self, w: &World) {
+        let s = w.scale;
+        let sunny = self.state_t > self.state_len * 0.65;
+        if self.react_t <= 0.0 && !sunny {
+            self.react_t = self.rng.range(0.25, 0.5);
+            let x = self.paw_x(s) + self.rng.range(-6.0, 6.0) * s;
+            self.spawn(FxKind::Drop, x, 14.0 * s, 0.0, -18.0 * s, 0.5);
+            if self.rng.chance(0.2) {
+                self.say(Sound::Drip);
+            }
+        }
+        if sunny && self.step == 0 {
+            self.next_step();
+            for f in self.fx.iter_mut().filter(|f| f.kind == FxKind::Umbrella) {
+                f.life = f.life.min(f.age + 0.4);
+            }
+            self.spawn(FxKind::Sparkle, 0.0, 4.0 * s, 0.0, 5.0 * s, 1.2);
+            self.say(Sound::Hello);
+            self.hop(0.6);
+        }
+        if self.state_t > self.state_len {
+            self.done_joining();
+        }
+    }
+
+    /// Waves the flag, and goes wild now and then, as if someone scored.
+    pub(super) fn sports_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.react_t = self.rng.range(2.0, 4.0);
+            self.next_step();
+            if self.step % 5 == 0 {
+                self.hop(1.0);
+                for i in 0..3 {
+                    let x = (i as f32 - 1.0) * 6.0 * s;
+                    self.spawn(FxKind::Star, x, 3.0 * s, x, 10.0 * s, 0.9);
+                }
+                self.say(Sound::Cheer);
+            } else if self.rng.chance(0.3) {
+                self.spawn(FxKind::Alert, 0.0, 2.0 * s, 0.0, 3.0 * s, 0.9);
+                self.say(Sound::Gasp);
+            } else {
+                self.squash(-0.1);
+                self.say(Sound::Clap);
+            }
+        }
+        if self.state_t > self.state_len {
+            self.done_joining();
+        }
+    }
+
     // ---- on its own ---------------------------------------------------------------
 
     pub(super) fn start_kite(&mut self, s: f32) {
@@ -399,6 +527,13 @@ impl Pet {
             State::Kite if self.y > 0.0 => "happy",
             State::Yoyo if self.step % 5 == 0 && fresh => "happy",
             State::Gum if fresh => "blink",
+            State::Build if self.step % 4 == 0 && self.step > 0 => "blink",
+            State::Build => "work",
+            State::Listen if self.step > 0 && self.in_step() < 0.6 => "happy",
+            State::Listen => "hum",
+            State::Weather if self.step > 0 => "happy",
+            State::Sports if self.step % 5 == 0 && fresh => "happy",
+            State::Sports if fresh => "dance",
             _ => blink,
         }
     }
@@ -411,6 +546,11 @@ impl Pet {
             State::Drum if self.in_step() < 0.12 => (dir * 0.4 * s, 1.03, 0.97),
             State::Cook => ((self.t * 5.0).sin() * 0.5 * s, 1.0, 1.0),
             State::Kite => (-dir * (self.t * 1.3).sin().abs() * 0.4 * s, 1.0, 1.0),
+            // a slow nod along to the talking
+            State::Listen => {
+                let n = ((self.t * 2.2).sin() * 0.02 * 8.0).round() / 8.0;
+                (0.0, 1.0, 1.0 - n.abs())
+            }
             State::Gum if self.fx.iter().any(|f| f.kind == FxKind::Gum) => (0.0, 1.0, 1.0),
             State::Gum => {
                 // chewing
@@ -445,6 +585,10 @@ impl Pet {
                 // the string hangs from the paw, so the sprite's top is there
                 (State::Yoyo, FxKind::Yoyo) => (f.x, f.y) = (paw, -h * 0.35 - 9.0 * s),
                 (State::Gum, FxKind::Gum) => (f.x, f.y) = gum,
+                (State::Build, FxKind::Cube | FxKind::CubeDone) => (f.x, f.y) = (paw * 1.2, -h * 0.35),
+                (State::Listen, FxKind::Headphones) => (f.x, f.y) = (0.0, -s),
+                (State::Weather, FxKind::Umbrella) => (f.x, f.y) = (paw, 8.0 * s),
+                (State::Sports, FxKind::Flag) => (f.x, f.y) = (paw, -h * 0.25),
                 _ => continue,
             }
             (f.vx, f.vy) = (0.0, 0.0);
