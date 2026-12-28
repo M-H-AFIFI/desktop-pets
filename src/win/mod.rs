@@ -35,6 +35,7 @@ pub fn run() {
         send(app::COPY_OPEN, b"");
         return;
     }
+    crate::note_panics(util::data_dir());
     app::run();
 }
 
