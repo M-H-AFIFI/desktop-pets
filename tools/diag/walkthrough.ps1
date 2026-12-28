@@ -43,7 +43,7 @@ function Check($label, $pattern) {
     if ($cfg -match $pattern) { Write-Host "ok: $label" } else { Write-Host "FAIL: $label (no '$pattern' in config.ini)"; $script:failed += $label }
 }
 $sh = New-Object -ComObject WScript.Shell
-function Settings { [U]::FindWindow("DesktopPetsSettings", $null) }
+function Settings { [U]::FindWindow("DesktopPetsSettings", [NullString]::Value) }
 # a click at x, y in the Settings window's own units (96 dpi)
 function Click($x, $y) {
     $h = Settings
@@ -51,6 +51,7 @@ function Click($x, $y) {
     $k = [U]::GetDpiForWindow($h) / 96.0
     $p = New-Object U+POINT; $p.X = [int]($x * $k); $p.Y = [int]($y * $k)
     [U]::ClientToScreen($h, [ref]$p) | Out-Null
+    if ($h -eq [IntPtr]::Zero -or $k -eq 0) { Write-Host "no Settings window to click" }
     [U]::SetCursorPos($p.X, $p.Y) | Out-Null; Start-Sleep -Milliseconds 150
     [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
     Start-Sleep -Milliseconds 900
@@ -81,6 +82,8 @@ Shot "01-pets"
 
 Start-Process -FilePath $Exe -Wait; Start-Sleep -Seconds 3
 [U]::SetWindowPos((Settings), [IntPtr]::Zero, 80, 60, 0, 0, 0x1 -bor 0x4) | Out-Null
+$h = Settings; $o = New-Object U+POINT; [U]::ClientToScreen($h, [ref]$o) | Out-Null
+Write-Host "Settings window $h at $($o.X),$($o.Y), dpi $([U]::GetDpiForWindow($h))"
 Up "Settings open on Pets" | Out-Null; Shot "02-settings-pets"
 Key "{TAB}"; Start-Sleep -Seconds 5
 Up "Dress up page, five seconds in" | Out-Null; Shot "03-dress-up"
