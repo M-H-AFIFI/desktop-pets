@@ -8,6 +8,7 @@ sleepiness = 0.3
 curiosity = 0.95
 shyness = 0
 hops = 0.2
+body = t T b
 
 color k 4a3329
 color t f2c38b
@@ -19,6 +20,8 @@ color w ffffff
 color n f0788a
 color y ffcf5c
 color m 9aa7c7
+
+coat Chocolate t=8a5a3c T=6e4530 b=4a2e1e
 
 @idle 600
 ....................

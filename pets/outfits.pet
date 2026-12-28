@@ -1,0 +1,69 @@
+# Things a pet can wear, picked under Dress up. A is the colour you pick and
+# a is a darker shade of it, worked out by the app. The number after each
+# name is how many of its rows come down over the top of the pet's head.
+name = outfits
+
+color k 2b2230
+color A e85a5a
+color a b83f45
+color w ffffff
+color y ffd65c
+color F fff6c2
+
+@beanie 2
+....kk....
+...kwwk...
+.kkkAAkkk.
+kAAAAAAAAk
+kAAAAAAAAk
+kwwwwwwwwk
+kkkkkkkkkk
+
+@bow 1
+.kk...kk.
+kAAk.kAAk
+kAaAkAaAk
+kAAk.kAAk
+.kk...kk.
+
+@party 1
+...y...
+..kyk..
+..kAk..
+.kAwAk.
+.kwAAk.
+kAAwAAk
+kAwAAwk
+kkkkkkk
+
+@crown 1
+k...k...k
+ky.kyk.yk
+kykyyykyk
+kyAyAyAyk
+kkkkkkkkk
+
+@flower 1
+.kk.kk.
+kAAkAAk
+.kAyAk.
+kAAkAAk
+.kk.kk.
+
+@cap 2
+.....kkkkk.....
+....kAAwAAk....
+...kAAAwAAAk...
+..kAAAAAAAAAkk.
+..kkkkkkkkkkaak
+...........kkk.
+
+@tophat 2
+.kkkkkk.
+.kAAAAk.
+.kAAAAk.
+.kAAAAk.
+.kwwwwk.
+kkkkkkkk
+kaaaaaak
+kkkkkkkk

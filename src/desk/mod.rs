@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use crate::activity::{json_field, Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, Display, Saved, Screen, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN, VOLUMES};
 use crate::draw::Look;
+use crate::looks::{self, Outfit, Pattern};
 use crate::pace::{self, Need, Pacer};
 use crate::pet::{Ledge, Pet, State, World};
 use crate::raster::Canvas;
@@ -90,6 +91,20 @@ pub enum Cmd {
     OpenRelease,
     Folder,
     Quit,
+    /// Dressing up the pet with this sheet index.
+    Dress(usize, Dress),
+}
+
+/// One choice in a pet's Dress up menu.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Dress {
+    /// a coat by its place in `looks::coats`
+    Coat(usize),
+    Pattern(Pattern),
+    Outfit(Outfit),
+    /// a colour from `looks::SWATCHES` for what it's wearing
+    Colour(usize),
+    Reset,
 }
 
 /// One line of the tray menu.
@@ -189,7 +204,10 @@ struct Tag {
 
 struct App<B: Backend> {
     sys: B,
+    /// each pet as you've dressed it up, and as it was drawn
     sheets: Vec<Sheet>,
+    plain: Vec<Sheet>,
+    outfits: Sheet,
     fx: Sheet,
     cfg: Config,
     saved: Saved,
@@ -326,10 +344,12 @@ pub fn print_hooks() {
 
 impl<B: Backend> App<B> {
     fn new(sys: B, inbox: Receiver<String>) -> App<B> {
-        let sheets = sprite::load_built_in();
-        let known: Vec<&str> = sheets.iter().map(|s| s.id.as_str()).collect();
+        let plain = sprite::load_built_in();
+        let known: Vec<&str> = plain.iter().map(|s| s.id.as_str()).collect();
         let cfg_text = std::fs::read_to_string(sys::config_path()).unwrap_or_default();
         let cfg = Config::parse(&cfg_text, &known);
+        let outfits = sprite::parse("outfits", sprite::OUTFITS).expect("outfits.pet is broken");
+        let sheets = plain.iter().map(|s| looks::dress(s, &cfg.look(&s.id), &outfits)).collect();
         if cfg_text.is_empty() {
             sys::write_file(&sys::config_path(), &cfg.to_text());
         }
@@ -339,6 +359,8 @@ impl<B: Backend> App<B> {
         App {
             sys,
             sheets,
+            plain,
+            outfits,
             fx: sprite::load_effects(),
             cfg,
             saved,
@@ -1431,9 +1453,72 @@ impl<B: Backend> App<B> {
                 _ => sys::open(&format!("{RELEASES}/latest")),
             },
             Cmd::Folder => sys::open_folder(&sys::data_dir()),
+            Cmd::Dress(i, d) => self.dress(i, d),
             Cmd::Quit => self.quit = true,
         }
         self.menu_dirty = true;
+    }
+
+    fn dress(&mut self, i: usize, d: Dress) {
+        let Some(id) = self.sheets.get(i).map(|s| s.id.clone()) else { return };
+        let mut look = self.cfg.look(&id);
+        match d {
+            Dress::Coat(n) => look.coat = looks::coats(&self.plain[i]).get(n).cloned().unwrap_or_default(),
+            Dress::Pattern(p) => look.pattern = p,
+            Dress::Outfit(o) => look.outfit = o,
+            Dress::Colour(c) => {
+                look.outfit_colour = c;
+                if look.outfit == Outfit::None {
+                    look.outfit = Outfit::Beanie;
+                }
+            }
+            Dress::Reset => look = looks::Look { name: look.name.clone(), dances: look.dances, ..looks::Look::default() },
+        }
+        self.cfg.set_look(&id, look);
+        self.save_config();
+        self.sheets[i] = looks::dress(&self.plain[i], &self.cfg.look(&id), &self.outfits);
+        let size = self.sheets[i].size();
+        for p in self.pets.iter_mut().filter(|p| p.sheet == i) {
+            p.pet.set_size(size);
+        }
+        self.tray_key = None;
+        self.tray_bounds = None;
+    }
+
+    /// The Dress up menu: one entry for each pet that's out.
+    fn dress_menu(&self) -> Vec<Item> {
+        let check = |label: &str, on: bool, cmd: Cmd| Item::Check(label.to_string(), on, cmd);
+        let mut out = Vec::new();
+        for (i, s) in self.sheets.iter().enumerate().filter(|(_, s)| self.cfg.pets.contains(&s.id)) {
+            let look = self.cfg.look(&s.id);
+            let coats = looks::coats(&self.plain[i]).into_iter().enumerate().map(|(n, c)| {
+                let label = if c.is_empty() { "Its own colours".to_string() } else { c.clone() };
+                check(&label, look.coat.eq_ignore_ascii_case(&c), Cmd::Dress(i, Dress::Coat(n)))
+            });
+            let patterns = Pattern::ALL.map(|p| check(p.title(), look.pattern == p, Cmd::Dress(i, Dress::Pattern(p))));
+            let outfits = Outfit::ALL.map(|o| check(o.title(), look.outfit == o, Cmd::Dress(i, Dress::Outfit(o))));
+            let colours = looks::SWATCHES
+                .iter()
+                .enumerate()
+                .map(|(n, (name, _))| check(name, look.outfit_colour == n, Cmd::Dress(i, Dress::Colour(n))));
+            out.push(Item::Sub(
+                s.name.clone(),
+                vec![
+                    Item::Sub("Coat".into(), coats.collect()),
+                    Item::Sub("Pattern".into(), patterns.into_iter().collect()),
+                    Item::Sub("Wearing".into(), outfits.into_iter().collect()),
+                    Item::Sub("Colour of what it wears".into(), colours.collect()),
+                    Item::Sep,
+                    Item::Action("Back to how it was drawn".into(), Some(Cmd::Dress(i, Dress::Reset))),
+                ],
+            ));
+        }
+        if out.is_empty() {
+            out.push(Item::Action("Bring a pet out first".into(), None));
+        }
+        out.push(Item::Sep);
+        out.push(Item::Action("Names go in the settings file".into(), None));
+        out
     }
 
     fn menu(&self) -> Vec<Item> {
@@ -1445,6 +1530,7 @@ impl<B: Backend> App<B> {
             check(&label, self.cfg.pets.contains(&s.id), Cmd::Pet(i))
         });
         items.push(Item::Sub("Pets".into(), pets.collect()));
+        items.push(Item::Sub("Dress up".into(), self.dress_menu()));
 
         let buddies = Tool::ALL.iter().enumerate().map(|(t, &tool)| {
             let current = self.cfg.tool_pet(tool);

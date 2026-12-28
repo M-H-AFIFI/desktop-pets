@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="All thirty pets, from Mochi to Mallow, sitting on a taskbar" width="760">
+  <img src="docs/banner.png" alt="All thirty-five pets, from Mochi to Sunny, sitting on a taskbar" width="760">
 </p>
 
 <h1 align="center">Taskbar Companions</h1>
@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://apps.microsoft.com/detail/9p0fnf3xwllr"><img src="https://img.shields.io/badge/Microsoft%20Store-get%20it-0078d4" alt="Get it from the Microsoft Store"></a>
   <a href="https://github.com/M-H-AFIFI/desktop-pets/releases/latest"><img src="https://img.shields.io/github/v/release/M-H-AFIFI/desktop-pets?label=download" alt="Latest release"></a>
   <a href="https://github.com/M-H-AFIFI/desktop-pets/actions/workflows/ci.yml"><img src="https://github.com/M-H-AFIFI/desktop-pets/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-4f6bed" alt="Windows, Linux and macOS">
@@ -36,8 +37,10 @@ Taskbar Companions is a single small program written in Rust, straight against e
 | <img src="docs/pets/pom.gif" width="230" alt="Pom"><br>**Pom** the mint puff<br><sub>Soft, round and bouncy. Rolls everywhere it can and squishes flat when it lands.</sub> | <img src="docs/pets/onyx.gif" width="230" alt="Onyx"><br>**Onyx** the wolf pup<br><sub>Brave and loyal, with ice-blue eyes. Trots along the taskbar like it's on patrol and howls at the moon at night.</sub> | <img src="docs/pets/bizzy.gif" width="230" alt="Bizzy"><br>**Bizzy** the bee<br><sub>Always busy and always buzzing. Flies along above the taskbar, hums while it works and only lands for a nap.</sub> |
 | <img src="docs/pets/puddle.gif" width="230" alt="Puddle"><br>**Puddle** the rubber duck<br><sub>A rubber duck who loves a good bug story. Sits by your code, listens without judging and quacks when you figure it out.</sub> | <img src="docs/pets/lazlo.gif" width="230" alt="Lazlo"><br>**Lazlo** the sloth<br><sub>A sloth who designs interfaces, one slow pixel at a time. Can't stand clutter, sketches while you work and naps between ideas.</sub> | <img src="docs/pets/praline.gif" width="230" alt="Praline"><br>**Praline** the café lamb<br><sub>A lamb who runs a tiny café on your desktop. Pours tea for anyone who sits still, hums while she bakes and never lets a cup go cold.</sub> |
 | <img src="docs/pets/comet.gif" width="230" alt="Comet"><br>**Comet** the cheetah cub<br><sub>A cheetah cub in a red scarf who has never once walked anywhere. Races the cursor, does laps of the taskbar and naps like a dropped sock.</sub> | <img src="docs/pets/squiggle.gif" width="230" alt="Squiggle"><br>**Squiggle** the octopus<br><sub>An octopus in a bowler hat who does eight things at once and finishes about three. Waves at everything with whichever arm is free.</sub> | <img src="docs/pets/mallow.gif" width="230" alt="Mallow"><br>**Mallow** and Dot<br><sub>A girl in a pink raincoat who goes puddle hunting with Dot, a chick who follows her everywhere. Hums when it rains and always has a snack to share.</sub> |
+| <img src="docs/pets/yuzu.gif" width="230" alt="Yuzu"><br>**Yuzu** the fox spirit<br><sub>A little fox spirit with a paper lantern that she lights as soon as the sun goes down. Curious about everything, and very proud of her tail.</sub> | <img src="docs/pets/taro.gif" width="230" alt="Taro"><br>**Taro** the tanuki<br><sub>Round, easygoing and never without the leaf on his head. Drums on his belly when the music is good and falls asleep wherever he sits.</sub> | <img src="docs/pets/pickle.gif" width="230" alt="Pickle"><br>**Pickle** the dinosaur<br><sub>A small green dinosaur in a jumper his gran knitted. Tries very hard to roar and mostly squeaks.</sub> |
+| <img src="docs/pets/fudge.gif" width="230" alt="Fudge"><br>**Fudge** the bat<br><sub>A tiny brown bat in a stripy scarf. Flutters about above the taskbar and naps wrapped up in her own wings.</sub> | <img src="docs/pets/sunny.gif" width="230" alt="Sunny"><br>**Sunny** the capybara<br><sub>Calm about everything, with an orange balanced on her head. Her favourite thing is a warm bath.</sub> | |
 
-Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss and Clover hop, Ember can't sit still, Bramble backs away from the cursor, Pom rolls, Onyx howls at night, Bizzy flies, Lazlo takes its sweet time getting anywhere, Comet never does).
+Personality isn't just the bio. Each pet has its own walking speed, energy, sleepiness, curiosity and shyness, and those decide how often it naps, whether it follows your cursor or keeps its distance, and how it moves (Pip floats, Moss and Clover hop, Ember can't sit still, Bramble backs away from the cursor, Pom rolls, Onyx howls at night, Bizzy flies, Lazlo takes its sweet time getting anywhere, Comet never does and would rather curl up and roll, Fudge flutters, Pickle practises his roar and Sunny takes a bath whenever she can).
 
 ## What they do
 
@@ -46,15 +49,15 @@ Personality isn't just the bio. Each pet has its own walking speed, energy, slee
 - **Have moods.** Each pet is cheerful, content, bored, lonely, sleepy or grumpy, depending on its day, and the mood shows in what it does: a bored pet reads a little book or hums, a lonely one sighs under a small cloud, a grumpy one stomps off in a huff until you give it a treat. Hover the tray icon to see how everyone feels.
 - **Notice you.** Move the mouse near a pet and it looks up; some come over, Pip hides. Click a pet to pet it and you'll get hearts. Drag one anywhere and drop it, even onto another monitor.
 - **Work when you work.** Connect Claude Code, Codex, Antigravity, OpenCode or Hermes Agent and the pet you pick sits down at a tiny laptop while the tool is busy, waves a speech bubble when the tool is waiting for you, and celebrates when it's done. Puddle and Lazlo were made for this job, but any pet can do it. Pick who works with which tool under **Settings → Coding buddies**.
-- **Join in with your apps.** Turn this on and the pets join in with what you're doing: they watch YouTube with a bowl of popcorn, chat along in Discord with little speech bubbles, cheer while you play a game, type on a tiny laptop while you code, paint at an easel while you draw, scribble in a notepad while you write and read a book while you read. They send little letters while you do your email, count on an abacus in a spreadsheet, study flash cards in Duolingo or Anki, pose for a camera while you look through photos and carry a shopping bag while you shop. They drum along while you make music, snap a clapperboard while you edit video, tick off a checklist in your calendar or to-do app, stick pins in a map while you plan a trip, stir a pot while you follow a recipe and read the paper while you catch up on the news. On a video call they sit quietly with a little mute sign and don't make a sound. It works on Windows, Linux and macOS. It's off until you switch it on.
-- **Dance to your music.** Play a song or a video and the pets start bopping along, hopping on the beat and sending up little music notes. When the sound stops, they go back to what they were doing.
+- **Join in with your apps.** Turn this on and the pets join in with what you're doing: they watch YouTube with a bowl of popcorn, chat along in Discord with little speech bubbles, cheer while you play a game, type on a tiny laptop while you code, paint at an easel while you draw, scribble in a notepad while you write and read a book while you read. They send little letters while you do your email, count on an abacus in a spreadsheet, study flash cards in Duolingo or Anki, pose for a camera while you look through photos and carry a shopping bag while you shop. They drum along while you make music, snap a clapperboard while you edit video, tick off a checklist in your calendar or to-do app, stick pins in a map while you plan a trip, stir a pot while you follow a recipe and read the paper while you catch up on the news. They build with a little block while you're in Blender or another 3D app, put on headphones for a podcast or an audiobook, open an umbrella while you check the weather and wave a flag while you follow the scores. On a video call they sit quietly with a little mute sign and don't make a sound. It works on Windows, Linux and macOS. It's off until you switch it on.
+- **Dance to your music.** Play a song or a video and the pets start bopping along, hopping on the beat and sending up little music notes. When the sound stops, they go back to what they were doing. On Windows you can pick which apps they dance to under **Settings → Activities**, so Spotify gets them going but a video call doesn't, and any pet can sit the dancing out.
 - **Play with you.** Wiggle the cursor near a pet and it crouches, wiggles and pounces. Double-click a pet for a trick, click it a few times quickly to tickle it, or toss it and watch it bounce.
 - **Play on their own.** They bounce a ball on their heads, chase butterflies, get the zoomies, sneeze, and stretch after a nap. They kick a ball along the taskbar, fold paper planes and run after them, plant a seed, water it and watch it flower, skip with a jump rope, stack blocks until the tower topples and sit down for a cup of tea and a cookie. They fly a kite, play with a yo-yo and blow bubble gum until it pops. Every pet celebrates in its own way when it's done. Two pets that meet sometimes play tag.
 - **Play with the taskbar.** Pets sit on the edge of the taskbar swinging their legs, drop a fishing line off it and wait for a bite, duck down behind it and pop up somewhere else, jump when you click the taskbar near them, and look up when an app flashes for your attention. Turn on Ring the hour and a pet rings a little bell on every hour.
 - **Climb your windows.** Now and then a happy pet jumps up onto the top of the window you're using and sits there for a while. Drag the window and it rides along; close it and down it comes. Maximised and fullscreen windows are left alone.
 - **Have quiet games of their own.** They blow soap bubbles and hop up to pop them, catch snowflakes in winter and wish on a shooting star at night. Wave the cursor over a bubble to pop it.
 - **Keep you company.** Step away from the computer and the pets curl up for a nap. Come back and they wake up and run over to say hi. After a long stretch of work, one of them throws you a little celebration.
-- **Get sleepy at night.** Late in the evening they nap more and move less.
+- **Get sleepy at night.** Late in the evening they nap more and move less. Asleep, they breathe softly, snore now and then and sometimes dream out loud. Yuzu lights her lantern once it's dark.
 - **Say hello.** Two pets that bump into each other on the same taskbar stop to greet, and sometimes jump up for a high five.
 
 Every one of these can be switched on or off in **Settings → Activities**.
@@ -62,6 +65,8 @@ Every one of these can be switched on or off in **Settings → Activities**.
 ## Little extras
 
 All of these are in **Settings** (left-click the tray icon) and cost next to nothing when they're off.
+
+- **Dress up.** Give any pet a name of your own, another coat (a white wolf, a green parrot, a snow leopard), spots, stripes, an eye patch or socks, and a beanie, bow, party hat, crown, flower, cap, top hat or glasses in the colour you like. It's the **Dress up** page in Settings on Windows, and in the tray menu on Linux and macOS. The pet's own frames are recoloured and the outfit is placed on its head in every frame, so it still blinks, walks and dances the way it always did.
 
 - **Mute from the tray.** Right-click the tray icon and pick **Mute sounds** when you need some quiet. Pick it again to bring the sounds back.
 - **Focus sessions.** Choose **Focus for 25 minutes** in the tray menu or in the Settings sidebar. The pets sit down at their laptops and work with you, stay quiet and hold off on break reminders until the time's up, then they celebrate.
@@ -95,6 +100,12 @@ Working set counts the shared Windows libraries every app loads; private memory 
 The CI job starts the app, waits, fakes a Claude Code session, opens Settings, and records the working set and private bytes at each step. You can run the same script yourself with `pwsh tools/smoke-test.ps1`.
 
 ## Install
+
+### Microsoft Store
+
+The simplest way on Windows 10 and 11 is [Taskbar Companions on the Microsoft Store](https://apps.microsoft.com/detail/9p0fnf3xwllr). Click **Get** (or **Install** in the Store app) and it shows up in the Start menu when it's done. The Store keeps it up to date for you, and it picks up the pets and settings from an install made with the setup below.
+
+### Setup from GitHub
 
 1. Download `desktop-pets-vX.Y.Z-setup.exe` from the [latest release](https://github.com/M-H-AFIFI/desktop-pets/releases/latest).
 2. Run it. Setup explains what Taskbar Companions does, then lets you choose whether to start it with Windows and add a desktop shortcut. It installs for your user only, into `%LOCALAPPDATA%\Programs\Taskbar Companions`, so it doesn't need administrator rights. An install from before 1.7.1 stays in its `Desktop Pets` folder.
@@ -142,6 +153,7 @@ The pets, their animations, voices, games, coding buddies and joining in with yo
 
 - Settings live in the tray menu instead of a Settings window.
 - The pets don't dance to music.
+- Dress up is in the tray menu, and a pet's new name goes in the settings file as a line like `name.onyx = Shadow`.
 - On macOS, the app knows which app is in front but not its window titles, so a YouTube tab looks like any other browser tab.
 - On Linux, climbing onto windows needs X11. Under Wayland the pets stay on the floor.
 
@@ -234,6 +246,7 @@ cargo build --release
 | --- | --- |
 | `pets/*.pet` | The pets: palette, personality and every animation frame as plain text, one character per pixel |
 | `src/pet.rs` | Behaviour: moods, wandering, reactions, squash and stretch, effects |
+| `src/looks.rs`, `pets/outfits.pet` | Dress up: coats, patterns, outfits and names |
 | `src/sprite.rs`, `src/raster.rs` | Sprite parser and a small software rasteriser with anti-aliased shapes |
 | `src/activity.rs`, `src/hooks.rs` | Coding tool events and the hook snippets |
 | `src/music.rs` | Finds the beat in the speaker level so the pets can dance |
@@ -251,7 +264,7 @@ Taskbar Companions uses [semantic versioning](https://semver.org). Every release
 
 The only network request the app ever makes is the update check: one HTTPS request to `api.github.com` for the latest release of this repository, which you can switch off. No analytics, no accounts, no telemetry.
 
-On Windows, dancing works from how loud your speakers are, the same number the Windows volume mixer shows. The app never hears or records what's playing, and nothing about it leaves your computer. Turn off "Dance to music and videos" and it stops checking altogether.
+On Windows, dancing works from how loud your speakers are, or how loud the apps you picked are, the same numbers the Windows volume mixer shows. The app never hears or records what's playing, and nothing about it leaves your computer. Turn off "Dance to music and videos" and it stops checking altogether.
 
 Joining in with your apps is off until you turn it on. When it's on, every two seconds the app reads the name and window title of the app in front, decides on your computer whether it looks like a video, a chat app, a game or a code editor, and forgets it straight away. Nothing is saved or sent anywhere. When it's off, the app doesn't look at other windows at all.
 

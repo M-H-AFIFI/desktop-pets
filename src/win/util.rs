@@ -275,9 +275,7 @@ pub fn local_month() -> u16 {
 /// can join in. `None` when it's the desktop, the taskbar or one of our own
 /// windows, which say nothing about what you're doing. Nothing is kept.
 pub fn foreground_app() -> Option<(String, String)> {
-    use windows_sys::Win32::System::Threading::{
-        GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId};
     unsafe {
         let hwnd = GetForegroundWindow();
@@ -298,16 +296,25 @@ pub fn foreground_app() -> Option<(String, String)> {
         let mut title = [0u16; 512];
         let n = GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32);
         let title = from_wide(&title[..n.max(0) as usize]);
+        Some((process_path(pid).unwrap_or_default(), title))
+    }
+}
+
+/// The full path of the program running as `pid`, when Windows lets us see it.
+pub fn process_path(pid: u32) -> Option<String> {
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if process.is_null() {
-            return Some((String::new(), title));
+            return None;
         }
         let mut path = [0u16; 1024];
         let mut len = path.len() as u32;
         let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, path.as_mut_ptr(), &mut len);
         CloseHandle(process);
-        let path = if ok != 0 { from_wide(&path[..len as usize]) } else { String::new() };
-        Some((path, title))
+        (ok != 0).then(|| from_wide(&path[..len as usize]))
     }
 }
 
