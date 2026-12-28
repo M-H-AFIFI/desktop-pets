@@ -298,6 +298,7 @@ pub fn run() {
         sys::send("open");
         return;
     };
+    crate::note_panics(sys::data_dir());
     #[cfg(target_os = "linux")]
     sys::rename_entries();
     #[cfg(target_os = "linux")]
