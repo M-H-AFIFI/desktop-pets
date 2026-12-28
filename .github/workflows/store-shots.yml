@@ -21,12 +21,7 @@ jobs:
       - name: Screenshots
         shell: pwsh
         run: ./tools/store/shots.ps1
-      - name: Print
-        shell: pwsh
-        run: |
-          foreach ($f in Get-ChildItem store-shots -Filter *.png) {
-            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
-            for ($i = 0; $i -lt $b.Length; $i += 3000) {
-              Write-Output ("B64 {0} {1}" -f $f.BaseName, $b.Substring($i, [Math]::Min(3000, $b.Length - $i)))
-            }
-          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-shots-1.8.0
+          path: store-shots/
