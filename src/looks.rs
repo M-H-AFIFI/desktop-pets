@@ -178,7 +178,7 @@ pub fn coat_colour(sheet: &Sheet, coat: &str) -> u32 {
     if coat.is_empty() {
         return own;
     }
-    if let Some(drawn) = sheet.coats.iter().find(|c| c.name.eq_ignore_ascii_case(coat)) {
+    if let Some(drawn) = find_coat(sheet, coat) {
         let pick = drawn.colours.iter().find(|&&(i, _)| Some(i) == main).or(drawn.colours.first());
         return pick.map_or(own, |&(_, c)| c);
     }
@@ -278,11 +278,18 @@ pub fn dress(base: &Sheet, look: &Look, outfits: &Sheet) -> Sheet {
     sheet
 }
 
+/// A coat drawn for this pet, by name. `snow_leopard` finds "Snow leopard",
+/// since that's how it's easiest to type in the settings file.
+fn find_coat<'a>(sheet: &'a Sheet, coat: &str) -> Option<&'a crate::sprite::Coat> {
+    let want = coat.replace('_', " ");
+    sheet.coats.iter().find(|c| c.name.eq_ignore_ascii_case(want.trim()))
+}
+
 fn recolour(sheet: &mut Sheet, coat: &str) {
     if coat.is_empty() {
         return;
     }
-    if let Some(drawn) = sheet.coats.iter().find(|c| c.name.eq_ignore_ascii_case(coat)).cloned() {
+    if let Some(drawn) = find_coat(sheet, coat).cloned() {
         for (i, c) in drawn.colours {
             sheet.palette[i as usize] = c;
         }
@@ -477,6 +484,15 @@ mod tests {
 
     fn sheets() -> (Vec<Sheet>, Sheet) {
         (sprite::load_built_in(), sprite::parse("outfits", sprite::OUTFITS).unwrap())
+    }
+
+    #[test]
+    fn drawn_coats_answer_to_underscores() {
+        let (pets, _) = sheets();
+        let comet = pets.iter().find(|s| s.id == "comet").unwrap();
+        assert!(find_coat(comet, "snow_leopard").is_some());
+        assert!(find_coat(comet, "Snow leopard").is_some());
+        assert!(find_coat(comet, "tiger").is_none());
     }
 
     #[test]
