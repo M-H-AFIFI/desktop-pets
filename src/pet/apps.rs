@@ -111,7 +111,16 @@ impl Pet {
             Scene::Mail | Scene::Sheets | Scene::Learn | Scene::Photo | Scene::Shop => {
                 self.start_errand(self.scene, s);
             }
-            Scene::Studio | Scene::Film | Scene::Plan | Scene::Travel | Scene::Cook | Scene::News => {
+            Scene::Studio
+            | Scene::Film
+            | Scene::Plan
+            | Scene::Travel
+            | Scene::Cook
+            | Scene::News
+            | Scene::Build
+            | Scene::Listen
+            | Scene::Weather
+            | Scene::Sports => {
                 self.start_craft(self.scene, s);
             }
             Scene::None | Scene::Music => {}
@@ -141,6 +150,10 @@ impl Pet {
                 | State::Trip
                 | State::Cook
                 | State::News
+                | State::Build
+                | State::Listen
+                | State::Weather
+                | State::Sports
         )
     }
 

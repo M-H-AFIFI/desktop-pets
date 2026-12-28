@@ -49,6 +49,14 @@ pub enum Scene {
     Cook,
     /// Reading the news.
     News,
+    /// Modelling in 3D or making a game: Blender, Unity, Godot, SketchUp.
+    Build,
+    /// A podcast or an audiobook.
+    Listen,
+    /// Checking the forecast.
+    Weather,
+    /// Following the scores: ESPN, FotMob, BBC Sport.
+    Sports,
 }
 
 const BROWSERS: &[&str] = &[
@@ -174,6 +182,32 @@ const NEWS_SITES: &[&str] = &[
     "techcrunch",
     "ars technica",
 ];
+// 3D and game making in the browser
+const BUILD_SITES: &[&str] = &["tinkercad", "onshape", "sketchup", "spline", "vectary", "roblox studio", "playcanvas", "makecode arcade"];
+// Checked before the music sites, so a podcast on Spotify counts as a podcast
+const LISTEN_SITES: &[&str] = &["podcast", "pocket casts", "audible", "audiobook", "libro.fm", "storytel", "everand"];
+const WEATHER_SITES: &[&str] =
+    &["weather", "accuweather", "forecast", "met office", "windy.com", "ventusky", "meteo", "yr.no", "wunderground"];
+const SPORTS_SITES: &[&str] = &[
+    "espn",
+    "fotmob",
+    "sofascore",
+    "flashscore",
+    "livescore",
+    "bbc sport",
+    "sky sports",
+    "premier league",
+    "uefa",
+    "nba.com",
+    "kooora",
+    "yallakora",
+    "filgoal",
+    "onefootball",
+    "the athletic",
+    "transfermarkt",
+    "cricbuzz",
+    "formula 1",
+];
 // A chat app's window or tab with one of these in its title is a call
 const CALL_WORDS: &[&str] =
     &["meeting", "webinar", "huddle", "call with", "calling", "in a call", "on a call", "video call", "voice call", "voice connected"];
@@ -294,7 +328,6 @@ const DRAW_APPS: &[&str] = &[
     "clipstudio",
     "clip studio",
     "affinity",
-    "blender",
     "figma",
     "pixelmator",
     "mspaint",
@@ -424,6 +457,35 @@ const TRAVEL_APPS: &[&str] = &["gnome-maps", "marble", "googleearth", "google ea
 const TRAVEL_APPS_EXACT: &[&str] = &["maps"];
 const COOK_APPS: &[&str] = &["paprika"];
 const COOK_APPS_EXACT: &[&str] = &["mela", "crouton"];
+// Blender used to count as drawing; it fits better here
+const BUILD_APPS: &[&str] = &[
+    "blender",
+    "unity",
+    "unrealeditor",
+    "godot",
+    "sketchup",
+    "fusion360",
+    "freecad",
+    "3dsmax",
+    "cinema 4d",
+    "zbrush",
+    "robloxstudio",
+    "magicavoxel",
+    "bambu studio",
+    "bambustudio",
+    "prusaslicer",
+    "orcaslicer",
+    "ultimaker-cura",
+    "sldworks",
+    "houdini",
+    "gamemaker",
+    "construct",
+    "defold",
+];
+const BUILD_APPS_EXACT: &[&str] = &["maya", "rhino", "cura", "solidworks"];
+const LISTEN_APPS: &[&str] = &["podcast", "pocket casts", "audible", "audiobookshelf", "gpodder", "kasts", "castro"];
+const WEATHER_APPS: &[&str] = &["weather"];
+const SPORTS_APPS: &[&str] = &["fotmob", "onefootball", "sofascore", "espn"];
 const NEWS_APPS: &[&str] = &["netnewswire", "reeder", "feedly", "newsflash", "akregator", "liferea", "quiterss", "fluent reader"];
 const NEWS_APPS_EXACT: &[&str] = &["news"];
 const GAME_APPS: &[&str] =
@@ -465,6 +527,8 @@ pub fn classify(path: &str, title: &str) -> Scene {
     if BROWSERS.contains(&exe.as_str()) {
         return if any_in(&title, STUDIO_SITES) {
             Scene::Studio
+        } else if any_in(&title, LISTEN_SITES) {
+            Scene::Listen
         } else if any_in(&title, MUSIC_SITES) {
             Scene::Music
         } else if any_in(&title, FILM_SITES) {
@@ -503,11 +567,20 @@ pub fn classify(path: &str, title: &str) -> Scene {
             Scene::Cook
         } else if any_in(&title, TRAVEL_SITES) {
             Scene::Travel
+        } else if any_in(&title, SPORTS_SITES) {
+            Scene::Sports
+        } else if any_in(&title, WEATHER_SITES) {
+            Scene::Weather
+        } else if any_in(&title, BUILD_SITES) {
+            Scene::Build
         } else if any_in(&title, NEWS_SITES) {
             Scene::News
         } else {
             Scene::None
         };
+    }
+    if app_in(&exe, LISTEN_APPS, &[]) {
+        return Scene::Listen;
     }
     if MUSIC_APPS.contains(&exe.as_str()) {
         return Scene::Music;
@@ -546,6 +619,9 @@ pub fn classify(path: &str, title: &str) -> Scene {
             Scene::None
         };
     }
+    if app_in(&exe, BUILD_APPS, BUILD_APPS_EXACT) {
+        return Scene::Build;
+    }
     if app_in(&exe, DRAW_APPS, DRAW_APPS_EXACT) {
         return Scene::Draw;
     }
@@ -576,6 +652,14 @@ pub fn classify(path: &str, title: &str) -> Scene {
     }
     if app_in(&exe, NEWS_APPS, NEWS_APPS_EXACT) {
         return Scene::News;
+    }
+    if app_in(&exe, SPORTS_APPS, &[]) {
+        return Scene::Sports;
+    }
+    // the Weather app on Windows runs inside a host program, so its title
+    // is all there is to go on
+    if app_in(&exe, WEATHER_APPS, &[]) || title == "weather" {
+        return Scene::Weather;
     }
     // Java runs lots of things, but a window called Minecraft is a game
     if exe == "javaw" {
@@ -755,6 +839,16 @@ mod tests {
         assert_eq!(classify("C:\\x\\chrome.exe", "Home - BBC News - Google Chrome"), Scene::News);
         assert_eq!(classify("C:\\x\\chrome.exe", "Hacker News - Google Chrome"), Scene::News);
         assert_eq!(classify("/usr/bin/liferea", "Liferea"), Scene::News);
+        assert_eq!(classify("C:\\Program Files\\Blender Foundation\\Blender 4.2\\blender.exe", "Blender"), Scene::Build);
+        assert_eq!(classify("C:\\x\\Godot_v4.3-stable_win64.exe", "Godot Engine"), Scene::Build);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Tinkercad - Google Chrome"), Scene::Build);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Ep. 12 - The Show | Podcast on Spotify - Google Chrome"), Scene::Listen);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Spotify - Web Player - Google Chrome"), Scene::Music);
+        assert_eq!(classify("/Applications/Audible.app/Audible", "Audible"), Scene::Listen);
+        assert_eq!(classify("C:\\x\\msedge.exe", "Cairo, Egypt 10-Day Weather Forecast - Microsoft Edge"), Scene::Weather);
+        assert_eq!(classify("C:\\Windows\\System32\\ApplicationFrameHost.exe", "Weather"), Scene::Weather);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Liverpool vs Arsenal - Live - FotMob - Google Chrome"), Scene::Sports);
+        assert_eq!(classify("C:\\x\\chrome.exe", "BBC Sport - Football - Google Chrome"), Scene::Sports);
         // a cooking video is still a video
         assert_eq!(classify("C:\\x\\chrome.exe", "Pasta recipe - YouTube - Google Chrome"), Scene::Video);
     }

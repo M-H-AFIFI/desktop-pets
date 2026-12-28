@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use crate::activity::Tool;
+use crate::looks::{Look, Outfit, Pattern, SWATCHES};
 
 /// Which screen the pets live on, for people with more than one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -186,6 +187,15 @@ impl Behavior {
     }
 }
 
+/// What the pets dance along to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DanceTo {
+    /// Any sound at all.
+    Anything,
+    /// Only the apps ticked in Settings.
+    Picked,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
     /// Pets shown on the taskbar, in order.
@@ -209,6 +219,13 @@ pub struct Config {
     /// On or off for each of `Behavior::ALL`.
     pub behaviors: [bool; Behavior::ALL.len()],
     pub screen: Screen,
+    /// How each pet is dressed up, by id. Pets left as they were drawn
+    /// aren't in here.
+    pub looks: BTreeMap<String, Look>,
+    pub dance_to: DanceTo,
+    /// With `DanceTo::Picked`, the programs whose sound counts, by name
+    /// without `.exe`, in lower case.
+    pub dance_apps: Vec<String>,
 }
 
 /// Who works along with each tool until you choose.
@@ -245,6 +262,9 @@ impl Default for Config {
             sound_volume: 0,
             behaviors: Behavior::ALL.map(Behavior::default_on),
             screen: Screen::Main,
+            looks: BTreeMap::new(),
+            dance_to: DanceTo::Anything,
+            dance_apps: Vec::new(),
         }
     }
 }
@@ -255,6 +275,23 @@ fn parse_bool(v: &str) -> Option<bool> {
         "false" | "no" | "off" | "0" => Some(false),
         _ => None,
     }
+}
+
+/// A program's name as the settings keep it: `VLC.exe` is `vlc`.
+pub fn app_key(name: &str) -> String {
+    let a = name.trim().to_ascii_lowercase();
+    a.strip_suffix(".exe").unwrap_or(&a).to_string()
+}
+
+/// `spotify, VLC.exe ,, mpv` as `["spotify", "vlc", "mpv"]`.
+pub fn app_list(v: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for a in v.split(',').map(app_key) {
+        if !a.is_empty() && !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    out
 }
 
 /// Reads `key = value` lines. `#` and `;` start comments.
@@ -340,7 +377,51 @@ impl Config {
         if let Some(v) = map.get("screen").and_then(|v| Screen::from_key(v)) {
             c.screen = v;
         }
+        if let Some(v) = map.get("dance_to") {
+            c.dance_to = if v.eq_ignore_ascii_case("picked") { DanceTo::Picked } else { DanceTo::Anything };
+        }
+        if let Some(v) = map.get("dance_apps") {
+            c.dance_apps = app_list(v);
+        }
+        // name.mochi = Biscotti, coat.onyx = snow, outfit.rio = cap sky, ...
+        for (k, v) in &map {
+            let Some((part, id)) = k.split_once('.') else { continue };
+            if !known.contains(&id) {
+                continue;
+            }
+            let look = c.looks.entry(id.to_string()).or_default();
+            match part {
+                "name" => look.name = crate::looks::tidy_name(v),
+                "coat" => {
+                    let v = v.trim();
+                    look.coat = if v.eq_ignore_ascii_case("natural") { String::new() } else { v.to_string() };
+                }
+                "pattern" => look.pattern = Pattern::from_key(v).unwrap_or_default(),
+                "outfit" => {
+                    let mut parts = v.split_whitespace();
+                    look.outfit = parts.next().and_then(Outfit::from_key).unwrap_or_default();
+                    if let Some(i) = parts.next().and_then(|n| SWATCHES.iter().position(|(s, _)| s.eq_ignore_ascii_case(n))) {
+                        look.outfit_colour = i;
+                    }
+                }
+                "dances" => look.dances = parse_bool(v).unwrap_or(true),
+                _ => {}
+            }
+        }
+        c.looks.retain(|_, l| !l.is_plain());
         c
+    }
+
+    pub fn look(&self, id: &str) -> Look {
+        self.looks.get(id).cloned().unwrap_or_default()
+    }
+
+    pub fn set_look(&mut self, id: &str, look: Look) {
+        if look.is_plain() {
+            self.looks.remove(id);
+        } else {
+            self.looks.insert(id.to_string(), look);
+        }
     }
 
     /// How loud the pets' sounds play, 0 to 1; 0 when they're switched off.
@@ -373,8 +454,10 @@ impl Config {
              # pets               which pets are out, comma separated:\n\
              #                    mochi, ember, bolt, pip, biscuit, nori, moss,\n\
              #                    clover, bao, fig, pebble, bramble, sesame,\n\
-             #                    olive, lumi, puddle, lazlo, praline,\n\
-             #                    comet, squiggle, mallow\n\
+             #                    olive, lumi, kai, rio, gummy, toast, nimbus,\n\
+             #                    blip, pom, onyx, bizzy, puddle, lazlo, praline,\n\
+             #                    comet, squiggle, mallow, yuzu, taro, pickle,\n\
+             #                    fudge, sunny\n\
              # claude, codex, antigravity, opencode, hermes\n\
              #                    pet that works while that coding tool works (or none)\n\
              # size               {SIZE_MIN} to {SIZE_MAX}\n\
@@ -386,7 +469,16 @@ impl Config {
              # pet_sounds         true or false, little sounds when pets fall, cheer and so on\n\
              # sound_volume       quiet, medium or loud\n\
              # dance_to_music ... sleepy_at_night\n\
-             #                    true or false, the things pets do on their own\n\n\
+             #                    true or false, the things pets do on their own\n\
+             # dance_to           anything, or picked for only the apps in dance_apps\n\
+             # dance_apps         program names, comma separated, such as spotify, vlc\n\
+             # name.<pet>         a name of your own for that pet\n\
+             # coat.<pet>         natural, a coat of its own or one of these colours:\n\
+             #                    {}\n\
+             # pattern.<pet>      none, spots, stripes, patch or socks\n\
+             # outfit.<pet>       none, beanie, bow, party, crown, flower, cap,\n\
+             #                    tophat or glasses, then a colour\n\
+             # dances.<pet>       false keeps that pet out of the dancing\n\n\
              pets = {}\n\
              {}\
              size = {}\n\
@@ -398,7 +490,11 @@ impl Config {
              check_for_updates = {}\n\
              pet_sounds = {}\n\
              sound_volume = {}\n\
+             {}\
+             dance_to = {}\n\
+             dance_apps = {}\n\
              {}",
+            SWATCHES.iter().map(|(n, _)| n.to_ascii_lowercase()).collect::<Vec<_>>().join(", "),
             self.pets.join(", "),
             Tool::ALL.iter().map(|t| format!("{} = {}\n", t.key(), pet(&self.tool_pets[t.index()]))).collect::<String>(),
             self.size,
@@ -411,7 +507,34 @@ impl Config {
             self.sounds,
             VOLUMES[self.sound_volume.min(VOLUMES.len() - 1)].0,
             Behavior::ALL.iter().map(|a| format!("{} = {}\n", a.key(), self.does(*a))).collect::<String>(),
+            if self.dance_to == DanceTo::Picked { "picked" } else { "anything" },
+            self.dance_apps.join(", "),
+            self.looks_text(),
         )
+    }
+
+    fn looks_text(&self) -> String {
+        let mut out = String::new();
+        let plain = Look::default();
+        for (id, l) in &self.looks {
+            if !l.name.is_empty() {
+                out.push_str(&format!("name.{id} = {}\n", l.name));
+            }
+            if !l.coat.is_empty() {
+                out.push_str(&format!("coat.{id} = {}\n", l.coat.to_ascii_lowercase()));
+            }
+            if l.pattern != plain.pattern {
+                out.push_str(&format!("pattern.{id} = {}\n", l.pattern.key()));
+            }
+            if l.outfit != plain.outfit || l.outfit_colour != plain.outfit_colour {
+                let colour = SWATCHES[l.outfit_colour.min(SWATCHES.len() - 1)].0.to_ascii_lowercase();
+                out.push_str(&format!("outfit.{id} = {} {colour}\n", l.outfit.key()));
+            }
+            if !l.dances {
+                out.push_str(&format!("dances.{id} = false\n"));
+            }
+        }
+        out
     }
 }
 
@@ -511,6 +634,15 @@ mod tests {
             sound_volume: 2,
             behaviors: [true, true, false, true, false, true, false, false, true, false, true, false, true, false],
             screen: Screen::Number(1),
+            looks: BTreeMap::from([
+                (
+                    "pip".to_string(),
+                    Look { name: "Wisp".into(), coat: "lilac".into(), outfit: Outfit::Bow, outfit_colour: 9, ..Look::default() },
+                ),
+                ("mochi".to_string(), Look { pattern: Pattern::Socks, dances: false, ..Look::default() }),
+            ]),
+            dance_to: DanceTo::Picked,
+            dance_apps: vec!["spotify".into(), "vlc".into()],
         };
         assert_eq!(Config::parse(&c.to_text(), &KNOWN), c);
     }
@@ -529,6 +661,34 @@ mod tests {
         let c = Config::parse("dance_to_music = off\nwander = nope", &KNOWN);
         assert!(!c.does(Behavior::Dance));
         assert!(c.does(Behavior::Wander));
+    }
+
+    #[test]
+    fn looks_are_read_forgivingly() {
+        let c = Config::parse(
+            "name.mochi =   Mittens  \ncoat.mochi = Snow\noutfit.mochi = crown leaf\npattern.mochi = zigzag\n\
+             name.nobody = Ghost\ncoat.pip = natural\ndances.bolt = no\noutfit.pip = cape\n",
+            &KNOWN,
+        );
+        let m = c.look("mochi");
+        assert_eq!(m.name, "Mittens");
+        assert_eq!(m.coat, "Snow");
+        assert_eq!(m.outfit, Outfit::Crown);
+        assert_eq!(SWATCHES[m.outfit_colour].0, "Leaf");
+        assert_eq!(m.pattern, Pattern::None);
+        assert!(!c.look("bolt").dances);
+        // a coat put back to natural and an outfit nobody makes leave pip as drawn
+        assert!(c.look("pip").is_plain());
+        assert!(!c.looks.contains_key("pip"));
+        assert!(!c.looks.contains_key("nobody"));
+    }
+
+    #[test]
+    fn dance_apps_are_tidied() {
+        let c = Config::parse("dance_to = Picked\ndance_apps = Spotify.exe, vlc,, VLC , mpv\n", &KNOWN);
+        assert_eq!(c.dance_to, DanceTo::Picked);
+        assert_eq!(c.dance_apps, vec!["spotify", "vlc", "mpv"]);
+        assert_eq!(Config::parse("", &KNOWN).dance_to, DanceTo::Anything);
     }
 
     #[test]

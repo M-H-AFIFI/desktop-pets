@@ -59,6 +59,12 @@ impl TrayIcon {
         Some(made)
     }
 
+    /// A pet's picture changed, so the next update draws it afresh.
+    pub fn forget(&mut self) {
+        self.key = None;
+        self.bounds = None;
+    }
+
     /// Lets go of the icon on show. Call after the tray icon is removed.
     pub fn free(&mut self) {
         if !self.shown.is_null() {

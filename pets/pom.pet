@@ -10,6 +10,7 @@ shyness = 0
 hops = 0.3
 roll = 0.45
 squish = 0.9
+body = m d M
 
 color k 1f3b38
 color m 8fe6c8

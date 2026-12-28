@@ -8,6 +8,7 @@ sleepiness = 0.15
 curiosity = 0.4
 shyness = 0
 hops = 0
+body = m M
 
 color k 2f3448
 color m d2dbec
@@ -19,6 +20,8 @@ color B 3f7f99
 color a 7aa7ff
 color y ffd65c
 color r ff6b8a
+
+coat Gold m=ffd65c M=d9a72e
 
 @idle 650
 ....................
