@@ -6,9 +6,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-28
+
+Five new pets, dress up for every pet, sleepy sounds, and more say over when the pets dance.
+
 ### Added
 
-- Taskbar Companions can now be installed from the Microsoft Store. The Store copy updates through the Store, turns **Start with Windows** on and off through Windows' own startup list, and keeps the pets and settings from an earlier install.
+- Yuzu, a little fox spirit with a red collar and a bell. She lights a paper lantern once it's dark and carries it around until morning.
+- Taro, a round tanuki with a leaf on his head who drums on his belly when the music is good.
+- Pickle, a small green dinosaur in a knitted jumper. Now and then he plants his feet and has a go at a roar.
+- Fudge, a tiny brown bat in a stripy scarf. Fudge flies along above the taskbar and sleeps wrapped up in her own wings.
+- Sunny, a capybara with an orange on her head. Every so often she sits down in a little bath and steams happily.
+- Dress up. A new **Dress up** page in Settings, and a Dress up menu in the tray on Linux and macOS:
+  - **Name.** Click the name and type a new one. It's used everywhere the pet's name shows up.
+  - **Coat.** Twelve colours that work on any pet, and coats drawn for some of them: Onyx in snow white, timber or dusk, Rio in lime, sky or sunflower, Comet as a snow leopard, Mochi in smoke or snow, and a few more. Shading and outlines stay as they were.
+  - **Pattern.** Spots, stripes, a patch over one eye, or socks.
+  - **Wearing.** A beanie, bow, party hat, crown, flower, cap, top hat or a pair of glasses, in any of the twelve colours. It sits on the pet's head in every frame, so it bobs along when the pet walks and dances.
+  - Your changes show on the desktop as you pick them and are kept in `config.ini`, so they can be edited by hand too.
+- Pick what the pets dance to. Under **Settings → Activities**, choose **Only these apps** and tick the ones that should get them going, Spotify or your browser for example. Anything that has played sound shows up in the list. Each pet can also sit the dancing out from its Dress up page.
+- Comet's rolling dash. Comet crouches, winds up, curls into a ball and rolls across the taskbar at full speed with a trail behind, then pops back up out of breath. When bored, Comet taps a foot.
+- A backflip, as one of the tricks you get from a double-click.
+- Four more kinds of apps to join in with:
+  - **3D and building** (Blender, Unity, Unreal, Godot, Tinkercad, Onshape, SketchUp, Roblox Studio and more): a pet puts together a little cube and dings when it's done.
+  - **Podcasts and audiobooks** (Pocket Casts, Audible, Libro.fm, Storytel and anything with "podcast" in the title): a pet puts on headphones and nods along.
+  - **Weather** (the Weather app, AccuWeather, Windy, the Met Office and more): a pet opens an umbrella.
+  - **Sports scores** (ESPN, FotMob, SofaScore, OneFootball and more): a pet waves a little flag, cheers, gasps and claps along.
+- Sleepy sounds. A pet that's asleep breathes softly, snores once in a while when it's very tired, and sometimes dreams out loud with a little note.
+- Wolf sounds for Onyx: a happy yelp when saying hello, a small whine instead of a sigh and a growl when grumpy, on top of the howl at night.
+- New voices for the new pets: a fox's chirp, a low belly drum, a squeaky roar, a bat's quick clicks and a capybara's soft wheek. New sounds too, for the bath, the dash, panting after it and the roar.
+- Taskbar Companions can be installed from the Microsoft Store. The Store copy updates through the Store, turns **Start with Windows** on and off through Windows' own startup list, and keeps the pets and settings from an earlier install.
+
+### Changed
+
+- Blender moved from drawing to the new 3D and building group.
+- What's new shows the five new pets taking turns.
 
 ## [1.7.1] - 2026-12-17
 
@@ -234,7 +265,8 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.5.0...v1.6.0
