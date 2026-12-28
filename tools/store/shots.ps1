@@ -102,7 +102,12 @@ function Shot($name) {
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     try {
         $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-        $bmp.Save((Join-Path $OutDir "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+        # the Store wants 1366x768 or bigger; the bottom-left corner keeps
+        # the taskbar and leaves out the test-mode text on the right
+        $crop = New-Object System.Drawing.Rectangle 0, ($b.Height - 768), 1366, 768
+        $cut = $bmp.Clone($crop, $bmp.PixelFormat)
+        $cut.Save((Join-Path $OutDir "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+        $cut.Dispose()
         Write-Host "shot $name $($b.Width)x$($b.Height)"
     } catch { Write-Host "No screenshot ($name): $_" } finally { $g.Dispose(); $bmp.Dispose() }
 }
