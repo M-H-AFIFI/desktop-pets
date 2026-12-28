@@ -20,10 +20,12 @@ use super::dib::Dib;
 use super::theme::{self, colorref, Palette};
 use super::util::{self, wide};
 use crate::activity::Tool;
-use crate::config::{Behavior, Screen, Theme, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN};
+use crate::config::{Behavior, DanceTo, Screen, Theme, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN};
 use crate::hooks;
+use crate::looks::{self, Outfit, Pattern};
 use crate::raster::{mix, Canvas};
 use crate::rng::Rng;
+use crate::sprite::Sheet;
 
 const CLASS: &str = "DesktopPetsSettings";
 const REPO: &str = "https://github.com/M-H-AFIFI/desktop-pets";
@@ -42,6 +44,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
     Pets,
+    Looks,
     Coding,
     Activities,
     General,
@@ -50,12 +53,13 @@ pub(super) enum Tab {
     New,
 }
 
-const TABS: [Tab; 5] = [Tab::Pets, Tab::Coding, Tab::Activities, Tab::General, Tab::About];
+const TABS: [Tab; 6] = [Tab::Pets, Tab::Looks, Tab::Coding, Tab::Activities, Tab::General, Tab::About];
 
 impl Tab {
     fn name(self) -> &'static str {
         match self {
             Tab::Pets => "Pets",
+            Tab::Looks => "Dress up",
             Tab::Coding => "Coding buddies",
             Tab::Activities => "Activities",
             Tab::General => "General",
@@ -68,6 +72,7 @@ impl Tab {
     fn icon(self) -> &'static str {
         match self {
             Tab::Pets => "heart",
+            Tab::Looks => "flower",
             Tab::Coding => "notepad",
             Tab::Activities => "plane",
             Tab::General => "cup",
@@ -121,6 +126,20 @@ pub(super) enum Hit {
     /// the update popup's two buttons
     UpdateNow,
     Later,
+    LookPrev,
+    LookNext,
+    LookName,
+    /// a coat, by its place in `looks::coats`
+    LookCoat(usize),
+    LookPattern(Pattern),
+    LookOutfit(Outfit),
+    /// the colour of what it's wearing, by its place in `looks::SWATCHES`
+    LookColour(usize),
+    LookDances,
+    LookReset,
+    DanceTo(DanceTo),
+    /// an app in the dancing list, by its place in `dance_list`
+    DanceApp(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -186,6 +205,11 @@ pub struct Settings {
     t0: Instant,
     ticks: u32,
     rng: Rng,
+    /// the pet on the Dress up page, and its new name while you type it
+    dress: usize,
+    typing: Option<String>,
+    /// apps that have played sound, for the dancing list
+    heard: Vec<String>,
 }
 
 impl Settings {
@@ -297,6 +321,9 @@ pub fn open(a: &mut App) {
             t0: Instant::now(),
             ticks: 0,
             rng: Rng::new(seed),
+            dress: a.sheets.iter().position(|s| a.cfg.pets.contains(&s.id)).unwrap_or(0),
+            typing: None,
+            heard: Vec::new(),
         });
         // repaint a few times a second so the pets move
         SetTimer(hwnd, 1, 120, None);
@@ -471,14 +498,28 @@ impl Ui<'_> {
 
     /// A pet standing on a little stage tinted with its own colour. It's
     /// clipped to the stage so a jump or a wave never spills out of it.
-    fn stage(&mut self, sheet: &crate::sprite::Sheet, anim: &str, t: f32, (x, y, w, h): (f32, f32, f32, f32), tint: f32, alpha: f32) {
+    fn stage(&mut self, sheet: &crate::sprite::Sheet, anim: &str, t: f32, at: (f32, f32, f32, f32), tint: f32, alpha: f32) {
+        self.stage_at(sheet, anim, t, at, tint, alpha, 3.0);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn stage_at(
+        &mut self,
+        sheet: &crate::sprite::Sheet,
+        anim: &str,
+        t: f32,
+        (x, y, w, h): (f32, f32, f32, f32),
+        tint: f32,
+        alpha: f32,
+        scale: f32,
+    ) {
         let pal = self.pal;
         self.rrect(x, y, w, h, 11.0, mix(pal.surface, body_colour(sheet), tint));
         let k = self.k;
         let feet = y + h - 8.0;
-        self.c.ellipse((x + w / 2.0) * k, (feet - 1.0) * k, 18.0 * k, 2.5 * k, pal.shadow | 0x1400_0000);
+        self.c.ellipse((x + w / 2.0) * k, (feet - 1.0) * k, 6.0 * scale * k, 0.85 * scale * k, pal.shadow | 0x1400_0000);
         let f = frame(sheet.anim(anim), t);
-        let scale = (3.0 * k).round().max(1.0);
+        let scale = (scale * k).round().max(1.0);
         let left = ((x + w / 2.0) * k - f.w as f32 * scale / 2.0).round();
         let mut clip = [(x * k).ceil() as i32, (y * k).ceil() as i32, ((x + w) * k) as i32, ((y + h) * k) as i32];
         // and to the visible part of the page
@@ -541,8 +582,9 @@ fn draw(s: &mut Settings, a: &App) {
     let top = HEAD + 6.0 - s.scroll;
     let end = match s.tab {
         Tab::Pets => draw_pets(&mut ui, a, t, top, s.filter),
+        Tab::Looks => draw_looks(&mut ui, a, t, top, s.dress, s.typing.as_deref()),
         Tab::Coding => draw_coding(&mut ui, a, t, top, s.copied),
-        Tab::Activities => draw_activities(&mut ui, a, top),
+        Tab::Activities => draw_activities(&mut ui, a, top, &s.heard),
         Tab::General => draw_general(&mut ui, a, top),
         Tab::About => draw_about(&mut ui, a, t, top),
         Tab::New => draw_whats_new(&mut ui, a, t, top),
@@ -666,11 +708,12 @@ fn draw_heading(ui: &mut Ui, a: &App, tab: Tab, filter: Filter) {
             _ if out == 0 => "Nobody's out at the moment. Click a pet to bring it out.".into(),
             _ => format!("{out} of {total} out on your desktop. Click a pet to bring it out or send it home."),
         },
+        Tab::Looks => "A name of your own, another coat, a pattern or a hat. Your pets change as you pick.".into(),
         Tab::Coding => "Pick a pet for each coding tool. It works along at its laptop and cheers when the tool is done.".into(),
         Tab::Activities => "What your pets get up to. Changes apply to every pet straight away.".into(),
         Tab::General => "How Taskbar Companions looks, sounds and fits in with the rest of your desktop.".into(),
         Tab::About => "Who made this, and keeping it up to date.".into(),
-        Tab::New => "Smoother bouncing on every screen, and a lot more for your pets to do.".into(),
+        Tab::New => "Five new pets, and a way to dress up all of them.".into(),
     };
     let title = if tab == Tab::New { format!("What's new in {}", env!("CARGO_PKG_VERSION")) } else { tab.name().to_string() };
     let pills = if tab == Tab::Pets { 3.0 * 80.0 + 8.0 } else { 0.0 };
@@ -799,6 +842,171 @@ fn surprise_tile(ui: &mut Ui, a: &App, t: f32, (x, y, w, h): (f32, f32, f32, f32
     ui.center(x + 6.0, y + 118.0, w - 12.0, 18.0, "Pick one for me", Font::Small, pal.subtext);
 }
 
+/// What the big pet on the Dress up page shows off, a few seconds each.
+const SHOW_OFF: [&str; 4] = ["idle", "happy", "dance", "fidget"];
+
+fn coat_title(coat: &str) -> &str {
+    if coat.is_empty() {
+        "Its own colours"
+    } else {
+        coat
+    }
+}
+
+/// A little round colour button, ringed when it's the one picked.
+fn chip(ui: &mut Ui, (cx, cy, r): (f32, f32, f32), colour: u32, picked: bool, hit: Hit) {
+    let hover = ui.hit(cx - r - 3.0, cy - r - 3.0, 2.0 * r + 6.0, 2.0 * r + 6.0, hit);
+    let k = ui.k;
+    let pal = ui.pal;
+    if picked {
+        ui.c.circle(cx * k, cy * k, (r + 4.0) * k, pal.accent);
+        ui.c.circle(cx * k, cy * k, (r + 2.0) * k, pal.surface);
+    } else if hover {
+        ui.c.circle(cx * k, cy * k, (r + 3.0) * k, mix(pal.surface, pal.text, 0.15));
+        ui.c.circle(cx * k, cy * k, (r + 1.5) * k, pal.surface);
+    }
+    // a hairline keeps white and very pale colours from vanishing
+    ui.c.circle(cx * k, cy * k, r * k, mix(colour, 0xff00_0000, 0.18));
+    ui.c.circle(cx * k, cy * k, (r - 1.0) * k, colour);
+}
+
+fn draw_looks(ui: &mut Ui, a: &App, t: f32, top: f32, dress: usize, typing: Option<&str>) -> f32 {
+    let pal = ui.pal;
+    let i = dress.min(a.sheets.len() - 1);
+    let sheet = &a.sheets[i];
+    let plain = a.plain_sheet(i);
+    let look = a.cfg.look(&sheet.id);
+    let k = ui.k;
+
+    // the pet, big, with arrows to step through them all
+    let (lw, lh) = (230.0, 380.0);
+    ui.card(X, top, lw, lh);
+    ui.button(X + 14.0, top + 14.0, 36.0, "<", Hit::LookPrev, false);
+    ui.button(X + lw - 50.0, top + 14.0, 36.0, ">", Hit::LookNext, false);
+    ui.center(X + 52.0, top + 14.0, lw - 104.0, 32.0, &sheet.name, Font::Heading, pal.text);
+    let shows: Vec<&str> = SHOW_OFF.into_iter().filter(|n| sheet.has(n)).collect();
+    let anim = shows[(t / 3.2) as usize % shows.len()];
+    ui.stage_at(sheet, anim, t, (X + 14.0, top + 58.0, lw - 28.0, 224.0), 0.3, 1.0, 6.0);
+    let where_ = if a.cfg.pets.contains(&sheet.id) { "out on your desktop" } else { "at home" };
+    ui.center(X + 14.0, top + 290.0, lw - 28.0, 20.0, &format!("{} of {}, {where_}", i + 1, a.sheets.len()), Font::Small, pal.subtext);
+    ui.button(X + 14.0, top + lh - 52.0, lw - 28.0, "Back to how it was drawn", Hit::LookReset, false);
+
+    let rx = X + lw + 18.0;
+    let rw = CW - lw - 18.0;
+    let heading = |ui: &mut Ui, y: f32, title: &str, note: &str| {
+        ui.left(rx + 2.0, y, rw, 22.0, title, Font::Heading, pal.text);
+        ui.text(rx, y, rw - 2.0, 22.0, note, Font::Small, pal.subtext, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        y + 28.0
+    };
+
+    // name
+    let renamed = !looks::tidy_name(&look.name).is_empty();
+    let note = match (typing.is_some(), renamed) {
+        (true, _) => "Enter to keep it".to_string(),
+        (false, true) => format!("Was {}", plain.name),
+        (false, false) => "Click to rename".to_string(),
+    };
+    let mut y = heading(ui, top, "Name", &note);
+    let hover = ui.hit(rx, y, rw, 38.0, Hit::LookName);
+    ui.rrect(rx, y, rw, 38.0, 10.0, if hover && typing.is_none() { pal.surface_hover } else { pal.surface });
+    match typing {
+        Some(text) => {
+            ui.stroke(rx, y, rw, 38.0, 10.0, 2.0, pal.accent);
+            // a blinking bar after what you've typed
+            let caret = if (t * 1.8).fract() < 0.55 { "|" } else { "" };
+            ui.left(rx + 14.0, y, rw - 28.0, 38.0, &format!("{text}{caret}"), Font::Body, pal.text);
+        }
+        None => {
+            ui.stroke(rx, y, rw, 38.0, 10.0, 1.0, pal.border);
+            ui.left(rx + 14.0, y, rw - 28.0, 38.0, &sheet.name, Font::Body, pal.text);
+        }
+    }
+    y += 38.0 + 20.0;
+
+    // coat
+    let coats = looks::coats(plain);
+    let shown = match ui.hover {
+        Some(Hit::LookCoat(n)) if n < coats.len() => coat_title(&coats[n]).to_string(),
+        _ => coat_title(&look.coat).to_string(),
+    };
+    y = heading(ui, y, "Coat", &shown);
+    let (d, gap) = (28.0, 8.0);
+    let per_row = ((rw + gap) / (d + gap)).floor().max(1.0) as usize;
+    for (n, coat) in coats.iter().enumerate() {
+        let cx = rx + 4.0 + d / 2.0 + (n % per_row) as f32 * (d + gap);
+        let cy = y + 4.0 + d / 2.0 + (n / per_row) as f32 * (d + gap);
+        let picked = look.coat.eq_ignore_ascii_case(coat);
+        chip(ui, (cx, cy, d / 2.0), looks::coat_colour(plain, coat), picked, Hit::LookCoat(n));
+        if n == 0 {
+            // its own colours get a little dot, so they stand out from the swatches
+            ui.c.circle(cx * k, cy * k, 3.0 * k, 0xffff_ffff);
+        }
+    }
+    y += coats.len().div_ceil(per_row) as f32 * (d + gap) + 14.0;
+
+    // pattern
+    y = heading(ui, y, "Pattern", "");
+    let titles = Pattern::ALL.map(Pattern::title);
+    let sel = Pattern::ALL.iter().position(|&p| p == look.pattern).unwrap_or(0);
+    let seg = ((rw - 8.0) / Pattern::ALL.len() as f32).floor();
+    ui.segmented(rx, y, seg, &titles, sel, &Pattern::ALL.map(Hit::LookPattern), false);
+    y += 36.0 + 20.0;
+
+    // something to wear
+    let wearing = match ui.hover {
+        Some(Hit::LookOutfit(o)) => o.title(),
+        _ => look.outfit.title(),
+    };
+    y = heading(ui, y, "Wearing", wearing);
+    let n = Outfit::ALL.len() as f32;
+    let tg = 5.0;
+    let tw = ((rw - tg * (n - 1.0)) / n).floor();
+    let outfit_pal = looks::outfit_palette(a.outfits(), look.outfit_colour);
+    for (j, o) in Outfit::ALL.into_iter().enumerate() {
+        let tx = rx + j as f32 * (tw + tg);
+        let hover = ui.hit(tx, y, tw, tw, Hit::LookOutfit(o));
+        ui.rrect(tx, y, tw, tw, 9.0, if hover { pal.surface_hover } else { mix(pal.bg, pal.text, 0.03) });
+        if o == look.outfit {
+            ui.stroke(tx, y, tw, tw, 9.0, 2.0, pal.accent);
+        }
+        let (cx, cy) = (tx + tw / 2.0, y + tw / 2.0);
+        match o {
+            Outfit::None => ui.center(tx, y, tw, tw, "None", Font::Small, pal.subtext),
+            Outfit::Glasses => {
+                let rim = 0xff00_0000 | looks::SWATCHES[look.outfit_colour.min(looks::SWATCHES.len() - 1)].1;
+                for side in [-1.0, 1.0] {
+                    ui.c.circle((cx + side * 6.5) * k, cy * k, 5.5 * k, rim);
+                    ui.c.circle((cx + side * 6.5) * k, cy * k, 3.5 * k, 0xffff_ffff);
+                }
+                ui.c.fill_rect(((cx - 2.0) * k) as i32, ((cy - 1.0) * k) as i32, (4.0 * k) as i32, (1.5 * k).max(1.0) as i32, rim);
+            }
+            o => {
+                let f = &a.outfits().anim(o.key()).frames[0];
+                ui.sprite(f, &outfit_pal, cx, cy + f.h as f32, 2.0, 1.0);
+            }
+        }
+    }
+    y += tw + 20.0;
+
+    // and its colour
+    y = heading(ui, y, "Colour of what it wears", looks::SWATCHES[look.outfit_colour.min(looks::SWATCHES.len() - 1)].0);
+    let (d, gap) = (22.0, 8.0);
+    for (j, &(_, c)) in looks::SWATCHES.iter().enumerate() {
+        let cx = rx + 4.0 + d / 2.0 + j as f32 * (d + gap);
+        let c = 0xff00_0000 | c;
+        let c = if look.outfit == Outfit::None { mix(c, pal.surface, 0.55) } else { c };
+        chip(ui, (cx, y + 4.0 + d / 2.0, d / 2.0), c, j == look.outfit_colour, Hit::LookColour(j));
+    }
+    y += d + 8.0 + 20.0;
+
+    // dancing
+    ui.card(rx, y, rw, 58.0);
+    ui.left(rx + 18.0, y + 8.0, rw - 90.0, 22.0, "Dances to music", Font::Body, pal.text);
+    ui.left(rx + 18.0, y + 30.0, rw - 90.0, 20.0, "Off lets it sit the dancing out", Font::Small, pal.subtext);
+    ui.toggle(rx + rw - 58.0, y + 18.0, look.dances, Hit::LookDances);
+    (y + 58.0).max(top + lh)
+}
+
 fn draw_coding(ui: &mut Ui, a: &App, t: f32, top: f32, copied: Option<(Tool, Instant)>) -> f32 {
     let pal = ui.pal;
     let (x, w) = (X, CW);
@@ -870,10 +1078,78 @@ const WITH_YOU: [Behavior; 7] =
 const ON_THEIR_OWN: [Behavior; 7] =
     [Behavior::Wander, Behavior::Climb, Behavior::PlayAlone, Behavior::PlayTogether, Behavior::Greet, Behavior::Peek, Behavior::NightNaps];
 
-fn draw_activities(ui: &mut Ui, a: &App, top: f32) -> f32 {
+/// The apps on the dancing list: the ones you've ticked, then any others
+/// that have played sound.
+fn dance_list(a: &App, heard: &[String]) -> Vec<String> {
+    let mut list = a.cfg.dance_apps.clone();
+    list.extend(heard.iter().filter(|h| !a.cfg.dance_apps.contains(h)).cloned());
+    list
+}
+
+/// `spotify` as `Spotify`, with proper names for the usual suspects.
+fn app_title(app: &str) -> String {
+    let known = [
+        ("msedge", "Microsoft Edge"),
+        ("chrome", "Google Chrome"),
+        ("firefox", "Firefox"),
+        ("vlc", "VLC"),
+        ("wmplayer", "Windows Media Player"),
+        ("microsoft.media.player", "Media Player"),
+        ("applemusic", "Apple Music"),
+        ("itunes", "iTunes"),
+        ("foobar2000", "foobar2000"),
+        ("aimp", "AIMP"),
+        ("mpv", "mpv"),
+        ("obs64", "OBS Studio"),
+    ];
+    if let Some(&(_, t)) = known.iter().find(|(k, _)| *k == app) {
+        return t.to_string();
+    }
+    let mut c = app.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+fn draw_activities(ui: &mut Ui, a: &App, top: f32, heard: &[String]) -> f32 {
     let pal = ui.pal;
     let row = 62.0;
-    let mut y = top;
+    let mut y = ui.section(top, "Dancing");
+    let picked = a.cfg.dance_to == DanceTo::Picked;
+    let list = dance_list(a, heard);
+    let rows = if picked { 1 + list.len().max(1) } else { 1 };
+    let small = 48.0;
+    ui.card(X, y, CW, row + small * (rows - 1) as f32);
+    ui.row_text(y, row, "Dance along to", Some("Pick the apps whose sound gets them moving"), 300.0);
+    ui.segmented(
+        X + CW - 2.0 * 128.0 - 28.0,
+        y + 13.0,
+        128.0,
+        &["Any sound", "Only these apps"],
+        picked as usize,
+        &[Hit::DanceTo(DanceTo::Anything), Hit::DanceTo(DanceTo::Picked)],
+        false,
+    );
+    let mut ry = y + row;
+    if picked {
+        if list.is_empty() {
+            ui.divider(X + 20.0, ry, CW - 40.0);
+            ui.left(
+                X + 20.0,
+                ry,
+                CW - 40.0,
+                small,
+                "Nothing has played sound yet. Start some music and it shows up here.",
+                Font::Small,
+                pal.subtext,
+            );
+        }
+        for (n, app) in list.iter().enumerate() {
+            ui.divider(X + 20.0, ry, CW - 40.0);
+            ui.left(X + 20.0, ry, CW - 120.0, small, &app_title(app), Font::Body, pal.text);
+            ui.toggle(X + CW - 60.0, ry + 13.0, a.cfg.dance_apps.contains(app), Hit::DanceApp(n));
+            ry += small;
+        }
+    }
+    y = y + row + small * (rows - 1) as f32 + 22.0;
     for (title, group) in [("With you", &WITH_YOU[..]), ("On their own", &ON_THEIR_OWN[..])] {
         y = ui.section(y, title);
         ui.card(X, y, CW, row * group.len() as f32);
@@ -892,7 +1168,7 @@ fn draw_activities(ui: &mut Ui, a: &App, top: f32) -> f32 {
         y - 8.0,
         CW - 8.0,
         52.0,
-        "Dancing only looks at how loud your speakers are, like the volume meter does. Joining in stays off until you turn it on, and then only looks at the name and title of the app you're using. Nothing is recorded, saved or sent anywhere.",
+        "Dancing only looks at how loud your speakers are, or the apps you picked, like the volume mixer does. Joining in stays off until you turn it on, and then only looks at the name and title of the app you're using. Nothing is recorded, saved or sent anywhere.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
@@ -1000,26 +1276,28 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     let (x, w) = (X, CW);
     let mut y = top;
 
-    // the headline: the new name, with Mochi hopping about it
+    // the headline: the five new pets, taking turns to hop
     let ch = 132.0;
     ui.card(x, y, w, ch);
     let k = ui.k;
     let (mx, my) = (x + 100.0, y + ch / 2.0);
     ui.c.circle(mx * k, my * k, 54.0 * k, (0x2E << 24) | (pal.accent & 0xFFFFFF));
-    if let Some(sheet) = a.sheet_index("mochi").map(|i| &a.sheets[i]) {
+    let new_pets = ["yuzu", "taro", "pickle", "fudge", "sunny"];
+    let turn = new_pets[(t / 2.5) as usize % new_pets.len()];
+    if let Some(sheet) = a.sheet_index(turn).map(|i| &a.sheets[i]) {
         // the arc of a real hop, up and down a bit over once a second
         let p = (t * 1.6).fract();
         let lift = 4.0 * p * (1.0 - p) * 22.0;
         ui.sprite(frame(sheet.anim("idle"), t), &sheet.palette, mx, my + 34.0 - lift, 3.0, 1.0);
     }
     let tx = x + 204.0;
-    ui.left(tx, y + 20.0, w - 224.0, 24.0, "Desktop Pets is now Taskbar Companions", Font::Heading, pal.text);
+    ui.left(tx, y + 20.0, w - 224.0, 24.0, "Five new pets", Font::Heading, pal.text);
     ui.text(
         tx,
         y + 46.0,
         w - 228.0,
         64.0,
-        "Same pets, same settings, just a new name that matches the Microsoft Store. Your pets keep their happiness and nothing needs setting up again.",
+        "Yuzu the fox spirit, Taro the tanuki, Pickle the little dinosaur, Fudge the bat and Sunny the capybara. Find them on the Pets page.",
         Font::Small,
         pal.subtext,
         DT_LEFT | DT_WORDBREAK,
@@ -1027,11 +1305,11 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     y += ch + 16.0;
 
     let rows = [
-        ("sparkle", "Smooth on every screen", "Bounces look the same at 60, 120 or 240 Hz and use less power."),
-        ("drum", "More apps to join in with", "Music studios, video editors, calendars, maps, recipes and the news."),
-        ("gum", "Kites, yo-yos and bubble gum", "Three new things to do when they're playing on their own."),
-        ("star", "High fives", "Pets that meet sometimes jump up and clap paws."),
-        ("note", "New sounds", "A drum, a clapperboard, a rustling map, a simmering pot and more."),
+        ("flower", "Dress up", "A new name, another coat, spots or stripes, and a hat or glasses."),
+        ("trail", "Comet's rolling dash", "Comet curls up and rolls across the taskbar. Pets can backflip too."),
+        ("moon", "Sleepy sounds", "Soft breathing, the odd snore and a dream now and then. Onyx howls and whines."),
+        ("note", "Pick what they dance to", "Only Spotify, say, instead of every sound on your PC."),
+        ("cube", "More apps to join in with", "Blender and other 3D apps, podcasts and audiobooks, the weather and live scores."),
     ];
     let row = 60.0;
     ui.card(x, y, w, row * rows.len() as f32);
@@ -1048,7 +1326,7 @@ fn draw_whats_new(ui: &mut Ui, a: &App, t: f32, top: f32) -> f32 {
     }
     y += row * rows.len() as f32 + 18.0;
     ui.button(x + w - 120.0, y, 120.0, "Got it", Hit::GotIt, true);
-    ui.button(x + w - 120.0 - 12.0 - 190.0, y, 190.0, "Meet the coding buddies", Hit::Tab(Tab::Coding), false);
+    ui.button(x + w - 120.0 - 12.0 - 190.0, y, 190.0, "Dress someone up", Hit::Tab(Tab::Looks), false);
     y + 32.0
 }
 
@@ -1257,7 +1535,85 @@ fn act(a: &mut App, hit: Hit) {
             }
         }
         Hit::UpdateNow | Hit::Later => {}
+        Hit::LookPrev | Hit::LookNext => {
+            let n = a.sheets.len();
+            if let Some(s) = &mut a.settings {
+                s.dress = (s.dress + if hit == Hit::LookNext { 1 } else { n - 1 }) % n;
+            }
+        }
+        Hit::LookName => {
+            let name = a.settings.as_ref().map(|s| a.sheets[s.dress.min(a.sheets.len() - 1)].name.clone());
+            if let (Some(s), Some(name)) = (&mut a.settings, name) {
+                if s.typing.is_none() {
+                    s.typing = Some(name);
+                }
+            }
+        }
+        Hit::LookCoat(n) => change_look(a, |l, plain| l.coat = looks::coats(plain).get(n).cloned().unwrap_or_default()),
+        Hit::LookPattern(p) => change_look(a, |l, _| l.pattern = p),
+        Hit::LookOutfit(o) => change_look(a, |l, _| l.outfit = o),
+        Hit::LookColour(c) => change_look(a, |l, _| {
+            l.outfit_colour = c;
+            // picking a colour with nothing on puts the beanie on, so you see it
+            if l.outfit == Outfit::None {
+                l.outfit = Outfit::Beanie;
+            }
+        }),
+        Hit::LookDances => change_look(a, |l, _| l.dances = !l.dances),
+        Hit::LookReset => change_look(a, |l, _| {
+            *l = looks::Look { name: l.name.clone(), dances: l.dances, ..looks::Look::default() };
+        }),
+        Hit::DanceTo(d) => {
+            a.cfg.dance_to = d;
+            a.save_config();
+            if d == DanceTo::Picked {
+                refresh_heard(a);
+            }
+        }
+        Hit::DanceApp(n) => {
+            let list = a.settings.as_ref().map(|s| dance_list(a, &s.heard)).unwrap_or_default();
+            if let Some(app) = list.get(n) {
+                match a.cfg.dance_apps.iter().position(|x| x == app) {
+                    Some(at) => {
+                        a.cfg.dance_apps.remove(at);
+                    }
+                    None => a.cfg.dance_apps.push(app.clone()),
+                }
+                a.save_config();
+            }
+        }
     }
+    if let Hit::Tab(Tab::Activities) = hit {
+        refresh_heard(a);
+    }
+}
+
+fn refresh_heard(a: &mut App) {
+    let heard = a.heard_apps();
+    if let Some(s) = &mut a.settings {
+        s.heard = heard;
+    }
+}
+
+/// Changes how the pet on the Dress up page looks, and saves it.
+fn change_look(a: &mut App, f: impl FnOnce(&mut looks::Look, &Sheet)) {
+    let Some(i) = a.settings.as_ref().map(|s| s.dress.min(a.sheets.len() - 1)) else { return };
+    let id = a.sheets[i].id.clone();
+    let mut look = a.cfg.look(&id);
+    f(&mut look, a.plain_sheet(i));
+    a.set_look(&id, look);
+}
+
+/// Keeps the name being typed, if there is one.
+fn finish_typing(a: &mut App) {
+    let Some((i, typed)) = a.settings.as_mut().and_then(|s| s.typing.take().map(|t| (s.dress, t))) else { return };
+    let name = looks::tidy_name(&typed);
+    let i = i.min(a.sheets.len() - 1);
+    let keep = if name.is_empty() || name == a.plain_sheet(i).name { String::new() } else { name };
+    let id = a.sheets[i].id.clone();
+    let mut look = a.cfg.look(&id);
+    look.name = keep;
+    a.set_look(&id, look);
 }
 
 unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -1286,6 +1642,11 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         WM_TIMER => {
             let s = a.settings.as_mut().unwrap();
             s.ticks = s.ticks.wrapping_add(1);
+            // every few seconds, in case something new starts playing
+            if s.tab == Tab::Activities && a.cfg.dance_to == DanceTo::Picked && s.ticks % 40 == 0 {
+                refresh_heard(a);
+            }
+            let s = a.settings.as_mut().unwrap();
             // still pages only need the sidebar's focus countdown kept fresh
             if !s.tab.is_still() || s.copied.is_some() || s.ticks % 8 == 0 {
                 InvalidateRect(hwnd, null(), 0);
@@ -1335,6 +1696,10 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         WM_LBUTTONDOWN => {
             let s = a.settings.as_mut().unwrap();
             let h = hit_at(s, x, y);
+            if s.typing.is_some() && h != Some(Hit::LookName) {
+                finish_typing(a);
+            }
+            let s = a.settings.as_mut().unwrap();
             s.pressed = h;
             SetCapture(hwnd);
             if h == Some(Hit::Size) {
@@ -1360,6 +1725,35 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             if let Some(s) = &a.settings {
                 InvalidateRect(s.hwnd, null(), 0);
             }
+            0
+        }
+        WM_KEYDOWN if a.settings.as_ref().is_some_and(|s| s.typing.is_some()) => {
+            // the letters themselves arrive as WM_CHAR
+            if wp as u16 == VK_ESCAPE {
+                a.settings.as_mut().unwrap().typing = None;
+                InvalidateRect(hwnd, null(), 0);
+                return 0;
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+        WM_CHAR if a.settings.as_ref().is_some_and(|s| s.typing.is_some()) => {
+            match wp as u32 {
+                // Enter
+                13 => finish_typing(a),
+                // Backspace
+                8 => {
+                    a.settings.as_mut().unwrap().typing.as_mut().unwrap().pop();
+                }
+                c => {
+                    let text = a.settings.as_mut().unwrap().typing.as_mut().unwrap();
+                    if let Some(ch) = char::from_u32(c).filter(|ch| !ch.is_control()) {
+                        if text.chars().count() < looks::NAME_MAX {
+                            text.push(ch);
+                        }
+                    }
+                }
+            }
+            InvalidateRect(hwnd, null(), 0);
             0
         }
         WM_KEYDOWN => {
@@ -1395,6 +1789,7 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             0
         }
         WM_DESTROY => {
+            finish_typing(a);
             a.settings = None;
             0
         }

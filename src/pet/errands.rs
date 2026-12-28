@@ -420,6 +420,39 @@ impl Pet {
                 self.hop(0.5);
                 self.say(Sound::Giggle);
             }
+            // Yuzu's tail puffs up and sheds a few sparks of fox fire
+            Voice::Kyu => {
+                for i in 0..3 {
+                    let x = -dir * (3.0 + i as f32 * 3.0) * s;
+                    self.spawn(FxKind::Sparkle, x, -h * 0.3, -dir * 2.0 * s, (6.0 + i as f32 * 2.0) * s, 0.9);
+                }
+                self.squash(0.25);
+                self.say(Sound::Hello);
+            }
+            // Taro pats his belly, twice, and the leaf on his head jumps
+            Voice::Thrum => {
+                self.squash(-0.3);
+                self.spawn(FxKind::Note, dir * 5.0 * s, 2.0 * s, dir * 3.0 * s, 7.0 * s, 1.0);
+                self.say(Sound::Drum);
+            }
+            // Pickle tries a roar
+            Voice::Rawr => {
+                self.squash(0.35);
+                self.spawn(FxKind::Alert, 0.0, 2.0 * s, 0.0, 5.0 * s, 0.8);
+                self.say(Sound::Rawr);
+            }
+            // Fudge does a loop the loop
+            Voice::Click => {
+                self.hop(1.0);
+                self.spawn(FxKind::Sparkle, 0.0, 1.0 * s, 0.0, 6.0 * s, 0.9);
+                self.say(Sound::Whee);
+            }
+            // Sunny doesn't do much, and that's the point
+            Voice::Wheek => {
+                self.heart(s);
+                self.spawn(FxKind::Steam, dir * 4.0 * s, 1.0 * s, 0.0, 4.0 * s, 1.0);
+                self.say(Sound::Coo);
+            }
             Voice::Plain => {
                 self.spawn(FxKind::Star, 0.0, 3.0 * s, 0.0, 10.0 * s, 1.0);
                 self.say(Sound::Cheer);

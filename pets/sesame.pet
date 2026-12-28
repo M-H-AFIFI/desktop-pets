@@ -8,6 +8,7 @@ sleepiness = 0.5
 curiosity = 0.7
 shyness = 0.15
 hops = 0.15
+body = o d s m
 
 color k 15121c
 color o 2f2b40
@@ -23,6 +24,8 @@ color r e04a64
 color y ffd65c
 color h 8f98b3
 color l bff3ff
+
+coat Ginger o=e8873a d=c96a24 s=d47a30 m=f2b07a
 
 @idle 700
 ....................

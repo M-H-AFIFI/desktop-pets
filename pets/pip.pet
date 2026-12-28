@@ -9,6 +9,7 @@ curiosity = 0.1
 shyness = 0.9
 hops = 0
 float = true
+body = o O
 
 color k 4b3a63
 color o f6f1ff

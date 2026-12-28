@@ -243,7 +243,7 @@ impl Pet {
     }
 
     pub(super) fn do_trick(&mut self, s: f32) {
-        self.trick = (self.rng.f() * 4.0) as u8 % 4;
+        self.trick = (self.rng.f() * 5.0) as u8 % 5;
         self.say(Sound::Whee);
         self.happiness = (self.happiness + 4.0).min(100.0);
         self.fx.retain(|f| f.kind != FxKind::Z);
@@ -253,8 +253,14 @@ impl Pet {
             0 => self.hop(1.1),
             1 => self.hop(1.6),
             2 => self.heart(s),
+            4 => self.hop(1.5),
             _ => self.squash(0.3),
         }
+    }
+
+    /// In the air in the middle of a backflip.
+    pub(super) fn flipping(&self) -> bool {
+        self.state == State::Trick && self.trick == 4 && self.y > 0.0
     }
 
     pub(super) fn trick_step(&mut self, w: &World, dt: f32) {
@@ -292,6 +298,20 @@ impl Pet {
                         self.spawn(FxKind::Star, vx * 0.1, 2.0 * s, vx, vy, 0.9);
                     }
                 } else if landed {
+                    self.squash(0.35);
+                    self.set(State::Happy, 0.8);
+                }
+            }
+            // a backflip: once round, timed to land the right way up
+            4 => {
+                if self.y > 0.0 {
+                    let back = if self.facing_right { -1.0 } else { 1.0 };
+                    let flight = 2.0 * HOP * 1.5 / GRAVITY;
+                    self.roll_angle =
+                        (self.roll_angle + back * dt * std::f32::consts::TAU / flight).clamp(-std::f32::consts::TAU, std::f32::consts::TAU);
+                } else if landed {
+                    self.roll_angle = 0.0;
+                    self.spawn(FxKind::Star, 0.0, 3.0 * s, 0.0, 8.0 * s, 0.9);
                     self.squash(0.35);
                     self.set(State::Happy, 0.8);
                 }
@@ -469,6 +489,7 @@ impl Pet {
         match (pick * 14.0) as u8 {
             0 => self.start_juggle(s),
             1 => self.start_butterfly(),
+            2 if lively && self.traits.dash => self.start_dash(w),
             2 if lively => {
                 let len = self.rng.range(3.0, 5.0);
                 self.set(State::Zoomies, len);

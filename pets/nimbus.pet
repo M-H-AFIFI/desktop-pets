@@ -8,6 +8,7 @@ sleepiness = 0.55
 curiosity = 0.6
 shyness = 0.3
 hops = 0.1
+body = c C
 
 color k 3a3f5c
 color c e4e7f5

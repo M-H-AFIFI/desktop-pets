@@ -105,6 +105,24 @@ pub enum Sound {
     Flutter,
     /// Two paws meeting in a high five.
     Clap,
+    /// Breathing slowly while asleep.
+    Breathe,
+    /// Mumbling in its sleep.
+    Dream,
+    /// A wolf's short, happy "awoo".
+    Yelp,
+    /// A wolf whining when it's been left alone.
+    Whine,
+    /// Out of breath after a run.
+    Pant,
+    /// A wolf's play growl.
+    Growl,
+    /// Winding up before a dash.
+    Rev,
+    /// Climbing into a warm bath.
+    Splash,
+    /// A big roar that comes out small.
+    Rawr,
 }
 
 /// Each pet's own way of talking. It changes the sound of the "voice" parts
@@ -174,6 +192,16 @@ pub enum Voice {
     Gloop,
     /// A bright, bubbly little giggle.
     Giggle,
+    /// A fox kit's chirpy "kyu", up at the end.
+    Kyu,
+    /// A low, round hum from somewhere in a big belly.
+    Thrum,
+    /// A small dinosaur doing its best.
+    Rawr,
+    /// Quick, high clicks.
+    Click,
+    /// A soft whistle that wobbles.
+    Wheek,
 }
 
 #[derive(Clone, Copy)]
@@ -205,7 +233,7 @@ struct Shape {
 }
 
 impl Voice {
-    pub const ALL: [Voice; 31] = [
+    pub const ALL: [Voice; 36] = [
         Voice::Plain,
         Voice::Purr,
         Voice::Meow,
@@ -237,6 +265,11 @@ impl Voice {
         Voice::Zoom,
         Voice::Gloop,
         Voice::Giggle,
+        Voice::Kyu,
+        Voice::Thrum,
+        Voice::Rawr,
+        Voice::Click,
+        Voice::Wheek,
     ];
 
     /// The name used in pet files, as in `voice purr`.
@@ -273,6 +306,11 @@ impl Voice {
             Voice::Zoom => "zoom",
             Voice::Gloop => "gloop",
             Voice::Giggle => "giggle",
+            Voice::Kyu => "kyu",
+            Voice::Thrum => "thrum",
+            Voice::Rawr => "rawr",
+            Voice::Click => "click",
+            Voice::Wheek => "wheek",
         }
     }
 
@@ -314,13 +352,18 @@ impl Voice {
             Voice::Zoom => Shape { pitch: 1.2, timbre: Timbre::Saw, breath: (0.12, 0.3), bend: -0.6, ..base },
             Voice::Gloop => Shape { pitch: 0.78, timbre: Timbre::Sine, vib: (9.0, 0.06), breath: (0.06, 0.8), bend: 0.45, ..base },
             Voice::Giggle => Shape { pitch: 1.4, timbre: Timbre::Sine, trem: (15.0, 0.4), vib: (6.0, 0.02), bend: 0.2, ..base },
+            Voice::Kyu => Shape { pitch: 1.35, timbre: Timbre::Reed, vib: (8.0, 0.03), breath: (0.05, 0.6), bend: -0.4, ..base },
+            Voice::Thrum => Shape { pitch: 0.66, timbre: Timbre::Hollow, trem: (7.0, 0.35), breath: (0.05, 0.85), bend: 0.1, ..base },
+            Voice::Rawr => Shape { pitch: 0.95, timbre: Timbre::Saw, trem: (22.0, 0.3), breath: (0.14, 0.45), bend: -0.3, ..base },
+            Voice::Click => Shape { pitch: 1.8, timbre: Timbre::Square, trem: (55.0, 0.75), bend: 0.1, ..base },
+            Voice::Wheek => Shape { pitch: 1.2, timbre: Timbre::Sine, vib: (13.0, 0.05), breath: (0.03, 0.9), bend: -0.2, ..base },
         }
     }
 }
 
 impl Sound {
     #[cfg(test)]
-    pub const ALL: [Sound; 48] = [
+    pub const ALL: [Sound; 57] = [
         Sound::Boop,
         Sound::Wake,
         Sound::Pickup,
@@ -369,6 +412,15 @@ impl Sound {
         Sound::Zip,
         Sound::Flutter,
         Sound::Clap,
+        Sound::Breathe,
+        Sound::Dream,
+        Sound::Yelp,
+        Sound::Whine,
+        Sound::Pant,
+        Sound::Growl,
+        Sound::Rev,
+        Sound::Splash,
+        Sound::Rawr,
     ];
 
     /// When two sounds want to play at once, the bigger moment wins.
@@ -376,6 +428,9 @@ impl Sound {
         match self {
             Sound::Boop | Sound::Tap | Sound::Coo | Sound::Page | Sound::Snore | Sound::Drip | Sound::Scribble | Sound::Sip => 1,
             Sound::Tick | Sound::Rustle | Sound::Simmer | Sound::Zip | Sound::Flutter => 1,
+            Sound::Breathe | Sound::Dream | Sound::Pant => 1,
+            Sound::Whine | Sound::Growl | Sound::Rev | Sound::Splash => 2,
+            Sound::Yelp | Sound::Rawr => 3,
             Sound::Shutter | Sound::Idea | Sound::Drum | Sound::Clack => 2,
             Sound::Hello | Sound::Wake | Sound::Boing | Sound::Pop | Sound::Yawn => 2,
             Sound::Hum | Sound::Sigh | Sound::Hiccup | Sound::Gasp | Sound::Squish | Sound::Kick | Sound::Swoosh => 2,
@@ -642,6 +697,58 @@ impl Sound {
                 s.noise(0.0, 0.05, 0.42, 0.2);
                 s.tone(0.0, 0.05, 520.0, 300.0, 0.2, Wave::Sine);
                 s.tone(0.09, 0.14, 880.0 * p, 1320.0 * p, 0.32, Wave::Soft);
+            }
+            Sound::Breathe => {
+                // in, and a longer, softer out
+                s.noise(0.0, 0.3, 0.16, 0.95);
+                s.noise(0.34, 0.46, 0.14, 0.96);
+                s.tone(0.36, 0.4, 300.0 * p, 240.0 * p, 0.1, Wave::Soft);
+            }
+            Sound::Dream => {
+                // three sleepy syllables that don't make any sense
+                for (i, (a, b)) in [(520.0, 600.0), (600.0, 470.0), (480.0, 420.0)].into_iter().enumerate() {
+                    s.vibrato_wave(i as f32 * 0.17, 0.15, a * p, b * p, 0.12, 6.0, 0.02, Wave::Soft);
+                }
+            }
+            Sound::Yelp => {
+                s.tone(0.0, 0.07, 700.0 * p, 900.0 * p, 0.3, Wave::Soft);
+                s.vibrato_wave(0.08, 0.36, 760.0 * p, 980.0 * p, 0.3, 6.0, 0.02, Wave::Soft);
+                s.vibrato_wave(0.42, 0.22, 980.0 * p, 700.0 * p, 0.2, 6.0, 0.02, Wave::Soft);
+            }
+            Sound::Whine => {
+                s.vibrato_wave(0.0, 0.55, 1100.0 * p, 760.0 * p, 0.22, 9.0, 0.04, Wave::Soft);
+                s.noise(0.0, 0.5, 0.04, 0.95);
+            }
+            Sound::Pant => {
+                for i in 0..4 {
+                    let at = i as f32 * 0.15;
+                    s.noise(at, 0.09, 0.2, 0.5);
+                    s.tone(at, 0.08, 520.0 * p, 440.0 * p, 0.06, Wave::Soft);
+                }
+            }
+            Sound::Growl => {
+                // more of a purr with an attitude, then a little "rf"
+                s.vibrato(0.0, 0.42, 110.0, 120.0, 0.28, 32.0, 0.18);
+                s.noise(0.0, 0.42, 0.1, 0.9);
+                s.tone(0.46, 0.08, 620.0 * p, 520.0 * p, 0.3, Wave::Soft);
+            }
+            Sound::Rev => {
+                s.vibrato(0.0, 0.6, 180.0, 720.0, 0.2, 40.0, 0.08);
+                s.noise(0.0, 0.6, 0.06, 0.7);
+            }
+            Sound::Splash => {
+                s.noise(0.0, 0.18, 0.4, 0.55);
+                for (i, f) in [900.0, 1250.0, 1050.0, 1400.0].into_iter().enumerate() {
+                    let at = 0.12 + i as f32 * 0.09;
+                    s.tone(at, 0.06, f * 0.6, f, 0.16, Wave::Sine);
+                }
+                // and a happy sigh
+                s.vibrato_wave(0.5, 0.3, 560.0 * p, 420.0 * p, 0.16, 4.0, 0.01, Wave::Soft);
+            }
+            Sound::Rawr => {
+                s.vibrato_wave(0.0, 0.18, 300.0 * p, 520.0 * p, 0.34, 20.0, 0.06, Wave::Soft);
+                s.vibrato_wave(0.16, 0.34, 520.0 * p, 380.0 * p, 0.32, 24.0, 0.08, Wave::Soft);
+                s.noise(0.0, 0.48, 0.08, 0.7);
             }
         }
         s.finish()
