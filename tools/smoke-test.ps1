@@ -34,7 +34,14 @@ function Shot($name) {
 
 function Sample($label) {
     $p = Get-Process -Id $script:proc.Id -ErrorAction SilentlyContinue
-    if (-not $p -or $p.HasExited) { throw "desktop-pets exited during: $label" }
+    if (-not $p -or $p.HasExited) {
+        # a panic leaves its message here; Windows logs anything else
+        $crash = Join-Path $env:APPDATA "desktop-pets\crash.txt"
+        if (Test-Path $crash) { Get-Content $crash | Write-Host }
+        Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000 } -MaxEvents 3 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -like "*desktop-pets*" } | ForEach-Object { Write-Host $_.Message }
+        throw "desktop-pets exited during: $label"
+    }
     $p.Refresh()
     [pscustomobject]@{
         When       = $label
