@@ -25,6 +25,9 @@ public static class U {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(int f, int dx, int dy, int d, IntPtr e);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
 }
 "@
 $script:failed = @()
@@ -95,7 +98,27 @@ Click ($rx + 4 + 71 + 35) 348;      Check "pattern: Spots" "pattern\.onyx = spot
 Click ($rx + 2 * 41 + 18) 432;      Check "wearing: Bow" "outfit\.onyx = bow"
 Click ($rx + 4 + 11 + 9 * 30) 513;  Check "bow colour: Sky" "outfit\.onyx = bow sky"
 Shot "04-dressed"
+# read the colours across the switch, to see where it is drawn
+function Row($y, $x0, $x1) {
+    $h = Settings; $o = New-Object U+POINT; [U]::ClientToScreen($h, [ref]$o) | Out-Null
+    $bmp = New-Object System.Drawing.Bitmap 1, 1; $g = [System.Drawing.Graphics]::FromImage($bmp); $line = @()
+    for ($x = $x0; $x -le $x1; $x += 4) {
+        $g.CopyFromScreen($o.X + $x, $o.Y + $y, 0, 0, (New-Object System.Drawing.Size 1, 1))
+        $c = $bmp.GetPixel(0, 0); $line += ("{0:x2}{1:x2}{2:x2}" -f $c.R, $c.G, $c.B)
+    }
+    $g.Dispose(); $bmp.Dispose(); Write-Host "row $y from $x0 : $($line -join ' ')"
+}
+$r = New-Object U+RECT; [U]::GetClientRect((Settings), [ref]$r) | Out-Null
+Write-Host "client $($r.R) x $($r.B)"
+foreach ($yy in 540, 552, 566, 577, 588, 600, 612) { Row $yy 760 868 }
 Click 826 577;                      Check "sits the dancing out" "dances\.onyx = false"
+foreach ($yy in 566, 577, 588) { Row $yy 760 868 }
+if (-not ((Get-Content (Join-Path $env:APPDATA "desktop-pets\config.ini") -Raw) -match "dances\.onyx")) {
+    $l = [IntPtr](577 -shl 16 -bor 826)
+    [U]::PostMessage((Settings), 0x201, [IntPtr]1, $l) | Out-Null; Start-Sleep -Milliseconds 80
+    [U]::PostMessage((Settings), 0x202, [IntPtr]0, $l) | Out-Null; Start-Sleep -Milliseconds 900
+    Check "sits the dancing out, posted click" "dances\.onyx = false"
+}
 Click ($rx + 180) 149; Start-Sleep -Milliseconds 300
 $sh.SendKeys("{BACKSPACE 8}"); Start-Sleep -Milliseconds 300
 $sh.SendKeys("Shadow"); Start-Sleep -Milliseconds 500; Shot "05-typing"
