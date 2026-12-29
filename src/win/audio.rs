@@ -1,7 +1,8 @@
 //! Reads how loud the speakers are right now, through the same meters that
 //! the volume mixer shows: one for the speakers as a whole and one for each
-//! app playing sound. Nothing is recorded and no sound is captured: a meter
-//! only reports one number, the current peak level.
+//! app playing sound. A meter only reports one number, the current peak
+//! level, which is enough to tell that something is playing. Finding the
+//! beat in it is up to `listen.rs`.
 
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
@@ -51,12 +52,12 @@ type GetAtFn = unsafe extern "system" fn(*mut c_void, i32, *mut *mut c_void) -> 
 
 /// One COM interface we hold a reference to. It is never null, and the
 /// reference is released when it's dropped.
-struct Com(NonNull<c_void>);
+pub(super) struct Com(NonNull<c_void>);
 
 impl Com {
     /// Calls `make` with a place for an interface pointer, and keeps the
     /// pointer only when the call succeeded and filled it in.
-    unsafe fn make(make: impl FnOnce(*mut *mut c_void) -> i32) -> Option<Com> {
+    pub(super) unsafe fn make(make: impl FnOnce(*mut *mut c_void) -> i32) -> Option<Com> {
         let mut out = MaybeUninit::<*mut c_void>::uninit();
         if make(out.as_mut_ptr()) < 0 {
             return None;
@@ -64,7 +65,7 @@ impl Com {
         NonNull::new(out.assume_init()).map(Com)
     }
 
-    fn ptr(&self) -> *mut c_void {
+    pub(super) fn ptr(&self) -> *mut c_void {
         self.0.as_ptr()
     }
 
@@ -81,7 +82,7 @@ impl Com {
     }
 
     /// The function in slot `i` of the interface's function table.
-    unsafe fn method(&self, i: usize) -> *const c_void {
+    pub(super) unsafe fn method(&self, i: usize) -> *const c_void {
         let table = *self.0.cast::<*const *const c_void>().as_ptr();
         *table.add(i)
     }
@@ -235,13 +236,22 @@ fn program_name(path: &str) -> String {
 /// playing sound if Windows hands it over. Needs COM started on this
 /// thread. Gives None when there's no output device.
 unsafe fn open() -> Option<(Com, Option<Com>)> {
+    let device = speakers()?;
+    let meter = activate(&device, &IID_METER)?;
+    Some((meter, activate(&device, &IID_SESSIONS)))
+}
+
+/// The default speakers.
+pub(super) unsafe fn speakers() -> Option<Com> {
     let enumerator = Com::make(|out| CoCreateInstance(&CLSID_ENUMERATOR, null_mut(), CLSCTX_ALL, &IID_ENUMERATOR, out.cast()))?;
     let get: EndpointFn = std::mem::transmute(enumerator.method(DEFAULT_ENDPOINT));
-    let device = Com::make(|out| get(enumerator.ptr(), RENDER, CONSOLE, out))?;
-    let activate: ActivateFn = std::mem::transmute(device.method(ACTIVATE));
-    let meter = Com::make(|out| activate(device.ptr(), &IID_METER, CLSCTX_ALL, null_mut(), out))?;
-    let sessions = Com::make(|out| activate(device.ptr(), &IID_SESSIONS, CLSCTX_ALL, null_mut(), out));
-    Some((meter, sessions))
+    Com::make(|out| get(enumerator.ptr(), RENDER, CONSOLE, out))
+}
+
+/// One of the services a device offers.
+pub(super) unsafe fn activate(device: &Com, iid: &GUID) -> Option<Com> {
+    let f: ActivateFn = std::mem::transmute(device.method(ACTIVATE));
+    Com::make(|out| f(device.ptr(), iid, CLSCTX_ALL, null_mut(), out))
 }
 
 #[cfg(test)]
