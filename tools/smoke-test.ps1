@@ -50,13 +50,25 @@ function Sample($label) {
     }
 }
 
-# a clean config, so the numbers are for the default two pets
 $data = Join-Path $env:APPDATA "desktop-pets"
 if (Test-Path $data) { Remove-Item -Recurse -Force $data }
 
 $version = (& cmd /c "`"$Exe`" --version 2>&1 | more")
 Write-Host "Version: $version"
 
+# the very first start, with nothing on the PC yet
+$script:proc = Start-Process -FilePath $Exe -PassThru
+Start-Sleep -Seconds 8
+$null = Sample "The first start"
+Shot "first-run"
+Stop-Process -Id $script:proc.Id
+Start-Sleep -Seconds 1
+
+# and any start after that, with the usual two pets. This is what gets measured
+New-Item -ItemType Directory -Force -Path $data | Out-Null
+"pets = mochi, bolt" | Set-Content (Join-Path $data "config.ini")
+$seen = [regex]::Match("$version", "\d+\.\d+\.\d+").Value
+"seen_version = $seen" | Set-Content (Join-Path $data "state.ini")
 $script:proc = Start-Process -FilePath $Exe -PassThru
 Start-Sleep -Seconds 20
 $rows = @()
@@ -91,13 +103,13 @@ Start-Sleep -Seconds 3
 $rows += Sample "Settings window open"
 Shot "settings"
 
-# Tab walks through the other pages, one picture each
+# Ctrl+Tab goes to the next page, one picture each
 if ($Screenshots) {
     $sh = New-Object -ComObject WScript.Shell
-    foreach ($page in "coding", "activities", "general", "about") {
+    foreach ($page in "dress-up", "diary", "habits", "sound", "around", "coding", "seasons", "general", "news", "about") {
         $null = $sh.AppActivate("Taskbar Companions")
         Start-Sleep -Milliseconds 400
-        $sh.SendKeys("{TAB}")
+        $sh.SendKeys("^{TAB}")
         Start-Sleep -Seconds 2
         Shot "settings-$page"
     }

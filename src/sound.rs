@@ -1,8 +1,18 @@
-//! The pets' little sounds. Every one of them is made right here from sine
-//! waves and a bit of noise, so there are no sound files to ship and nothing
-//! borrowed from anywhere else. The result is a ready-to-play WAV in memory.
+//! The pets' little sounds. Every one of them is made right here: small
+//! voices that open and close like a mouth, plucked notes, pats and puffs
+//! of air. So there are no sound files to ship and nothing borrowed from
+//! anywhere else. The result is a ready-to-play WAV in memory.
+//!
+//! They play next to someone who's working, so they're kept soft: nothing
+//! starts sharply, nothing is shrill, no pet is louder than another, and
+//! [`Manners`] keeps a busy taskbar from chattering.
 
-use crate::rng::Rng;
+mod synth;
+mod voice;
+
+pub use voice::{Mood, Voice};
+
+use synth::Synth;
 
 /// Samples per second. Plenty for squeaks and boings, and small.
 pub const RATE: u32 = 22_050;
@@ -125,244 +135,7 @@ pub enum Sound {
     Rawr,
 }
 
-/// Each pet's own way of talking. It changes the sound of the "voice" parts
-/// of every sound (boops, hellos, giggles), not the thuds and bells.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Voice {
-    /// The soft little voice every pet had before they got their own.
-    #[default]
-    Plain,
-    /// A rumbly purr.
-    Purr,
-    /// A "mew" that rises into the note.
-    Meow,
-    /// A bright yip that drops at the end.
-    Yip,
-    /// Beeps and boops.
-    Robot,
-    /// A snuffly, sniffly voice.
-    Snuffle,
-    /// A clean little squeak.
-    Squeak,
-    /// Crackly, like sparks.
-    Crackle,
-    /// A quick chattering trill.
-    Chitter,
-    /// A short, low "hai!".
-    Gruff,
-    /// Bubbly bloops that rise.
-    Bloop,
-    /// A ribbity croak.
-    Croak,
-    /// A reedy honk.
-    Honk,
-    /// A round, breathy hoot.
-    Hoot,
-    /// A tiny, very high peep.
-    Peep,
-    /// An airy, wobbly "ooo".
-    Ghost,
-    /// A low, mumbly voice.
-    Mumble,
-    /// A loud, raspy parrot squawk that jumps up.
-    Squawk,
-    /// A jiggly, jelly wobble.
-    Wobble,
-    /// A crunchy, crumbly little voice.
-    Crunch,
-    /// A soft, windy whoosh that sinks.
-    Whoosh,
-    /// A wavy, spacey warble that slides up into the note.
-    Warble,
-    /// A round, airy "pwuh" that pops up into the note.
-    Puff,
-    /// A low, breathy voice that swoops up into the note like a little howl.
-    Howl,
-    /// A fast, fuzzy little buzz, like wings going very quickly.
-    Buzz,
-    /// A rubber-duck quack, a little squeezy.
-    Quack,
-    /// A slow, low, sleepy drawl.
-    Drawl,
-    /// A bright little clink, like a spoon on a teacup.
-    Chime,
-    /// A quick zip that shoots up into the note.
-    Zoom,
-    /// A wet, wiggly gloop from somewhere under the sea.
-    Gloop,
-    /// A bright, bubbly little giggle.
-    Giggle,
-    /// A fox kit's chirpy "kyu", up at the end.
-    Kyu,
-    /// A low, round hum from somewhere in a big belly.
-    Thrum,
-    /// A small dinosaur doing its best.
-    Rawr,
-    /// Quick, high clicks.
-    Click,
-    /// A soft whistle that wobbles.
-    Wheek,
-}
-
-#[derive(Clone, Copy)]
-enum Timbre {
-    Soft,
-    Sine,
-    /// Odd harmonics: hollow and buzzy, like an old game.
-    Square,
-    /// Every harmonic: bright and rough.
-    Saw,
-    /// A strong second and third harmonic, like a reed.
-    Reed,
-    /// A pure tone with a quiet third: round and woody.
-    Hollow,
-}
-
-/// How a voice changes a tone.
-struct Shape {
-    pitch: f32,
-    timbre: Timbre,
-    /// Wobbles in loudness: rate per second and depth 0 to 1.
-    trem: (f32, f32),
-    /// Extra wobble in pitch: rate per second and depth as a fraction.
-    vib: (f32, f32),
-    /// Breath mixed in, and how dull it is (near 1 is duller).
-    breath: (f32, f32),
-    /// Starts this much above (or below, if negative) the note and slides in.
-    bend: f32,
-}
-
-impl Voice {
-    pub const ALL: [Voice; 36] = [
-        Voice::Plain,
-        Voice::Purr,
-        Voice::Meow,
-        Voice::Yip,
-        Voice::Robot,
-        Voice::Snuffle,
-        Voice::Squeak,
-        Voice::Crackle,
-        Voice::Chitter,
-        Voice::Gruff,
-        Voice::Bloop,
-        Voice::Croak,
-        Voice::Honk,
-        Voice::Hoot,
-        Voice::Peep,
-        Voice::Ghost,
-        Voice::Mumble,
-        Voice::Squawk,
-        Voice::Wobble,
-        Voice::Crunch,
-        Voice::Whoosh,
-        Voice::Warble,
-        Voice::Puff,
-        Voice::Howl,
-        Voice::Buzz,
-        Voice::Quack,
-        Voice::Drawl,
-        Voice::Chime,
-        Voice::Zoom,
-        Voice::Gloop,
-        Voice::Giggle,
-        Voice::Kyu,
-        Voice::Thrum,
-        Voice::Rawr,
-        Voice::Click,
-        Voice::Wheek,
-    ];
-
-    /// The name used in pet files, as in `voice purr`.
-    pub fn key(self) -> &'static str {
-        match self {
-            Voice::Plain => "plain",
-            Voice::Purr => "purr",
-            Voice::Meow => "meow",
-            Voice::Yip => "yip",
-            Voice::Robot => "robot",
-            Voice::Snuffle => "snuffle",
-            Voice::Squeak => "squeak",
-            Voice::Crackle => "crackle",
-            Voice::Chitter => "chitter",
-            Voice::Gruff => "gruff",
-            Voice::Bloop => "bloop",
-            Voice::Croak => "croak",
-            Voice::Honk => "honk",
-            Voice::Hoot => "hoot",
-            Voice::Peep => "peep",
-            Voice::Ghost => "ghost",
-            Voice::Mumble => "mumble",
-            Voice::Squawk => "squawk",
-            Voice::Wobble => "wobble",
-            Voice::Crunch => "crunch",
-            Voice::Whoosh => "whoosh",
-            Voice::Warble => "warble",
-            Voice::Puff => "puff",
-            Voice::Howl => "howl",
-            Voice::Buzz => "buzz",
-            Voice::Quack => "quack",
-            Voice::Drawl => "drawl",
-            Voice::Chime => "chime",
-            Voice::Zoom => "zoom",
-            Voice::Gloop => "gloop",
-            Voice::Giggle => "giggle",
-            Voice::Kyu => "kyu",
-            Voice::Thrum => "thrum",
-            Voice::Rawr => "rawr",
-            Voice::Click => "click",
-            Voice::Wheek => "wheek",
-        }
-    }
-
-    pub fn from_key(key: &str) -> Option<Voice> {
-        Voice::ALL.into_iter().find(|v| v.key() == key)
-    }
-
-    fn shape(self) -> Shape {
-        let base = Shape { pitch: 1.0, timbre: Timbre::Soft, trem: (0.0, 0.0), vib: (0.0, 0.0), breath: (0.0, 0.5), bend: 0.0 };
-        match self {
-            Voice::Plain => base,
-            Voice::Purr => Shape { pitch: 0.9, trem: (24.0, 0.55), breath: (0.05, 0.7), ..base },
-            Voice::Meow => Shape { pitch: 1.05, timbre: Timbre::Reed, vib: (6.0, 0.02), bend: -0.25, ..base },
-            Voice::Yip => Shape { pitch: 1.1, breath: (0.08, 0.4), bend: 0.3, ..base },
-            Voice::Robot => Shape { timbre: Timbre::Square, vib: (30.0, 0.01), ..base },
-            Voice::Snuffle => Shape { pitch: 0.95, timbre: Timbre::Sine, trem: (14.0, 0.3), breath: (0.3, 0.55), ..base },
-            Voice::Squeak => Shape { pitch: 1.45, timbre: Timbre::Sine, bend: -0.15, ..base },
-            Voice::Crackle => Shape { pitch: 1.05, timbre: Timbre::Saw, vib: (9.0, 0.03), breath: (0.22, 0.1), ..base },
-            Voice::Chitter => Shape { pitch: 1.25, trem: (38.0, 0.7), ..base },
-            Voice::Gruff => Shape { pitch: 0.72, timbre: Timbre::Saw, trem: (18.0, 0.25), breath: (0.1, 0.6), bend: 0.15, ..base },
-            Voice::Bloop => Shape { pitch: 0.85, timbre: Timbre::Sine, bend: -0.5, ..base },
-            Voice::Croak => Shape { pitch: 0.6, timbre: Timbre::Square, trem: (30.0, 0.6), ..base },
-            Voice::Honk => Shape { pitch: 0.8, timbre: Timbre::Reed, breath: (0.15, 0.6), ..base },
-            Voice::Hoot => Shape { pitch: 0.7, timbre: Timbre::Hollow, vib: (4.0, 0.02), breath: (0.12, 0.8), ..base },
-            Voice::Peep => Shape { pitch: 1.7, timbre: Timbre::Sine, bend: 0.2, ..base },
-            Voice::Ghost => Shape { pitch: 1.05, timbre: Timbre::Sine, vib: (5.5, 0.06), breath: (0.2, 0.9), ..base },
-            Voice::Mumble => Shape { pitch: 0.75, trem: (10.0, 0.3), breath: (0.1, 0.6), ..base },
-            Voice::Squawk => Shape { pitch: 1.3, timbre: Timbre::Reed, breath: (0.25, 0.3), bend: 0.4, ..base },
-            Voice::Wobble => Shape { pitch: 1.0, timbre: Timbre::Sine, vib: (11.0, 0.09), trem: (11.0, 0.2), ..base },
-            Voice::Crunch => Shape { pitch: 0.9, timbre: Timbre::Square, trem: (46.0, 0.5), breath: (0.3, 0.15), ..base },
-            Voice::Whoosh => Shape { pitch: 0.85, timbre: Timbre::Hollow, breath: (0.4, 0.95), bend: -0.3, ..base },
-            Voice::Warble => Shape { pitch: 1.3, timbre: Timbre::Hollow, vib: (17.0, 0.13), bend: -0.35, ..base },
-            Voice::Puff => Shape { pitch: 1.15, timbre: Timbre::Hollow, vib: (6.0, 0.025), breath: (0.07, 0.85), bend: -0.5, ..base },
-            Voice::Howl => Shape { pitch: 0.82, timbre: Timbre::Hollow, vib: (5.0, 0.03), breath: (0.09, 0.8), bend: -0.35, ..base },
-            Voice::Buzz => Shape { pitch: 1.1, timbre: Timbre::Saw, trem: (62.0, 0.45), vib: (8.0, 0.02), breath: (0.06, 0.5), ..base },
-            Voice::Quack => Shape { pitch: 1.0, timbre: Timbre::Reed, trem: (26.0, 0.5), breath: (0.18, 0.35), bend: 0.25, ..base },
-            Voice::Drawl => Shape { pitch: 0.6, timbre: Timbre::Sine, trem: (3.0, 0.35), breath: (0.08, 0.75), bend: -0.15, ..base },
-            Voice::Chime => Shape { pitch: 1.6, timbre: Timbre::Hollow, vib: (7.0, 0.015), bend: 0.05, ..base },
-            Voice::Zoom => Shape { pitch: 1.2, timbre: Timbre::Saw, breath: (0.12, 0.3), bend: -0.6, ..base },
-            Voice::Gloop => Shape { pitch: 0.78, timbre: Timbre::Sine, vib: (9.0, 0.06), breath: (0.06, 0.8), bend: 0.45, ..base },
-            Voice::Giggle => Shape { pitch: 1.4, timbre: Timbre::Sine, trem: (15.0, 0.4), vib: (6.0, 0.02), bend: 0.2, ..base },
-            Voice::Kyu => Shape { pitch: 1.35, timbre: Timbre::Reed, vib: (8.0, 0.03), breath: (0.05, 0.6), bend: -0.4, ..base },
-            Voice::Thrum => Shape { pitch: 0.66, timbre: Timbre::Hollow, trem: (7.0, 0.35), breath: (0.05, 0.85), bend: 0.1, ..base },
-            Voice::Rawr => Shape { pitch: 0.95, timbre: Timbre::Saw, trem: (22.0, 0.3), breath: (0.14, 0.45), bend: -0.3, ..base },
-            Voice::Click => Shape { pitch: 1.8, timbre: Timbre::Square, trem: (55.0, 0.75), bend: 0.1, ..base },
-            Voice::Wheek => Shape { pitch: 1.2, timbre: Timbre::Sine, vib: (13.0, 0.05), breath: (0.03, 0.9), bend: -0.2, ..base },
-        }
-    }
-}
-
 impl Sound {
-    #[cfg(test)]
     pub const ALL: [Sound; 57] = [
         Sound::Boop,
         Sound::Wake,
@@ -423,6 +196,11 @@ impl Sound {
         Sound::Rawr,
     ];
 
+    /// By its name in lower case, as the pet files write it.
+    pub fn from_key(key: &str) -> Option<Sound> {
+        Sound::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(key))
+    }
+
     /// When two sounds want to play at once, the bigger moment wins.
     pub fn priority(self) -> u8 {
         match self {
@@ -442,316 +220,370 @@ impl Sound {
         }
     }
 
-    /// The raw samples, -1 to 1, in the pet's own `voice`. `pitch` makes
-    /// small pets squeakier and big ones lower; 1.0 is the middle.
-    pub fn samples(self, voice: Voice, pitch: f32, seed: u64) -> Vec<f32> {
-        let mut s = Synth::new(seed, voice);
-        // never quite the same twice: a boop a hair higher or lower each time
-        let p = pitch.clamp(0.5, 2.0) * (1.0 + s.rng.range(-0.02, 0.02));
+    /// How long the pet's mouth moves for, when it's the one speaking.
+    pub fn spoken(self) -> Option<f32> {
         match self {
-            Sound::Boop => {
-                s.tone(0.0, 0.09, 520.0 * p, 780.0 * p, 0.55, Wave::Soft);
-            }
-            Sound::Wake => {
-                s.tone(0.0, 0.07, 660.0 * p, 880.0 * p, 0.45, Wave::Soft);
-                s.tone(0.08, 0.10, 880.0 * p, 1320.0 * p, 0.45, Wave::Soft);
-            }
-            Sound::Pickup => {
-                s.tone(0.0, 0.20, 300.0 * p, 900.0 * p, 0.45, Wave::Sine);
-            }
-            Sound::Fall => {
-                s.vibrato(0.0, 0.55, 1400.0 * p, 350.0 * p, 0.32, 9.0, 0.02);
-            }
+            Sound::Yelp | Sound::Boop => Some(0.3),
+            Sound::Hello | Sound::Wake | Sound::Coo | Sound::Huff | Sound::Growl => Some(0.5),
+            Sound::Whine | Sound::Welcome | Sound::Cheer => Some(0.75),
+            _ => None,
+        }
+    }
+
+    /// Goes with something the pet does by itself, over and over. These are
+    /// the ones that could get on your nerves, so they're spaced out.
+    fn ambient(self) -> bool {
+        matches!(
+            self,
+            Sound::Tap
+                | Sound::Hum
+                | Sound::Sigh
+                | Sound::Page
+                | Sound::Snore
+                | Sound::Drip
+                | Sound::Scribble
+                | Sound::Shutter
+                | Sound::Coin
+                | Sound::Clatter
+                | Sound::Sip
+                | Sound::Drum
+                | Sound::Clack
+                | Sound::Tick
+                | Sound::Rustle
+                | Sound::Simmer
+                | Sound::Zip
+                | Sound::Flutter
+                | Sound::Breathe
+                | Sound::Dream
+                | Sound::Pant
+                | Sound::Kick
+                | Sound::Roll
+                | Sound::Swoosh
+        )
+    }
+
+    /// How loud it's meant to be, in dB.
+    fn level(self) -> f32 {
+        match self {
+            Sound::Breathe | Sound::Snore | Sound::Dream | Sound::Simmer => -30.0,
+            s if s.ambient() => -25.0,
+            Sound::Cheer | Sound::Chime | Sound::Ding | Sound::Welcome => -18.5,
+            _ => -20.5,
+        }
+    }
+
+    /// The raw samples, -1 to 1, in the pet's own `voice`. `pitch` makes
+    /// small pets squeakier and big ones lower; 1.0 is the middle. Every
+    /// `seed` comes out a little different.
+    pub fn samples(self, voice: Voice, pitch: f32, seed: u64) -> Vec<f32> {
+        let mut s = Synth::new(seed, voice.throat(), pitch);
+        let pick = s.rng.next_u64();
+        match self {
+            Sound::Boop => match pick % 4 {
+                0 => voice.speak(&mut s, Mood::Ask, 0.0),
+                _ => voice.speak(&mut s, Mood::Short, 0.0),
+            },
+            Sound::Wake => voice.speak(&mut s, Mood::Ask, 0.0),
+            Sound::Pickup => s.sing(0.0, 0.27, [380.0, 520.0, 740.0], 0.5),
+            Sound::Fall => s.sing(0.0, 0.6, [820.0, 640.0, 330.0], 0.45),
             Sound::Land => {
-                s.tone(0.0, 0.12, 170.0, 60.0, 0.8, Wave::Sine);
-                s.noise(0.0, 0.05, 0.22, 0.85);
+                s.pat(0.0, 0.16, 190.0, 90.0, 0.8);
+                s.puff(0.0, 0.1, 0.12, (700.0, 400.0));
             }
             Sound::Thud => {
-                s.tone(0.0, 0.18, 140.0, 45.0, 0.9, Wave::Sine);
-                s.noise(0.0, 0.08, 0.35, 0.75);
+                s.pat(0.0, 0.22, 165.0, 70.0, 0.9);
+                s.puff(0.0, 0.14, 0.16, (700.0, 350.0));
                 // a small "oof"
-                s.tone(0.10, 0.12, 430.0 * p, 300.0 * p, 0.3, Wave::Soft);
+                s.sing(0.12, 0.17, [470.0, 420.0, 320.0], 0.3);
             }
-            Sound::Boing => {
-                s.vibrato(0.0, 0.30, 240.0 * p, 620.0 * p, 0.45, 28.0, 0.12);
-            }
-            Sound::Hello => {
-                s.tone(0.0, 0.09, 880.0 * p, 990.0 * p, 0.4, Wave::Soft);
-                s.tone(0.11, 0.12, 1175.0 * p, 1320.0 * p, 0.4, Wave::Soft);
-            }
+            Sound::Boing => s.slide(0.0, 0.34, 260.0, 540.0, 0.5, (15.0, 0.07)),
+            Sound::Hello => voice.speak(&mut s, Mood::Happy, 0.0),
             Sound::Munch => {
                 for i in 0..3 {
-                    let at = i as f32 * 0.14;
-                    s.noise(at, 0.07, 0.32, 0.55);
-                    s.tone(at, 0.06, 220.0 * p, 140.0 * p, 0.25, Wave::Sine);
+                    let at = i as f32 * 0.16;
+                    s.puff(at, 0.08, 0.3, (1500.0, 900.0));
+                    s.pat(at + 0.01, 0.08, 260.0, 170.0, 0.3);
                 }
+                s.sing(0.5, 0.2, [430.0, 520.0, 440.0], 0.25);
             }
             Sound::Chime => {
-                s.bell(0.0, 0.8, 880.0, 0.32);
-                s.bell(0.22, 0.6, 1175.0, 0.26);
+                s.pluck(0.0, 0.8, 659.3, 0.4);
+                s.pluck(0.2, 0.65, 880.0, 0.34);
             }
             Sound::Cheer => {
-                // C, E, G and a high C held a little longer
-                let notes = [523.25, 659.25, 783.99, 1046.5];
-                for (i, f) in notes.into_iter().enumerate() {
-                    let len = if i == 3 { 0.28 } else { 0.12 };
-                    s.tone(i as f32 * 0.09, len, f * p, f * p, 0.38, Wave::Soft);
+                // up a chord, on a thumb piano, and a word of its own on top
+                for (i, f) in [392.0, 523.3, 659.3, 784.0].into_iter().enumerate() {
+                    s.pluck(i as f32 * 0.1, 0.5, f, 0.34);
                 }
+                voice.speak(&mut s, Mood::Short, 0.42);
             }
             Sound::Ding => {
-                s.bell(0.0, 0.35, 1046.5, 0.32);
-                s.bell(0.16, 0.45, 1318.5, 0.3);
+                s.pluck(0.0, 0.55, 784.0, 0.36);
+                s.pluck(0.17, 0.65, 987.8, 0.32);
             }
             Sound::Welcome => {
-                let notes = [784.0, 988.0, 784.0, 988.0, 1175.0];
-                for (i, f) in notes.into_iter().enumerate() {
-                    let len = if i == 4 { 0.16 } else { 0.06 };
-                    s.tone(i as f32 * 0.055, len, f * p, f * p, 0.35, Wave::Soft);
+                for (i, f) in [523.3, 659.3, 587.3, 784.0].into_iter().enumerate() {
+                    let len = if i == 3 { 0.28 } else { 0.12 };
+                    s.sing(i as f32 * 0.115, len, [f * 0.96, f, f * 0.98], 0.42);
                 }
             }
-            Sound::Whee => {
-                s.vibrato_wave(0.0, 0.34, 480.0 * p, 1500.0 * p, 0.42, 7.0, 0.03, Wave::Soft);
-            }
+            Sound::Whee => s.sing(0.0, 0.42, [420.0, 700.0, 820.0], 0.5),
             Sound::Giggle => {
-                // a run of little "hee"s, each a touch higher
-                for i in 0..5 {
-                    let f = (900.0 + i as f32 * 60.0) * p;
-                    s.tone(i as f32 * 0.075, 0.06, f, f * 1.25, 0.36, Wave::Soft);
+                // real giggles start high and tumble down
+                let n = 3 + pick % 3;
+                for i in 0..n {
+                    let f = 740.0 - i as f32 * 38.0 + s.rng.range(-20.0, 20.0);
+                    let at = i as f32 * 0.115;
+                    s.puff(at, 0.05, 0.04, (1500.0, 1200.0));
+                    s.sing(at + 0.015, 0.1, [f * 0.92, f, f * 0.84], 0.45);
                 }
             }
             Sound::Sneeze => {
-                // the breath in, then the "choo"
-                s.vibrato_wave(0.0, 0.2, 420.0 * p, 760.0 * p, 0.22, 11.0, 0.02, Wave::Soft);
-                s.noise(0.22, 0.12, 0.45, 0.35);
-                s.tone(0.22, 0.12, 980.0 * p, 520.0 * p, 0.32, Wave::Soft);
+                // the breath in, then a very small "choo"
+                s.sing(0.0, 0.22, [430.0, 520.0, 640.0], 0.25);
+                s.puff(0.25, 0.14, 0.34, (2000.0, 1100.0));
+                s.sing(0.26, 0.2, [700.0, 600.0, 460.0], 0.4);
             }
-            Sound::Yawn => {
-                s.vibrato_wave(0.0, 0.6, 560.0 * p, 300.0 * p, 0.3, 5.0, 0.015, Wave::Soft);
-            }
+            Sound::Yawn => voice.speak(&mut s, Mood::Sleepy, 0.0),
             Sound::Pop => {
-                s.tone(0.0, 0.05, 320.0 * p, 900.0 * p, 0.5, Wave::Sine);
-                s.tone(0.05, 0.07, 900.0 * p, 1250.0 * p, 0.3, Wave::Soft);
+                s.slide(0.0, 0.07, 300.0, 620.0, 0.4, (0.0, 0.0));
+                voice.speak(&mut s, Mood::Short, 0.08);
             }
-            Sound::Tap => {
-                s.tone(0.0, 0.06, 300.0, 210.0, 0.5, Wave::Sine);
-                s.noise(0.0, 0.025, 0.12, 0.7);
-            }
+            Sound::Tap => s.pat(0.0, 0.09, 330.0, 230.0, 0.5),
             Sound::Hum => {
                 // one of a few little tunes, hummed in its own voice
-                const TUNES: [[f32; 4]; 3] = [[392.0, 440.0, 392.0, 329.6], [329.6, 392.0, 440.0, 392.0], [440.0, 392.0, 349.2, 392.0]];
-                let tune = TUNES[(seed % 3) as usize];
+                const TUNES: [[f32; 4]; 5] = [
+                    [392.0, 440.0, 392.0, 329.6],
+                    [329.6, 392.0, 440.0, 392.0],
+                    [440.0, 392.0, 349.2, 392.0],
+                    [392.0, 523.3, 493.9, 392.0],
+                    [349.2, 440.0, 523.3, 440.0],
+                ];
+                let tune = TUNES[(pick % 5) as usize];
                 for (i, f) in tune.into_iter().enumerate() {
-                    let len = if i == 3 { 0.22 } else { 0.15 };
-                    s.vibrato_wave(i as f32 * 0.14, len, f * p, f * p, 0.26, 5.0, 0.01, Wave::Soft);
+                    let len = if i == 3 { 0.28 } else { 0.21 };
+                    s.sing(i as f32 * 0.19, len, [f * 0.98, f, f], 0.35);
                 }
             }
-            Sound::Sigh => {
-                s.noise(0.0, 0.5, 0.16, 0.92);
-                s.vibrato_wave(0.04, 0.46, 520.0 * p, 330.0 * p, 0.2, 4.0, 0.01, Wave::Soft);
-            }
-            Sound::Coo => {
-                s.tone(0.0, 0.1, 600.0 * p, 720.0 * p, 0.32, Wave::Soft);
-                s.tone(0.09, 0.15, 720.0 * p, 560.0 * p, 0.3, Wave::Soft);
-            }
-            Sound::Huff => {
-                for (at, len) in [(0.0, 0.13), (0.17, 0.09)] {
-                    s.noise(at, len, 0.3, 0.6);
-                    s.tone(at, len, 320.0 * p, 230.0 * p, 0.22, Wave::Soft);
-                }
-            }
+            Sound::Sigh => voice.speak(&mut s, Mood::Sleepy, 0.0),
+            Sound::Coo => voice.speak(&mut s, if pick % 2 == 0 { Mood::Ask } else { Mood::Happy }, 0.0),
+            Sound::Huff => voice.speak(&mut s, Mood::Grumpy, 0.0),
             Sound::Gasp => {
-                s.noise(0.0, 0.1, 0.18, 0.5);
-                s.tone(0.02, 0.12, 700.0 * p, 1150.0 * p, 0.36, Wave::Soft);
+                s.puff(0.0, 0.1, 0.08, (900.0, 1400.0));
+                voice.speak(&mut s, Mood::Short, 0.04);
             }
             Sound::Whirl => {
-                s.vibrato(0.0, 0.42, 380.0 * p, 1250.0 * p, 0.28, 13.0, 0.06);
-                s.noise(0.0, 0.42, 0.08, 0.8);
-                s.tone(0.32, 0.16, 1100.0 * p, 1320.0 * p, 0.26, Wave::Soft);
+                s.slide(0.0, 0.44, 330.0, 640.0, 0.22, (9.0, 0.05));
+                s.puff(0.0, 0.44, 0.12, (600.0, 1300.0));
+                s.sing(0.36, 0.2, [600.0, 740.0, 700.0], 0.35);
             }
             Sound::Roll => {
-                // a rumbly "brrr" and a happy squeak at the end
-                s.vibrato(0.0, 0.42, 120.0, 95.0, 0.32, 16.0, 0.12);
-                s.noise(0.0, 0.42, 0.14, 0.94);
-                s.tone(0.36, 0.14, 820.0 * p, 1050.0 * p, 0.26, Wave::Soft);
+                s.slide(0.0, 0.44, 150.0, 125.0, 0.3, (13.0, 0.1));
+                s.puff(0.0, 0.44, 0.12, (420.0, 360.0));
+                s.sing(0.38, 0.18, [560.0, 680.0, 640.0], 0.25);
             }
             Sound::Page => {
-                s.noise(0.0, 0.07, 0.14, 0.15);
-                s.noise(0.06, 0.05, 0.08, 0.3);
+                s.puff(0.0, 0.13, 0.2, (1300.0, 2100.0));
+                s.puff(0.1, 0.08, 0.1, (1700.0, 1200.0));
             }
-            Sound::Hiccup => {
-                s.noise(0.0, 0.02, 0.15, 0.4);
-                s.tone(0.015, 0.06, 760.0 * p, 1250.0 * p, 0.42, Wave::Soft);
-            }
+            Sound::Hiccup => voice.speak(&mut s, Mood::Short, 0.0),
             Sound::Snore => {
-                s.vibrato(0.0, 0.42, 72.0, 82.0, 0.24, 28.0, 0.2);
-                s.noise(0.0, 0.42, 0.12, 0.96);
+                s.puff(0.0, 0.42, 0.22, (380.0, 520.0));
+                s.slide(0.0, 0.4, 118.0, 132.0, 0.16, (22.0, 0.12));
                 // and the little whistle on the way out
-                s.tone(0.46, 0.18, 950.0 * p, 1150.0 * p, 0.12, Wave::Soft);
+                s.slide(0.46, 0.3, 620.0, 700.0, 0.05, (5.0, 0.02));
             }
             Sound::Squish => {
-                s.tone(0.0, 0.16, 190.0, 95.0, 0.5, Wave::Sine);
-                s.tone(0.02, 0.14, 320.0 * p, 250.0 * p, 0.26, Wave::Soft);
-                s.noise(0.0, 0.06, 0.1, 0.9);
+                s.pat(0.0, 0.2, 230.0, 120.0, 0.5);
+                s.sing(0.02, 0.19, [380.0, 330.0, 420.0], 0.3);
             }
             Sound::Howl => {
                 // up into the long note, hold it, and let it fall away
-                s.vibrato_wave(0.0, 0.2, 360.0 * p, 600.0 * p, 0.28, 5.0, 0.01, Wave::Soft);
-                s.vibrato_wave(0.18, 0.56, 600.0 * p, 420.0 * p, 0.32, 5.5, 0.025, Wave::Soft);
-                s.noise(0.0, 0.7, 0.05, 0.93);
+                s.sing(0.0, 0.84, [340.0, 600.0, 380.0], 0.45);
             }
             Sound::Kick => {
-                s.tone(0.0, 0.07, 210.0, 90.0, 0.7, Wave::Sine);
-                s.noise(0.0, 0.03, 0.2, 0.6);
-                s.tone(0.09, 0.1, 760.0 * p, 980.0 * p, 0.24, Wave::Soft);
+                s.pat(0.0, 0.11, 240.0, 120.0, 0.6);
+                s.sing(0.1, 0.13, [540.0, 640.0, 600.0], 0.2);
             }
-            Sound::Swoosh => {
-                s.noise(0.0, 0.34, 0.26, 0.82);
-                s.tone(0.0, 0.34, 900.0, 520.0, 0.08, Wave::Sine);
-            }
+            Sound::Swoosh => s.puff(0.0, 0.4, 0.3, (1500.0, 600.0)),
             Sound::Drip => {
-                for (i, f) in [1300.0, 1550.0, 1200.0].into_iter().enumerate() {
-                    let at = i as f32 * 0.12;
-                    s.tone(at, 0.06, f * 0.6, f, 0.3, Wave::Sine);
+                for (i, f) in [560.0, 680.0, 520.0].into_iter().enumerate() {
+                    s.slide(i as f32 * 0.14, 0.08, f * 0.7, f * 1.25, 0.3, (0.0, 0.0));
                 }
             }
             Sound::Scribble => {
-                for (at, len) in [(0.0, 0.08), (0.11, 0.06), (0.2, 0.1)] {
-                    s.noise(at, len, 0.12, 0.2);
+                for (at, len) in [(0.0, 0.1), (0.12, 0.08), (0.22, 0.13)] {
+                    s.puff(at, len, 0.2, (1700.0, 1300.0));
                 }
             }
             Sound::Shutter => {
                 // the click open and the clack shut
-                s.noise(0.0, 0.025, 0.32, 0.25);
-                s.tone(0.0, 0.03, 2200.0, 1500.0, 0.18, Wave::Sine);
-                s.noise(0.07, 0.04, 0.26, 0.45);
-                s.tone(0.07, 0.04, 900.0, 600.0, 0.16, Wave::Sine);
+                s.pat(0.0, 0.07, 560.0, 400.0, 0.26);
+                s.puff(0.0, 0.07, 0.16, (1700.0, 1400.0));
+                s.pat(0.09, 0.07, 420.0, 280.0, 0.35);
+                s.puff(0.09, 0.05, 0.14, (1500.0, 1000.0));
             }
             Sound::Coin => {
-                s.tone(0.0, 0.03, 380.0, 260.0, 0.25, Wave::Sine);
-                s.bell(0.03, 0.22, 1568.0, 0.28);
-                s.bell(0.1, 0.5, 2093.0, 0.3);
+                s.pluck(0.0, 0.25, 784.0, 0.28);
+                s.pluck(0.09, 0.5, 1046.5, 0.24);
             }
             Sound::Idea => {
-                s.tone(0.0, 0.07, 700.0 * p, 1050.0 * p, 0.32, Wave::Soft);
-                s.bell(0.07, 0.4, 1760.0, 0.22);
+                s.sing(0.0, 0.15, [500.0, 640.0, 740.0], 0.35);
+                s.pluck(0.13, 0.5, 1046.5, 0.24);
             }
             Sound::Clatter => {
-                // a handful of blocks, each landing a little after the last
+                // a handful of wooden blocks, each a little after the last
                 for i in 0..5 {
-                    let at = i as f32 * 0.065 + s.rng.range(0.0, 0.02);
-                    let f = s.rng.range(260.0, 420.0);
-                    s.tone(at, 0.06, f, f * 0.7, 0.36, Wave::Sine);
-                    s.noise(at, 0.03, 0.14, 0.6);
+                    let at = i as f32 * 0.075 + s.rng.range(0.0, 0.025);
+                    let f = s.rng.range(300.0, 460.0);
+                    s.pat(at, 0.1, f, f * 0.8, 0.4);
                 }
             }
             Sound::Sip => {
-                s.noise(0.0, 0.16, 0.1, 0.55);
-                s.tone(0.0, 0.16, 260.0 * p, 420.0 * p, 0.08, Wave::Sine);
+                s.puff(0.0, 0.2, 0.12, (900.0, 1500.0));
                 // ahh
-                s.vibrato_wave(0.24, 0.3, 560.0 * p, 420.0 * p, 0.2, 4.0, 0.01, Wave::Soft);
+                s.sing(0.26, 0.36, [520.0, 480.0, 390.0], 0.3);
             }
             Sound::Drum => {
-                // ba-da-dum, and a little tss
-                for (at, f, amp) in [(0.0, 190.0, 0.5), (0.08, 210.0, 0.42), (0.16, 150.0, 0.6)] {
-                    s.tone(at, 0.1, f, f * 0.55, amp, Wave::Sine);
-                    s.noise(at, 0.025, 0.16, 0.5);
+                // ba-da-dum, with fingertips
+                for (at, f, amp) in [(0.0, 210.0, 0.5), (0.1, 235.0, 0.4), (0.21, 170.0, 0.6)] {
+                    s.pat(at, 0.17, f, f * 0.7, amp);
                 }
-                s.noise(0.27, 0.32, 0.12, 0.05);
+                s.puff(0.32, 0.22, 0.05, (2200.0, 1800.0));
             }
             Sound::Clack => {
-                s.noise(0.0, 0.03, 0.4, 0.3);
-                s.tone(0.0, 0.05, 1200.0, 700.0, 0.26, Wave::Sine);
-                s.tone(0.0, 0.08, 240.0, 160.0, 0.22, Wave::Sine);
+                s.pat(0.0, 0.08, 520.0, 380.0, 0.4);
+                s.puff(0.0, 0.05, 0.2, (1700.0, 1100.0));
             }
             Sound::Tick => {
-                s.noise(0.0, 0.05, 0.12, 0.25);
-                s.tone(0.05, 0.08, 980.0 * p, 1320.0 * p, 0.26, Wave::Soft);
+                s.puff(0.0, 0.07, 0.16, (1400.0, 1900.0));
+                s.pluck(0.07, 0.25, 880.0, 0.2);
             }
             Sound::Rustle => {
                 for i in 0..4 {
-                    let at = i as f32 * 0.07 + s.rng.range(0.0, 0.03);
-                    s.noise(at, 0.09, 0.14, 0.35);
+                    let at = i as f32 * 0.09 + s.rng.range(0.0, 0.03);
+                    let hz = s.rng.range(1100.0, 1900.0);
+                    s.puff(at, 0.12, 0.18, (hz, hz * 0.8));
                 }
             }
             Sound::Simmer => {
                 // a few bubbles coming up through the soup
                 for i in 0..5 {
-                    let at = i as f32 * 0.11 + s.rng.range(0.0, 0.04);
-                    let f = s.rng.range(320.0, 520.0);
-                    s.tone(at, 0.05, f, f * 1.6, 0.18, Wave::Sine);
+                    let at = i as f32 * 0.13 + s.rng.range(0.0, 0.05);
+                    let f = s.rng.range(260.0, 420.0);
+                    s.slide(at, 0.08, f, f * 1.5, 0.2, (0.0, 0.0));
                 }
-                s.noise(0.0, 0.6, 0.03, 0.9);
             }
             Sound::Zip => {
-                s.vibrato(0.0, 0.22, 900.0, 300.0, 0.14, 40.0, 0.05);
-                s.vibrato(0.24, 0.2, 300.0, 900.0, 0.14, 40.0, 0.05);
+                s.slide(0.0, 0.26, 560.0, 300.0, 0.2, (22.0, 0.03));
+                s.slide(0.27, 0.24, 300.0, 560.0, 0.2, (22.0, 0.03));
             }
             Sound::Flutter => {
-                // the wind, and the tail snapping about in it
-                s.noise(0.0, 0.5, 0.1, 0.9);
-                for i in 0..4 {
-                    s.noise(0.08 + i as f32 * 0.09, 0.03, 0.12, 0.4);
+                // small wings, or a kite's tail
+                for i in 0..6 {
+                    s.puff(i as f32 * 0.075, 0.07, 0.2 - i as f32 * 0.02, (1000.0, 700.0));
                 }
             }
             Sound::Clap => {
-                s.noise(0.0, 0.05, 0.42, 0.2);
-                s.tone(0.0, 0.05, 520.0, 300.0, 0.2, Wave::Sine);
-                s.tone(0.09, 0.14, 880.0 * p, 1320.0 * p, 0.32, Wave::Soft);
+                s.puff(0.0, 0.07, 0.34, (1500.0, 1000.0));
+                s.pat(0.0, 0.08, 420.0, 300.0, 0.25);
+                voice.speak(&mut s, Mood::Short, 0.13);
             }
             Sound::Breathe => {
                 // in, and a longer, softer out
-                s.noise(0.0, 0.3, 0.16, 0.95);
-                s.noise(0.34, 0.46, 0.14, 0.96);
-                s.tone(0.36, 0.4, 300.0 * p, 240.0 * p, 0.1, Wave::Soft);
+                s.puff(0.0, 0.34, 0.24, (500.0, 800.0));
+                s.puff(0.36, 0.48, 0.2, (760.0, 420.0));
             }
             Sound::Dream => {
                 // three sleepy syllables that don't make any sense
-                for (i, (a, b)) in [(520.0, 600.0), (600.0, 470.0), (480.0, 420.0)].into_iter().enumerate() {
-                    s.vibrato_wave(i as f32 * 0.17, 0.15, a * p, b * p, 0.12, 6.0, 0.02, Wave::Soft);
+                for (i, f) in [[430.0, 470.0, 450.0], [480.0, 420.0, 400.0], [400.0, 380.0, 340.0]].into_iter().enumerate() {
+                    s.sing(i as f32 * 0.2, 0.2, f, 0.25);
                 }
             }
-            Sound::Yelp => {
-                s.tone(0.0, 0.07, 700.0 * p, 900.0 * p, 0.3, Wave::Soft);
-                s.vibrato_wave(0.08, 0.36, 760.0 * p, 980.0 * p, 0.3, 6.0, 0.02, Wave::Soft);
-                s.vibrato_wave(0.42, 0.22, 980.0 * p, 700.0 * p, 0.2, 6.0, 0.02, Wave::Soft);
-            }
-            Sound::Whine => {
-                s.vibrato_wave(0.0, 0.55, 1100.0 * p, 760.0 * p, 0.22, 9.0, 0.04, Wave::Soft);
-                s.noise(0.0, 0.5, 0.04, 0.95);
-            }
+            Sound::Yelp => s.sing(0.0, 0.5, [440.0, 740.0, 520.0], 0.45),
+            Sound::Whine => s.sing(0.0, 0.62, [620.0, 700.0, 450.0], 0.3),
             Sound::Pant => {
                 for i in 0..4 {
-                    let at = i as f32 * 0.15;
-                    s.noise(at, 0.09, 0.2, 0.5);
-                    s.tone(at, 0.08, 520.0 * p, 440.0 * p, 0.06, Wave::Soft);
+                    s.puff(i as f32 * 0.17, 0.13, 0.22, (900.0, 700.0));
                 }
             }
             Sound::Growl => {
                 // more of a purr with an attitude, then a little "rf"
-                s.vibrato(0.0, 0.42, 110.0, 120.0, 0.28, 32.0, 0.18);
-                s.noise(0.0, 0.42, 0.1, 0.9);
-                s.tone(0.46, 0.08, 620.0 * p, 520.0 * p, 0.3, Wave::Soft);
+                s.slide(0.0, 0.42, 150.0, 170.0, 0.3, (24.0, 0.12));
+                s.sing(0.4, 0.15, [480.0, 460.0, 380.0], 0.4);
             }
             Sound::Rev => {
-                s.vibrato(0.0, 0.6, 180.0, 720.0, 0.2, 40.0, 0.08);
-                s.noise(0.0, 0.6, 0.06, 0.7);
+                s.slide(0.0, 0.6, 190.0, 480.0, 0.25, (17.0, 0.06));
+                s.puff(0.0, 0.6, 0.08, (500.0, 1100.0));
             }
             Sound::Splash => {
-                s.noise(0.0, 0.18, 0.4, 0.55);
-                for (i, f) in [900.0, 1250.0, 1050.0, 1400.0].into_iter().enumerate() {
-                    let at = 0.12 + i as f32 * 0.09;
-                    s.tone(at, 0.06, f * 0.6, f, 0.16, Wave::Sine);
+                s.puff(0.0, 0.24, 0.34, (1600.0, 700.0));
+                for (i, f) in [420.0, 560.0, 480.0].into_iter().enumerate() {
+                    s.slide(0.14 + i as f32 * 0.1, 0.08, f * 0.8, f * 1.3, 0.16, (0.0, 0.0));
                 }
                 // and a happy sigh
-                s.vibrato_wave(0.5, 0.3, 560.0 * p, 420.0 * p, 0.16, 4.0, 0.01, Wave::Soft);
+                s.sing(0.48, 0.32, [500.0, 460.0, 380.0], 0.25);
             }
             Sound::Rawr => {
-                s.vibrato_wave(0.0, 0.18, 300.0 * p, 520.0 * p, 0.34, 20.0, 0.06, Wave::Soft);
-                s.vibrato_wave(0.16, 0.34, 520.0 * p, 380.0 * p, 0.32, 24.0, 0.08, Wave::Soft);
-                s.noise(0.0, 0.48, 0.08, 0.7);
+                s.sing(0.0, 0.2, [330.0, 420.0, 470.0], 0.4);
+                s.sing(0.18, 0.4, [480.0, 520.0, 360.0], 0.5);
             }
         }
-        s.finish()
+        s.finish(self.level())
+    }
+}
+
+impl Voice {
+    /// One call on its own, as in the sound preview.
+    #[cfg(test)]
+    fn said(self, mood: Mood, pitch: f32, seed: u64) -> Vec<f32> {
+        let mut s = Synth::new(seed, self.throat(), pitch);
+        self.speak(&mut s, mood, 0.0);
+        s.finish(if mood == Mood::Sleepy { -23.5 } else { -20.5 })
+    }
+}
+
+/// Keeps the pets from chattering. Things you do always get an answer, only
+/// softer when you keep at it. Little noises the pets make by themselves
+/// wait their turn, and the more pets are out, the longer the turns.
+#[derive(Default)]
+pub struct Manners {
+    /// What was heard lately: when, and how many times running.
+    heard: Vec<(Sound, f64, u32)>,
+    /// When the next little noise may come.
+    next: f64,
+}
+
+/// Seconds between little noises with one pet out.
+const TURN: f64 = 3.0;
+/// After this long a sound counts as new again.
+const FORGET: f64 = 12.0;
+
+impl Manners {
+    /// How loud `sound` may be right now, 0 to 1, or `None` for not at all.
+    pub fn allow(&mut self, now: f64, sound: Sound, pets: usize) -> Option<f32> {
+        self.heard.retain(|h| now - h.1 < FORGET);
+        let crowd = 1.0 + 0.45 * (pets.max(1) - 1) as f64;
+        let before = self.heard.iter().position(|h| h.0 == sound);
+        if sound.ambient() {
+            let again = before.is_some_and(|i| now - self.heard[i].1 < TURN * 1.6 * crowd);
+            if now < self.next || again {
+                return None;
+            }
+            self.next = now + TURN * crowd;
+        }
+        let times = match before {
+            Some(i) => {
+                let h = &mut self.heard[i];
+                *h = (sound, now, h.2 + 1);
+                h.2
+            }
+            None => {
+                self.heard.push((sound, now, 0));
+                0
+            }
+        };
+        Some(0.86f32.powi(times.min(5) as i32))
     }
 }
 
@@ -779,161 +611,6 @@ pub fn to_wav(samples: &[f32], volume: f32) -> Vec<u8> {
     out
 }
 
-#[derive(Clone, Copy)]
-enum Wave {
-    Sine,
-    /// A sine with a touch of its octave, rounder and a bit cuter.
-    Soft,
-}
-
-struct Synth {
-    buf: Vec<f32>,
-    rng: Rng,
-    voice: Shape,
-}
-
-const TAU: f32 = std::f32::consts::TAU;
-/// Plain sine tones (whistles, boings) stay the same for every pet.
-const PLAIN_SINE: Shape = Shape { pitch: 1.0, timbre: Timbre::Sine, trem: (0.0, 0.0), vib: (0.0, 0.0), breath: (0.0, 0.5), bend: 0.0 };
-/// Fades in over this long so nothing clicks.
-const ATTACK: f32 = 0.006;
-/// Two soft reflections, as if in a small room: delay in seconds and level.
-const ROOM: [(f32, f32); 2] = [(0.031, 0.14), (0.057, 0.08)];
-
-fn envelope(t: f32, len: f32) -> f32 {
-    let rise = (t / ATTACK).min(1.0);
-    let fall = (1.0 - t / len).max(0.0);
-    rise * fall * fall.sqrt()
-}
-
-impl Synth {
-    fn new(seed: u64, voice: Voice) -> Synth {
-        Synth { buf: Vec::new(), rng: Rng::new(seed), voice: voice.shape() }
-    }
-
-    fn span(&mut self, at: f32, len: f32) -> (usize, usize) {
-        let start = (at * RATE as f32) as usize;
-        let n = (len * RATE as f32) as usize;
-        if self.buf.len() < start + n {
-            self.buf.resize(start + n, 0.0);
-        }
-        (start, n)
-    }
-
-    /// A tone gliding from `f0` to `f1` Hz.
-    fn tone(&mut self, at: f32, len: f32, f0: f32, f1: f32, amp: f32, wave: Wave) {
-        self.vibrato_wave(at, len, f0, f1, amp, 0.0, 0.0, wave);
-    }
-
-    /// A glide with a wobble: `rate` wobbles a second, `depth` as a fraction
-    /// of the pitch.
-    fn vibrato(&mut self, at: f32, len: f32, f0: f32, f1: f32, amp: f32, rate: f32, depth: f32) {
-        self.vibrato_wave(at, len, f0, f1, amp, rate, depth, Wave::Sine);
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn vibrato_wave(&mut self, at: f32, len: f32, f0: f32, f1: f32, amp: f32, rate: f32, depth: f32, wave: Wave) {
-        let (start, n) = self.span(at, len);
-        // the soft tones are the pet's voice, so they take its shape
-        let v = match wave {
-            Wave::Soft => &self.voice,
-            Wave::Sine => &PLAIN_SINE,
-        };
-        let (pitch, timbre, trem, vib, breath, bend) = (v.pitch, v.timbre, v.trem, v.vib, v.breath, v.bend);
-        let mut phase = 0.0f32;
-        let mut air = 0.0f32;
-        for i in 0..n {
-            let t = i as f32 / RATE as f32;
-            let k = t / len;
-            let scoop = 1.0 + bend * (1.0 - (k * 4.0).min(1.0)).powi(2);
-            let wobble = 1.0 + depth * (TAU * rate * t).sin() + vib.1 * (TAU * vib.0 * t).sin();
-            let f = (f0 * (f1 / f0).powf(k) * pitch * scoop * wobble).min(RATE as f32 * 0.2);
-            phase = (phase + TAU * f / RATE as f32) % TAU;
-            let x = phase;
-            let mut v = match timbre {
-                Timbre::Sine => x.sin(),
-                Timbre::Soft => x.sin() * 0.8 + (2.0 * x).sin() * 0.2,
-                Timbre::Square => x.sin() + (3.0 * x).sin() / 3.0 + (5.0 * x).sin() / 5.0,
-                Timbre::Saw => x.sin() + (2.0 * x).sin() / 2.0 + (3.0 * x).sin() / 3.0 + (4.0 * x).sin() / 4.0,
-                Timbre::Reed => x.sin() * 0.6 + (2.0 * x).sin() * 0.35 + (3.0 * x).sin() * 0.25,
-                Timbre::Hollow => x.sin() + (3.0 * x).sin() * 0.25,
-            };
-            if !matches!(timbre, Timbre::Sine | Timbre::Soft) {
-                v *= 0.7;
-            }
-            if trem.1 > 0.0 {
-                v *= 1.0 - trem.1 * (0.5 + 0.5 * (TAU * trem.0 * t).sin());
-            }
-            if breath.0 > 0.0 {
-                let raw = self.rng.range(-1.0, 1.0);
-                air = air * breath.1 + raw * (1.0 - breath.1);
-                v += air * breath.0 * 2.0;
-            }
-            self.buf[start + i] += v * amp * envelope(t, len);
-        }
-    }
-
-    /// A bell: a pure tone with a quieter, slightly out of tune overtone,
-    /// fading slowly.
-    fn bell(&mut self, at: f32, len: f32, f: f32, amp: f32) {
-        let (start, n) = self.span(at, len);
-        for i in 0..n {
-            let t = i as f32 / RATE as f32;
-            let decay = (-t * 6.0 / len).exp() * (t / ATTACK).min(1.0) * (1.0 - t / len).max(0.0).sqrt();
-            let v = (TAU * f * t).sin() + 0.25 * (TAU * f * 2.76 * t).sin() * (-t * 10.0 / len).exp();
-            self.buf[start + i] += v * amp * decay;
-        }
-    }
-
-    /// A burst of soft noise. `smooth` near 1 makes it duller.
-    fn noise(&mut self, at: f32, len: f32, amp: f32, smooth: f32) {
-        let (start, n) = self.span(at, len);
-        let mut last = 0.0f32;
-        for i in 0..n {
-            let t = i as f32 / RATE as f32;
-            let raw = self.rng.range(-1.0, 1.0);
-            last = last * smooth + raw * (1.0 - smooth);
-            self.buf[start + i] += last * amp * 2.0 * envelope(t, len);
-        }
-    }
-
-    fn finish(mut self) -> Vec<f32> {
-        // a short, quiet echo so the sounds don't feel so dry, kept inside
-        // the 0.9 s every sound has to fit in
-        let len = self.buf.len();
-        let tail = ((ROOM[1].0 * RATE as f32) as usize).min((0.9 * RATE as f32) as usize - len.min((0.9 * RATE as f32) as usize));
-        self.buf.resize(len + tail, 0.0);
-        for i in (0..self.buf.len()).rev() {
-            for (delay, gain) in ROOM {
-                let d = (delay * RATE as f32) as usize;
-                if i >= d && i - d < len {
-                    self.buf[i] += self.buf[i - d] * gain;
-                }
-            }
-        }
-
-        // take the edge off the buzzier voices, drop any offset, and limit
-        // gently so stacked tones never crackle
-        let a = 1.0 - (-TAU * 6500.0 / RATE as f32).exp();
-        let (mut low, mut last_in, mut last_out) = (0.0f32, 0.0f32, 0.0f32);
-        for v in &mut self.buf {
-            low += a * (*v - low);
-            let out = low - last_in + 0.995 * last_out;
-            last_in = low;
-            last_out = out;
-            *v = out.tanh();
-        }
-
-        // and a few milliseconds of fade so the end never clicks
-        let fade = ((0.006 * RATE as f32) as usize).min(self.buf.len());
-        let n = self.buf.len();
-        for (k, v) in self.buf[n - fade..].iter_mut().enumerate() {
-            *v *= 1.0 - (k + 1) as f32 / fade as f32;
-        }
-        self.buf
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -946,10 +623,10 @@ mod tests {
             // short enough never to set off the dancing, which waits for 1.2 s of sound
             assert!(secs > 0.05 && secs <= 0.9, "{s:?} is {secs} s");
             assert!(samples.iter().all(|v| v.is_finite() && v.abs() <= 1.0), "{s:?}");
-            assert!(samples.iter().any(|v| v.abs() > 0.05), "{s:?} is silent");
+            assert!(samples.iter().any(|v| v.abs() > 0.02), "{s:?} is silent");
             // starts and ends quietly, so there's no click
-            assert!(samples[0].abs() < 0.05, "{s:?} starts with a click");
-            assert!(samples[samples.len() - 1].abs() < 0.05, "{s:?} ends with a click");
+            assert!(samples[0].abs() < 0.01, "{s:?} starts with a click");
+            assert!(samples[samples.len() - 1].abs() < 0.01, "{s:?} ends with a click");
         }
     }
 
@@ -974,7 +651,6 @@ mod tests {
     fn pitch_changes_the_sound() {
         let a = Sound::Boop.samples(Voice::Plain, 1.0, 1);
         let b = Sound::Boop.samples(Voice::Plain, 1.3, 1);
-        assert_eq!(a.len(), b.len());
         assert_ne!(a, b);
     }
 
@@ -1002,5 +678,119 @@ mod tests {
     fn bigger_moments_win() {
         assert!(Sound::Cheer.priority() > Sound::Boop.priority());
         assert!(Sound::Thud.priority() > Sound::Pickup.priority());
+    }
+
+    /// How much of the sound is above `hz`, 0 to 1.
+    fn above(v: &[f32], hz: f32) -> f32 {
+        let k = 1.0 - (-std::f32::consts::TAU * hz / RATE as f32).exp();
+        let (mut a, mut b, mut high, mut all) = (0.0, 0.0, 0.0, 0.0);
+        for &x in v {
+            a += k * (x - a);
+            b += k * (a - b);
+            high += (x - b) * (x - b);
+            all += x * x;
+        }
+        high / f32::max(all, 1e-9)
+    }
+
+    /// The steepest rise in loudness, over 2 ms, as a part of the peak. A
+    /// click is all there at once; a pat takes its time.
+    fn sharpest(v: &[f32]) -> f32 {
+        let n = (0.002 * RATE as f32) as usize;
+        let level: Vec<f32> = v.chunks(n).map(|c| c.iter().fold(0.0f32, |m, x| m.max(x.abs()))).collect();
+        let peak = level.iter().fold(0.0f32, |m, &x| m.max(x));
+        level.windows(2).map(|w| w[1] - w[0]).fold(level[0], f32::max) / peak
+    }
+
+    #[test]
+    fn no_pet_is_louder_than_another() {
+        for s in [Sound::Hello, Sound::Boop, Sound::Giggle, Sound::Coo, Sound::Whee] {
+            for v in Voice::ALL {
+                let loud = synth::loudness(&s.samples(v, 1.0, 5));
+                assert!((loud - s.level()).abs() < 1.5, "{s:?} by {v:?} is {loud:.1} dB, not {:.1}", s.level());
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_is_shrill_or_sudden() {
+        for s in Sound::ALL {
+            for v in Voice::ALL {
+                let x = s.samples(v, 1.2, 11);
+                assert!(above(&x, 4500.0) < 0.12, "{s:?} by {v:?}: {:.2} above 4.5 kHz", above(&x, 4500.0));
+                let sharp = sharpest(&x);
+                assert!(sharp < 0.8, "{s:?} by {v:?} jumps in: {sharp:.2}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_sound_is_never_quite_the_same() {
+        let a = Sound::Boop.samples(Voice::Kitten, 1.0, 1);
+        assert!((2..20).all(|seed| Sound::Boop.samples(Voice::Kitten, 1.0, seed) != a));
+    }
+
+    #[test]
+    fn a_crowd_doesnt_chatter() {
+        // ten pets, each wanting to make some little noise every second
+        let mut m = Manners::default();
+        let mut heard = 0;
+        for i in 0..600 {
+            let s = [Sound::Page, Sound::Tick, Sound::Hum, Sound::Sip, Sound::Tap][i % 5];
+            heard += m.allow(i as f64 * 0.1, s, 10).is_some() as u32;
+        }
+        assert!((2..=6).contains(&heard), "{heard} in a minute");
+    }
+
+    #[test]
+    fn you_always_get_an_answer() {
+        let mut m = Manners::default();
+        let gains: Vec<f32> = (0..12).map(|i| m.allow(i as f64 * 0.4, Sound::Boop, 8).unwrap()).collect();
+        assert_eq!(gains[0], 1.0);
+        assert!(gains.windows(2).all(|w| w[1] <= w[0]) && gains[11] > 0.4);
+        // after a while it's back to normal
+        assert_eq!(m.allow(60.0, Sound::Boop, 8), Some(1.0));
+    }
+
+    /// Every pet's calls and every little effect as a file of its own, with
+    /// the numbers.
+    #[test]
+    #[ignore = "writes sound files, for listening to"]
+    fn sound_files() {
+        let out = std::path::PathBuf::from(std::env::var("OUT").expect("set OUT to a folder"));
+        let (voices, effects) = (out.join("voices"), out.join("effects"));
+        std::fs::create_dir_all(&voices).unwrap();
+        std::fs::create_dir_all(&effects).unwrap();
+        for (n, pet) in crate::sprite::load_built_in().iter().enumerate() {
+            let voice = pet.traits.voice;
+            let pitch = 0.85 + pet.traits.energy.clamp(0.0, 1.0) * 0.35;
+            for (m, mood) in [Mood::Happy, Mood::Short, Mood::Ask, Mood::Grumpy, Mood::Sleepy].into_iter().enumerate() {
+                for take in 0..3u64 {
+                    let x = voice.said(mood, pitch, n as u64 * 100 + m as u64 * 10 + take);
+                    let name = format!("{}-{}-{}.wav", pet.id, format!("{mood:?}").to_lowercase(), take + 1);
+                    std::fs::write(voices.join(name), to_wav(&x, 1.0)).unwrap();
+                }
+            }
+            let h = Sound::Hello.samples(voice, pitch, 40);
+            println!(
+                "{:9} {:8} loud {:.1} dB  peak {:.2}  above 2k {:.2}",
+                pet.id,
+                voice.key(),
+                synth::loudness(&h),
+                h.iter().fold(0.0f32, |m, v| m.max(v.abs())),
+                above(&h, 2000.0)
+            );
+        }
+        for s in Sound::ALL {
+            let x = s.samples(Voice::Plain, 1.0, 3);
+            println!(
+                "{s:?}: {:.2} s  loud {:.1}  above 2k {:.2}  sharpest {:.2}",
+                x.len() as f32 / RATE as f32,
+                synth::loudness(&x),
+                above(&x, 2000.0),
+                sharpest(&x)
+            );
+            std::fs::write(effects.join(format!("{}.wav", format!("{s:?}").to_lowercase())), to_wav(&x, 1.0)).unwrap();
+        }
     }
 }

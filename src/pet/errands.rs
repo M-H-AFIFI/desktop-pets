@@ -202,7 +202,6 @@ impl Pet {
     }
 
     pub(super) fn errand_anim(&self) -> &'static str {
-        let blink = if self.blink_t > 0.0 { "blink" } else { "idle" };
         let fresh = self.step > 0 && self.in_step() < 0.45;
         match self.state {
             State::Mail if fresh => "happy",
@@ -211,7 +210,7 @@ impl Pet {
             State::Count => "work",
             State::Pose if self.step > 0 && self.in_step() < 0.9 => "happy",
             State::Shop if fresh => "happy",
-            _ => blink,
+            _ => "idle",
         }
     }
 
@@ -257,24 +256,24 @@ impl Pet {
         let h = self.height(s);
         let dir = if self.facing_right { 1.0 } else { -1.0 };
         match self.traits.voice {
-            Voice::Purr => {
+            Voice::Tabby => {
                 self.heart(s);
                 self.heart(s);
                 self.say(Sound::Coo);
             }
-            Voice::Yip => {
+            Voice::Puppy => {
                 self.hop(0.9);
                 self.spawn(FxKind::Star, 0.0, 3.0 * s, 0.0, 10.0 * s, 1.0);
             }
-            Voice::Warble => {
+            Voice::Alien => {
                 for i in 0..5 {
                     let a = i as f32 * 1.256;
                     self.spawn(FxKind::Sparkle, a.cos() * 9.0 * s, a.sin() * 4.0 * s, a.cos() * 6.0 * s, 4.0 * s, 0.8);
                 }
                 self.say(Sound::Whirl);
             }
-            Voice::Mumble => {
-                self.spawn(FxKind::Cookie, dir * 4.0 * s, -h * 0.4, 0.0, 4.0 * s, 0.9);
+            Voice::Panda => {
+                self.spawn(FxKind::Snack(hands::Snack::default()), dir * 4.0 * s, -h * 0.4, 0.0, 4.0 * s, 0.9);
                 self.say(Sound::Munch);
             }
             Voice::Robot => {
@@ -282,67 +281,107 @@ impl Pet {
                 self.spawn(FxKind::Sparkle, 3.0 * s, 2.0 * s, 6.0 * s, 8.0 * s, 0.6);
                 self.say(Sound::Ding);
             }
-            Voice::Squeak => {
+            Voice::Rabbit => {
                 self.hop(0.8);
                 self.squash(-0.3);
                 self.say(Sound::Boing);
             }
-            Voice::Crackle => {
+            Voice::Dragon => {
                 for i in 0..3 {
                     let x = (i as f32 - 1.0) * 4.0 * s;
                     self.spawn(FxKind::Puff, x, -h * 0.2, x * 0.8, 10.0 * s, 0.5);
                 }
                 self.say(Sound::Pop);
             }
-            Voice::Chitter => {
+            Voice::Fox => {
                 self.facing_right = !self.facing_right;
                 self.spawn(FxKind::Sparkle, 0.0, 2.0 * s, 0.0, 6.0 * s, 0.7);
                 self.say(Sound::Whirl);
             }
-            Voice::Wobble => {
+            Voice::Jelly => {
                 self.squash(0.45);
                 self.say(Sound::Squish);
             }
-            Voice::Gruff => {
+            Voice::Turtle => {
                 self.squash(0.2);
                 self.spawn(FxKind::Puff, dir * 6.0 * s, -h * 0.3, dir * 5.0 * s, 3.0 * s, 0.5);
                 self.say(Sound::Huff);
             }
-            Voice::Bloop => {
+            Voice::Axolotl => {
                 for i in 0..3 {
                     let x = (i as f32 - 1.0) * 5.0 * s;
                     self.spawn(FxKind::Soap, x, 1.0 * s, 0.0, 7.0 * s, 1.4);
                 }
                 self.say(Sound::Pop);
             }
-            Voice::Croak => {
+            Voice::Frog => {
                 self.hop(1.1);
                 self.spawn(FxKind::Note, dir * 5.0 * s, 3.0 * s, dir * 4.0 * s, 8.0 * s, 1.1);
             }
-            Voice::Whoosh => {
+            Voice::Cloud => {
                 for i in 0..4 {
                     let x = (i as f32 - 1.5) * 4.0 * s;
                     self.spawn(FxKind::Drop, x, 4.0 * s, 0.0, -14.0 * s, 0.6);
                 }
                 self.say(Sound::Drip);
             }
-            Voice::Honk => {
+            Voice::Butterfly => {
+                for i in 0..6 {
+                    let a = i as f32 * 1.047;
+                    self.spawn(FxKind::Sparkle, a.cos() * 8.0 * s, -h * 0.4 + a.sin() * 6.0 * s, a.cos() * 9.0 * s, a.sin() * 9.0 * s, 0.7);
+                }
+            }
+            Voice::Phoenix => {
+                self.hop(0.9);
+                for i in 0..4 {
+                    let x = (i as f32 - 1.5) * 4.0 * s;
+                    self.spawn(FxKind::Star, x, 1.0 * s, x * 0.6, 12.0 * s, 0.8);
+                }
+            }
+            Voice::Anglerfish => {
+                self.spawn(FxKind::Bulb, dir * 9.0 * s, 1.0 * s, 0.0, 4.0 * s, 0.9);
+                self.say(Sound::Ding);
+            }
+            Voice::Chameleon => {
+                self.facing_right = !self.facing_right;
+                self.say(Sound::Pop);
+            }
+            Voice::Astronaut => {
+                self.hop(1.0);
+                self.spawn(FxKind::Star, -5.0 * s, 2.0 * s, -3.0 * s, 5.0 * s, 1.2);
+                self.spawn(FxKind::Star, 5.0 * s, 4.0 * s, 3.0 * s, 5.0 * s, 1.2);
+            }
+            Voice::Golem => {
+                self.squash(0.2);
+                for side in [-1.0, 1.0] {
+                    self.spawn(FxKind::Puff, side * 7.0 * s, -h + 1.0 * s, side * 12.0 * s, 4.0 * s, 0.45);
+                }
+                self.say(Sound::Land);
+            }
+            Voice::Seal => {
+                self.squash(-0.25);
+                for side in [-1.0, 1.0] {
+                    self.spawn(FxKind::Drop, side * 6.0 * s, -h * 0.5, side * 10.0 * s, 14.0 * s, 0.6);
+                }
+                self.say(Sound::Splash);
+            }
+            Voice::Penguin => {
                 for i in 0..3 {
                     let x = (i as f32 - 1.0) * 7.0 * s;
                     self.spawn(FxKind::Sparkle, x, 5.0 * s, 0.0, -5.0 * s, 1.0);
                 }
                 self.say(Sound::Cheer);
             }
-            Voice::Hoot | Voice::Squawk => {
+            Voice::Owl | Voice::Parrot => {
                 self.spawn(FxKind::Note, -4.0 * s, 3.0 * s, -4.0 * s, 8.0 * s, 1.1);
                 self.spawn(FxKind::Note, 4.0 * s, 4.0 * s, 4.0 * s, 7.0 * s, 1.1);
                 self.say(Sound::Hum);
             }
-            Voice::Howl => {
+            Voice::Wolf => {
                 self.spawn(FxKind::Note, dir * 6.0 * s, 3.0 * s, dir * 4.0 * s, 8.0 * s, 1.2);
                 self.say(Sound::Howl);
             }
-            Voice::Peep | Voice::Puff => {
+            Voice::Hamster | Voice::Pompom => {
                 self.squash(-0.35);
                 self.spawn(FxKind::Puff, 0.0, -h, 0.0, 3.0 * s, 0.4);
                 self.say(Sound::Roll);
@@ -352,20 +391,20 @@ impl Pet {
                 self.spawn(FxKind::Sparkle, 0.0, 1.0 * s, 0.0, 5.0 * s, 0.9);
                 self.say(Sound::Whee);
             }
-            Voice::Meow => {
+            Voice::Kitten => {
                 self.spawn(FxKind::Sparkle, dir * 4.0 * s, 2.0 * s, 0.0, 6.0 * s, 0.8);
                 self.say(Sound::Coo);
             }
-            Voice::Crunch => {
+            Voice::Toaster => {
                 self.spawn(FxKind::Steam, 0.0, 1.0 * s, 0.0, 5.0 * s, 0.9);
                 self.say(Sound::Pop);
             }
-            Voice::Snuffle => {
+            Voice::Hedgehog => {
                 self.spawn(FxKind::Puff, dir * 7.0 * s, -h * 0.4, dir * 4.0 * s, 2.0 * s, 0.5);
                 self.squash(0.15);
                 self.say(Sound::Sneeze);
             }
-            Voice::Buzz => {
+            Voice::Bee => {
                 for i in 0..4 {
                     let x = -dir * (3.0 + i as f32 * 3.0) * s;
                     self.spawn(FxKind::Sparkle, x, -h * 0.2 + i as f32 * 2.0 * s, 0.0, 3.0 * s, 0.5 + i as f32 * 0.15);
@@ -373,13 +412,13 @@ impl Pet {
                 self.say(Sound::Whirl);
             }
             // the rubber duck gets the "aha" moment, squeak and all
-            Voice::Quack => {
+            Voice::Duck => {
                 self.squash(0.4);
                 self.spawn(FxKind::Bulb, 0.0, 3.0 * s, 0.0, 6.0 * s, 1.1);
                 self.say(Sound::Idea);
             }
             // Lazlo flicks a little paint around, in no hurry at all
-            Voice::Drawl => {
+            Voice::Sloth => {
                 for i in 0..2 {
                     let x = (i as f32 * 2.0 - 1.0) * 6.0 * s;
                     self.spawn(FxKind::Splat, x, -h * 0.3, 0.0, 0.0, 0.9);
@@ -388,13 +427,13 @@ impl Pet {
                 self.say(Sound::Scribble);
             }
             // Praline sets down a fresh cup, steam and all
-            Voice::Chime => {
+            Voice::Lamb => {
                 self.spawn(FxKind::Steam, dir * 5.0 * s, 1.0 * s, 0.0, 5.0 * s, 0.9);
                 self.spawn(FxKind::Heart, -dir * 4.0 * s, 2.0 * s, 0.0, 6.0 * s, 1.0);
                 self.say(Sound::Sip);
             }
             // Comet does a lap of nothing and leaves a trail of dust
-            Voice::Zoom => {
+            Voice::Cheetah => {
                 for i in 0..3 {
                     let x = -dir * (4.0 + i as f32 * 4.0) * s;
                     self.spawn(FxKind::Puff, x, -h * 0.9, -dir * 6.0 * s, 1.0 * s, 0.35 + i as f32 * 0.1);
@@ -403,7 +442,7 @@ impl Pet {
                 self.say(Sound::Whee);
             }
             // Squiggle blows a few bubbles from somewhere
-            Voice::Gloop => {
+            Voice::Octopus => {
                 for i in 0..3 {
                     let x = (i as f32 - 1.0) * 4.0 * s;
                     self.spawn(FxKind::Soap, x, 2.0 * s, x * 0.3, 5.0 * s + i as f32 * s, 1.1);
@@ -412,7 +451,7 @@ impl Pet {
                 self.say(Sound::Pop);
             }
             // Mallow jumps in a puddle, splashing both ways, and Dot loves it
-            Voice::Giggle => {
+            Voice::Girl => {
                 for side in [-1.0, 1.0] {
                     self.spawn(FxKind::Puff, side * 5.0 * s, -h * 0.95, side * 14.0 * s, 4.0 * s, 0.45);
                 }
@@ -421,7 +460,7 @@ impl Pet {
                 self.say(Sound::Giggle);
             }
             // Yuzu's tail puffs up and sheds a few sparks of fox fire
-            Voice::Kyu => {
+            Voice::Kitsune => {
                 for i in 0..3 {
                     let x = -dir * (3.0 + i as f32 * 3.0) * s;
                     self.spawn(FxKind::Sparkle, x, -h * 0.3, -dir * 2.0 * s, (6.0 + i as f32 * 2.0) * s, 0.9);
@@ -430,25 +469,25 @@ impl Pet {
                 self.say(Sound::Hello);
             }
             // Taro pats his belly, twice, and the leaf on his head jumps
-            Voice::Thrum => {
+            Voice::Tanuki => {
                 self.squash(-0.3);
                 self.spawn(FxKind::Note, dir * 5.0 * s, 2.0 * s, dir * 3.0 * s, 7.0 * s, 1.0);
                 self.say(Sound::Drum);
             }
             // Pickle tries a roar
-            Voice::Rawr => {
+            Voice::Dinosaur => {
                 self.squash(0.35);
                 self.spawn(FxKind::Alert, 0.0, 2.0 * s, 0.0, 5.0 * s, 0.8);
                 self.say(Sound::Rawr);
             }
             // Fudge does a loop the loop
-            Voice::Click => {
+            Voice::Bat => {
                 self.hop(1.0);
                 self.spawn(FxKind::Sparkle, 0.0, 1.0 * s, 0.0, 6.0 * s, 0.9);
                 self.say(Sound::Whee);
             }
             // Sunny doesn't do much, and that's the point
-            Voice::Wheek => {
+            Voice::Capybara => {
                 self.heart(s);
                 self.spawn(FxKind::Steam, dir * 4.0 * s, 1.0 * s, 0.0, 4.0 * s, 1.0);
                 self.say(Sound::Coo);
@@ -467,28 +506,7 @@ mod tests {
     use crate::sound::Voice;
 
     fn world(scene: Scene) -> World {
-        World {
-            dt: 1.0 / 30.0,
-            scale: 3.0,
-            left: 0.0,
-            right: 1920.0,
-            cursor: (5000.0, 5000.0),
-            cursor_moved: 0.0,
-            hovered: false,
-            night: false,
-            tool: ToolState::Idle,
-            music: 0.0,
-            beat: false,
-            wander: true,
-            playful: true,
-            play_alone: false,
-            peek: false,
-            taskbar: true,
-            click: None,
-            scene,
-            winter: false,
-            ledge: None,
-        }
+        World { scene, play_alone: false, peek: false, ..World::quiet() }
     }
 
     fn run_until(p: &mut Pet, w: &World, secs: f32, done: impl Fn(&Pet) -> bool) -> bool {

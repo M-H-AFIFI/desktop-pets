@@ -6,6 +6,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-29
+
+The big one. Pets that dance on the beat, seven new ones, a whole wardrobe, four seasons and a new Settings window.
+
+### Added
+
+- **Dancing on the beat.** The pets hear the tempo of what's playing and step on it. They catch up within a few seconds when the song changes, wait through a quiet intro, and dance in a row when there are two or more. The app now listens to what your PC is playing to do this. It does that in memory, saves nothing and sends nothing, and doesn't use your microphone. **Keep time with the music** under Settings → Music and sound turns it off.
+- **Seven new pets**, which makes forty-two:
+  - Winkle, a butterfly who lands on windows, on other pets and on your cursor.
+  - Saffron, a young phoenix who goes up in flames now and then and climbs out of the ashes.
+  - Glim, an anglerfish with a lamp.
+  - Pesto, a chameleon with one eye on you and one on everything else.
+  - Juno, an astronaut who never got used to the gravity.
+  - Cobble, a small golem whose arms aren't attached.
+  - Puck, a seal pup who will balance anything on his nose.
+- **A party piece for everyone.** Double-click a pet. Kai spins in his shell, Taro turns into a teapot, Nori slides past on his belly.
+- **One thing they can't resist.** Mochi climbs into the box when a download lands, Sesame lies down on the keyboard when you write, Pickle stomps a very small city when you put a film on.
+- **Hugs, snacks and somersaults.** Press and hold for a hug. Throw a pet and it tumbles through the air. Hold the cursor above its head and it jumps for it. Every pet has a favourite snack.
+- **A proper wardrobe.** Sixteen markings, twenty colours, eye colours (one of each if you like), 17 hats, glasses, 13 things to wear and 10 to carry. Lanterns come in six shapes with their own light. The things pets were drawn with can change too: Pickle's jumper, Fudge's scarf, Sunny's orange, Yuzu's lantern.
+- **Seasons.** Snow that settles on the taskbar and takes footprints, blossom, fireflies and leaves to kick through. Follow the calendar, north or south, or pick one and keep it.
+- **A diary for every pet:** how long it has been out, what gets it going, pats and treats. It's kept in a file on your PC, and it can be cleared or switched off.
+- **They notice more.** A low battery, a charger, a USB drive, a finished download, a full Recycle Bin, the internet dropping and coming back, the volume turned right up. Each has its own switch.
+- **Company for more apps:** anime, social feeds, file managers and system tools.
+
+### Changed
+
+- **Settings, the menu and the notices are new.** One design in light and dark, with your pets walking about in it. Everything you could set before is still there and most of it is easier to find.
+- **Every pet has its own voice**, much closer to the animal: Rio squawks, Biscuit barks, Moss ribbits. All of them are softer than before.
+- **Livelier faces.** Shinier eyes, warmer cheeks, slow blinks. They look around before they turn, their mouths move when they talk and their eyes follow your cursor.
+- The app only keeps the drawings of the pets that are out, so it uses less of your processor than 1.8.0 did, and about the same memory while Settings is closed.
+- Dress up on Linux and macOS has everything the Windows page has, in the tray menu.
+
 ## [1.8.0] - 2026-12-28
 
 Five new pets, dress up for every pet, sleepy sounds, and more say over when the pets dance.
@@ -265,7 +297,8 @@ The first release.
 
 - The `.exe` isn't code-signed yet, so SmartScreen may warn on first launch.
 
-[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/M-H-AFIFI/desktop-pets/compare/v1.6.0...v1.7.0

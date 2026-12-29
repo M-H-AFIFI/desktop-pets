@@ -3,15 +3,15 @@ Small pixel pets that live on top of your Windows taskbar.
 
 WHAT IT DOES
 
-Sixteen little pets walk along the top edge of your taskbar. They nap, wander, look up when your cursor comes near and curl up to sleep when you step away. You choose which ones come along.
+Forty-two little pets, and you choose which ones move in. They walk along the top edge of your taskbar, nap, get into things and come running when you're back at your desk.
 
-- Click a pet to pet it, or drag it anywhere and drop it.
-- Play music or a video and the pets dance along.
+- Click a pet to pet it, press and hold for a hug, or pick it up and throw it.
+- Play some music and they dance to it, on the beat.
+- Dress them up: coats, markings, eyes, hats, clothes and things to carry.
+- Turn on a season and it snows on your taskbar.
 - Connect a coding tool such as Claude Code or Codex, and a pet sits down at a tiny laptop while the tool works.
-- Pets make small sounds when you pick them up, drop them or cheer them on. You can turn the sounds down or off in Settings.
-- Optional break reminders, a ghost mode that lets clicks pass through, five sizes, and light and dark themes.
 
-Left-click the Taskbar Companions icon in the tray to open Settings. Right-click it for the menu.
+Click the icon by the clock for Settings. Right-click it, or a pet, for the menu.
 
 WHAT THIS SETUP DOES
 
@@ -22,9 +22,11 @@ WHAT THIS SETUP DOES
 
 YOUR PRIVACY
 
-Taskbar Companions has no account, no ads and no tracking. The only thing it does over the internet is check GitHub for a newer version and, when you choose Update now, download it from GitHub. You can turn the check off in Settings > About.
+There's no account, no ads and no tracking. The only thing the app does over the internet is ask GitHub for a newer version and, when you choose to update, download it. You can turn that off in Settings > About.
 
-Your settings and your pets' happiness are kept in %APPDATA%\desktop-pets. Updates leave them as they are.
+To find the beat, the app listens to what your PC is playing while the pets dance. It works that out in memory and forgets it straight away. No sound is ever saved, and none of it leaves your PC. Your microphone isn't used.
+
+Your settings, your pets' happiness and their diaries are kept in %APPDATA%\desktop-pets. Updates leave them as they are.
 
 Taskbar Companions is open source under the MIT License:
 https://github.com/M-H-AFIFI/desktop-pets

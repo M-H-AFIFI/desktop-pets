@@ -21,6 +21,16 @@ fn premul(argb: u32, alpha: f32) -> (f32, f32, f32, f32) {
     (a, r, g, b)
 }
 
+/// How far a point is outside a box, or how deep inside if it's negative,
+/// from how far it is past each side.
+fn from_edge(qx: f32, qy: f32) -> f32 {
+    if qx > 0.0 && qy > 0.0 {
+        (qx * qx + qy * qy).sqrt()
+    } else {
+        qx.max(qy)
+    }
+}
+
 impl Canvas {
     pub fn new(w: i32, h: i32) -> Canvas {
         Canvas { w, h, px: vec![0; (w.max(0) * h.max(0)) as usize] }
@@ -52,6 +62,10 @@ impl Canvas {
         if x < 0 || y < 0 || x >= self.w || y >= self.h || cover <= 0.0 {
             return;
         }
+        if cover >= 1.0 && argb >> 24 == 255 {
+            self.px[(y * self.w + x) as usize] = argb;
+            return;
+        }
         let (sa, sr, sg, sb) = premul(argb, cover.min(1.0));
         if sa <= 0.0 {
             return;
@@ -69,31 +83,95 @@ impl Canvas {
         *d = a << 24 | r << 16 | g << 8 | b;
     }
 
+    /// One row of pixels from `x0` up to `x1`, all covered by the same amount.
+    fn span(&mut self, y: i32, x0: i32, x1: i32, argb: u32, cover: f32) {
+        let (x0, x1) = (x0.max(0), x1.min(self.w));
+        if y < 0 || y >= self.h || x1 <= x0 || cover <= 0.0 {
+            return;
+        }
+        let row = (y * self.w) as usize;
+        let px = &mut self.px[row + x0 as usize..row + x1 as usize];
+        let a = ((argb >> 24) as f32 * cover.min(1.0)).round() as u32;
+        if a == 255 {
+            px.fill(argb);
+            return;
+        }
+        let part = |s: u32| ((argb >> s) & 0xff) * a / 255;
+        let over = a << 24 | part(16) << 16 | part(8) << 8 | part(0);
+        let rest = 255 - a;
+        for d in px {
+            // two channels at a time
+            let rb = (*d & 0x00ff_00ff) * rest + 0x0080_0080;
+            let ag = ((*d >> 8) & 0x00ff_00ff) * rest + 0x0080_0080;
+            let rb = ((rb + ((rb >> 8) & 0x00ff_00ff)) >> 8) & 0x00ff_00ff;
+            let ag = (ag + ((ag >> 8) & 0x00ff_00ff)) & 0xff00_ff00;
+            *d = over.wrapping_add(rb | ag);
+        }
+    }
+
     pub fn fill_rect(&mut self, x: i32, y: i32, w: i32, h: i32, argb: u32) {
         for yy in y.max(0)..(y + h).min(self.h) {
-            for xx in x.max(0)..(x + w).min(self.w) {
-                self.blend(xx, yy, argb, 1.0);
-            }
+            self.span(yy, x, x + w, argb, 1.0);
         }
     }
 
     /// Rounded rectangle with soft edges. Coordinates are floats so things
     /// can sit on half pixels during animations.
     pub fn round_rect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, argb: u32) {
+        self.round_rect_fade(x, y, w, h, r, argb, argb);
+    }
+
+    /// The same, running from one colour at the top to another at the bottom.
+    pub fn round_rect_fade(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, top: u32, bottom: u32) {
+        self.round_rect_around(x, y, w, h, r, top, bottom, [0; 4]);
+    }
+
+    /// The same, leaving out the middle: `hole` is left, top, right, bottom.
+    /// A shadow has no use for the part under its card.
+    fn round_rect_around(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, top: u32, bottom: u32, hole: [i32; 4]) {
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
         let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
         let (cx, cy) = (x + w / 2.0, y + h / 2.0);
         let (hx, hy) = (w / 2.0 - r, h / 2.0 - r);
-        let x0 = (x - 1.0).floor() as i32;
-        let y0 = (y - 1.0).floor() as i32;
-        let x1 = (x + w + 1.0).ceil() as i32;
-        let y1 = (y + h + 1.0).ceil() as i32;
-        for py in y0.max(0)..y1.min(self.h) {
-            for px in x0.max(0)..x1.min(self.w) {
-                let qx = ((px as f32 + 0.5 - cx).abs() - hx).max(0.0);
-                let qy = ((py as f32 + 0.5 - cy).abs() - hy).max(0.0);
-                let d = (qx * qx + qy * qy).sqrt() - r;
-                self.blend(px, py, argb, (0.5 - d).clamp(0.0, 1.0));
+        let (x0, x1) = ((x - 1.0).floor() as i32, (x + w + 1.0).ceil() as i32);
+        for py in ((y - 1.0).floor() as i32).max(0)..((y + h + 1.0).ceil() as i32).min(self.h) {
+            let qy = (py as f32 + 0.5 - cy).abs() - hy;
+            let argb = if top == bottom { top } else { mix(top, bottom, (py as f32 + 0.5 - y) / h) };
+            // between these a whole row can be filled in one go. Beside the
+            // corners that starts where the curve ends, elsewhere at the edge
+            let side = if qy > 0.0 { r.max(1.0) } else { 1.0 };
+            let (in0, in1) = ((x + side).ceil() as i32, (x + w - side).floor() as i32);
+            let edge = |c: &mut Canvas, from: i32, to: i32| {
+                for px in from.max(0)..to.min(c.w) {
+                    let d = from_edge((px as f32 + 0.5 - cx).abs() - hx, qy) - r;
+                    c.blend(px, py, argb, (0.5 - d).clamp(0.0, 1.0));
+                }
+            };
+            if in1 <= in0 {
+                edge(self, x0, x1);
+                continue;
             }
+            edge(self, x0, in0);
+            let cover = (0.5 - (qy - r)).clamp(0.0, 1.0);
+            if py >= hole[1] && py < hole[3] {
+                self.span(py, in0, hole[0].clamp(in0, in1), argb, cover);
+                self.span(py, hole[2].clamp(in0, in1), in1, argb, cover);
+            } else {
+                self.span(py, in0, in1, argb, cover);
+            }
+            edge(self, in1, x1);
+        }
+    }
+
+    /// A soft shadow for a card that's drawn on top of it afterwards: a few
+    /// faint layers, each a little wider and lower than the last.
+    pub fn shadow(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, lift: f32, argb: u32) {
+        let hole = [(x + r).ceil() as i32, (y + 1.0).ceil() as i32, (x + w - r).floor() as i32, (y + h - 1.0).floor() as i32];
+        for i in 1..=3 {
+            let s = i as f32 * lift / 3.0;
+            self.round_rect_around(x - s / 2.0, y + s, w + s, h, r + s / 2.0, argb, argb, hole);
         }
     }
 
@@ -102,14 +180,48 @@ impl Canvas {
         let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
         let (cx, cy) = (x + w / 2.0, y + h / 2.0);
         let (hx, hy) = (w / 2.0 - r, h / 2.0 - r);
-        for py in ((y - 1.0) as i32).max(0)..((y + h + 2.0) as i32).min(self.h) {
-            for px in ((x - 1.0) as i32).max(0)..((x + w + 2.0) as i32).min(self.w) {
-                let qx = ((px as f32 + 0.5 - cx).abs() - hx).max(0.0);
-                let qy = ((py as f32 + 0.5 - cy).abs() - hy).max(0.0);
-                let d = (qx * qx + qy * qy).sqrt() - r;
-                // inside the band [-t, 0]
-                let cover = (0.5 - d).clamp(0.0, 1.0) * (0.5 + d + t).clamp(0.0, 1.0);
-                self.blend(px, py, argb, cover);
+        let (x0, x1) = ((x - 1.0).floor() as i32, (x + w + 1.0).ceil() as i32);
+        let inside = |d: f32| (0.5 - d).clamp(0.0, 1.0) * (0.5 + d + t).clamp(0.0, 1.0);
+        for py in ((y - 1.0).floor() as i32).max(0)..((y + h + 1.0).ceil() as i32).min(self.h) {
+            let qy = (py as f32 + 0.5 - cy).abs() - hy;
+            // the middle of the row only holds the top or bottom edge
+            let side = (if qy > 0.0 { r.max(t) } else { t } + 2.0).ceil() as i32;
+            let (in0, in1) = ((x0 + side).min(x1), (x1 - side).max(x0 + side).min(x1));
+            for px in (x0.max(0)..in0.min(self.w)).chain(in1.max(0)..x1.min(self.w)) {
+                let d = from_edge((px as f32 + 0.5 - cx).abs() - hx, qy) - r;
+                self.blend(px, py, argb, inside(d));
+            }
+            self.span(py, in0, in1, argb, inside(qy - r));
+        }
+    }
+
+    /// Copies a small picture in at `scale` screen pixels to one of its own,
+    /// filling a rounded box `w` by `h`. The bottom left corners line up.
+    pub fn picture(&mut self, from: &Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, scale: i32, clip: (i32, i32)) {
+        let scale = scale.max(1);
+        let (x0, y0) = (x.round() as i32, y.round() as i32);
+        let (x1, y1) = ((x + w).round() as i32, (y + h).round() as i32);
+        let (cx, cy) = ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0);
+        let r = r.min((x1 - x0) as f32 / 2.0).min((y1 - y0) as f32 / 2.0);
+        let (hx, hy) = ((x1 - x0) as f32 / 2.0 - r, (y1 - y0) as f32 / 2.0 - r);
+        let corner = r.ceil() as i32 + 1;
+        for py in y0.max(clip.0).max(0)..y1.min(clip.1).min(self.h) {
+            let v = from.h - 1 - (y1 - 1 - py) / scale;
+            if v < 0 {
+                continue;
+            }
+            let row = &from.px[(v * from.w) as usize..((v + 1) * from.w) as usize];
+            let near = py - y0 < corner || y1 - py <= corner;
+            for px in x0.max(0)..x1.min(self.w) {
+                let Some(&c) = row.get(((px - x0) / scale) as usize) else { break };
+                if near && (px - x0 < corner || x1 - px <= corner) {
+                    let qx = ((px as f32 + 0.5 - cx).abs() - hx).max(0.0);
+                    let qy = ((py as f32 + 0.5 - cy).abs() - hy).max(0.0);
+                    let d = (qx * qx + qy * qy).sqrt() - r;
+                    self.blend(px, py, c | 0xff00_0000, (0.5 - d).clamp(0.0, 1.0));
+                } else {
+                    self.px[(py * self.w + px) as usize] = c | 0xff00_0000;
+                }
             }
         }
     }
@@ -168,21 +280,25 @@ impl Canvas {
         let dh = f.h as f32 * cell_h;
         let x0 = mid - dw / 2.0;
         let y0 = bottom - dh;
+        // the first screen pixel of a column, going by pixel middles
+        let from = |u: usize| ((x0 + u as f32 * cell_w - 0.5).ceil() as i32).clamp(cl, cr.max(cl));
         for py in (y0.floor() as i32).max(ct)..(bottom.ceil() as i32).min(cb) {
             let v = ((py as f32 + 0.5 - y0) / cell_h).floor();
             if v < 0.0 || v >= f.h as f32 {
                 continue;
             }
-            let row = v as usize * f.w;
-            for px in (x0.floor() as i32).max(cl)..((x0 + dw).ceil() as i32).min(cr) {
-                let u = ((px as f32 + 0.5 - x0) / cell_w).floor();
-                if u < 0.0 || u >= f.w as f32 {
-                    continue;
+            let row = &f.px[v as usize * f.w..(v as usize + 1) * f.w];
+            let at = |u: usize| if flip { row[f.w - 1 - u] } else { row[u] };
+            // neighbours of the same colour go in together
+            let mut u = 0;
+            while u < f.w {
+                let idx = at(u);
+                let start = u;
+                while u < f.w && at(u) == idx {
+                    u += 1;
                 }
-                let u = if flip { f.w - 1 - u as usize } else { u as usize };
-                let idx = f.px[row + u] as usize;
                 if idx != 0 {
-                    self.blend(px, py, palette[idx], alpha);
+                    self.span(py, from(start), from(u), palette[idx as usize], alpha);
                 }
             }
         }
@@ -266,6 +382,21 @@ pub fn mix(a: u32, b: u32, t: f32) -> u32 {
 }
 
 #[cfg(test)]
+impl Canvas {
+    /// Saves the picture as a PAM file, for looking at drawings by eye.
+    /// `convert drawing.pam drawing.png` turns it into something friendlier.
+    pub fn save(&self, path: &std::path::Path) {
+        let mut out = format!("P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", self.w, self.h).into_bytes();
+        for &p in &self.px {
+            let a = p >> 24;
+            let ch = |s: u32| ((((p >> s) & 0xff) * 255).checked_div(a).unwrap_or(0)).min(255) as u8;
+            out.extend([ch(16), ch(8), ch(0), a as u8]);
+        }
+        std::fs::write(path, out).unwrap();
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -281,6 +412,39 @@ mod tests {
     }
 
     #[test]
+    fn fills_are_solid_in_the_middle_and_soft_at_the_edge() {
+        for r in [0.0, 3.0, 9.0] {
+            let mut c = Canvas::new(40, 30);
+            c.clear(0xffff_ffff);
+            c.round_rect(4.0, 5.0, 30.0, 20.0, r, 0xff00_0000);
+            assert_eq!(c.px[15 * 40 + 20], 0xff00_0000, "r {r}");
+            assert_eq!(c.px[15 * 40 + 4], 0xff00_0000, "r {r}");
+            assert_eq!(c.px[15 * 40 + 33], 0xff00_0000, "r {r}");
+            assert_eq!(c.px[5 * 40 + 20], 0xff00_0000, "r {r}");
+            assert_eq!(c.px[15 * 40 + 34], 0xffff_ffff, "r {r}");
+            assert_eq!(c.px[4 * 40 + 20], 0xffff_ffff, "r {r}");
+            // only round corners are cut off
+            assert_eq!(c.px[5 * 40 + 4] == 0xff00_0000, r == 0.0, "r {r}");
+        }
+    }
+
+    #[test]
+    fn a_shadow_only_skips_what_its_card_covers() {
+        let (mut all, mut quick) = (Canvas::new(60, 50), Canvas::new(60, 50));
+        all.clear(0xffff_ffff);
+        quick.clear(0xffff_ffff);
+        for i in 1..=3 {
+            let s = i as f32 * 2.0;
+            all.round_rect(10.0 - s / 2.0, 8.0 + s, 36.0 + s, 24.0, 7.0 + s / 2.0, 0x2000_0000);
+        }
+        quick.shadow(10.0, 8.0, 36.0, 24.0, 7.0, 6.0, 0x2000_0000);
+        for c in [&mut all, &mut quick] {
+            c.round_rect(10.0, 8.0, 36.0, 24.0, 7.0, 0xffff_ffff);
+        }
+        assert_eq!(all.px, quick.px);
+    }
+
+    #[test]
     fn out_of_bounds_is_ignored() {
         let mut c = Canvas::new(4, 4);
         c.blend(-1, 0, 0xffffffff, 1.0);
@@ -291,7 +455,7 @@ mod tests {
 
     #[test]
     fn sprite_scales_and_flips() {
-        let f = Frame { w: 2, h: 1, px: vec![1, 0] };
+        let f = Frame { w: 2, h: 1, px: vec![1, 0], off: 0 };
         let pal = [0, 0xffff0000];
         let mut c = Canvas::new(4, 2);
         c.sprite(&f, &pal, 0.0, 2.0, 2.0, 1.0, 1.0, false, 1.0);
@@ -307,7 +471,7 @@ mod tests {
     #[test]
     fn a_quarter_turn_lies_the_sprite_down() {
         // a 1x3 stick, turned a quarter around its middle, lies flat
-        let f = Frame { w: 1, h: 3, px: vec![1, 1, 1] };
+        let f = Frame { w: 1, h: 3, px: vec![1, 1, 1], off: 0 };
         let pal = [0, 0xff00ff00];
         let mut c = Canvas::new(5, 5);
         c.sprite_turned(&f, &pal, 2.0, 4.0, 1.0, (1.0, 1.0), false, 1.0, (std::f32::consts::FRAC_PI_2, 0.5));

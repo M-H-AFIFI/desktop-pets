@@ -9,6 +9,10 @@ color a b83f45
 color w ffffff
 color y ffd65c
 color F fff6c2
+color p ffb3c4
+color g 6fae5a
+color b 9a6b45
+color B 74492c
 
 @beanie 2
 ....kk....
@@ -67,3 +71,86 @@ kAAkAAk
 kkkkkkkk
 kaaaaaak
 kkkkkkkk
+
+@straw 2
+.....kkkkk.....
+....kyyyyyk....
+....kyFyyyk....
+....kAAAAAk....
+.kkkkAaaaAkkkk.
+kyyFyyyyyyyyyyk
+.kkkkkkkkkkkkk.
+
+@blossom 1
+...kk.kkk.kk...
+..kAAkwwwkAAk..
+.kkAykwywkyAkk.
+kgkkkgkkkgkkkgk
+.k.kgkkgkkgk.k.
+
+@leaf 1
+......kkk
+....kkAAk
+..kkAAaAk
+.kAAAaAk.
+.kAAaAAk.
+.kAaAAk..
+.kaAkk...
+.kkk.....
+..k......
+
+@witch 2
+......kkk...
+.....kAAk...
+....kAAk....
+....kAAAk...
+...kAAAak...
+...kyyyyk...
+.kkkAAAAkkk.
+kAAAAAAAAAak
+.kkkkkkkkkk.
+
+@santa 2
+.....kkkk....
+....kAAAAkk..
+...kAAAAAaak.
+..kAAAAAakwwk
+.kAAAAAAkkwwk
+kwwwwwwwwkkk.
+kwwwwwwwwk...
+.kkkkkkkk....
+
+@antlers 1
+k..kk.....kk..k
+kbkbk.....kbkbk
+.kbbk.....kbbk.
+..kbbk...kbbk..
+...kbk...kbk...
+...kBk...kBk...
+
+@bunny 1
+.kkk...kkk.
+kAAAk.kAAAk
+kApAk.kApAk
+kApAk.kApAk
+kApAk.kApAk
+kAAAk.kAAAk
+.kAAk.kAAk.
+
+@chef 1
+..kkk.kkk..
+.kwwwkwwwk.
+kwwwwwwwwwk
+kwwawwwawwk
+.kwwwwwwwk.
+.kAAAAAAAk.
+.kkkkkkkkk.
+
+@halo 0
+...kkkkk...
+.kkFyyyykk.
+kyyk...kyyk
+.kkyyyyykk.
+...kkkkk...
+...........
+...........

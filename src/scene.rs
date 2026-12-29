@@ -57,6 +57,53 @@ pub enum Scene {
     Weather,
     /// Following the scores: ESPN, FotMob, BBC Sport.
     Sports,
+    /// Anime: Crunchyroll, HIDIVE, MyAnimeList.
+    Anime,
+    /// Scrolling through a feed: Reddit, X, Instagram, TikTok.
+    Social,
+    /// Tidying up: File Explorer, Finder, 7-Zip.
+    Files,
+    /// Looking after the computer: Task Manager, Settings, Disk Utility.
+    System,
+}
+
+impl Scene {
+    pub const ALL: [Scene; 29] = [
+        Scene::None,
+        Scene::Video,
+        Scene::Chat,
+        Scene::Game,
+        Scene::Music,
+        Scene::Code,
+        Scene::Draw,
+        Scene::Write,
+        Scene::Read,
+        Scene::Meeting,
+        Scene::Mail,
+        Scene::Sheets,
+        Scene::Learn,
+        Scene::Photo,
+        Scene::Shop,
+        Scene::Studio,
+        Scene::Film,
+        Scene::Plan,
+        Scene::Travel,
+        Scene::Cook,
+        Scene::News,
+        Scene::Build,
+        Scene::Listen,
+        Scene::Weather,
+        Scene::Sports,
+        Scene::Anime,
+        Scene::Social,
+        Scene::Files,
+        Scene::System,
+    ];
+
+    /// By its name in lower case, as the pet files write it.
+    pub fn from_key(key: &str) -> Option<Scene> {
+        Scene::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(key))
+    }
 }
 
 const BROWSERS: &[&str] = &[
@@ -88,19 +135,25 @@ const BROWSERS: &[&str] = &[
 // Checked in this order against a browser tab's title, so YouTube Music
 // counts as music before plain YouTube counts as a video.
 const MUSIC_SITES: &[&str] = &["youtube music", "spotify", "soundcloud", "deezer", "apple music", "anghami", "tidal", "bandcamp"];
-const VIDEO_SITES: &[&str] = &[
-    "youtube",
-    "netflix",
-    "twitch",
-    "prime video",
-    "disney+",
-    "hulu",
-    "shahid",
-    "crunchyroll",
-    "vimeo",
-    "watch it",
-    "osn+",
-    "dailymotion",
+const VIDEO_SITES: &[&str] =
+    &["youtube", "netflix", "twitch", "prime video", "disney+", "hulu", "shahid", "vimeo", "watch it", "osn+", "dailymotion"];
+// Checked before the video sites, so an episode on YouTube counts too
+const ANIME_SITES: &[&str] = &["crunchyroll", "hidive", "anime", "myanimelist", "anilist"];
+const SOCIAL_SITES: &[&str] = &[
+    "reddit",
+    "facebook",
+    "instagram",
+    "tiktok",
+    "home / x",
+    " on x: ",
+    "twitter",
+    "threads",
+    "bluesky",
+    "mastodon",
+    "tumblr",
+    "linkedin",
+    "snapchat",
+    "quora",
 ];
 const CHAT_SITES: &[&str] = &["discord", "whatsapp", "telegram", "messenger", "slack", "microsoft teams", "google chat"];
 const GAME_SITES: &[&str] = &["poki", "crazygames", "chess.com"];
@@ -121,10 +174,13 @@ const LEARN_SITES: &[&str] = &[
     "memrise",
     "codecademy",
     "freecodecamp",
+    "leetcode",
+    "babbel",
+    "desmos",
     "google classroom",
     "moodle",
 ];
-const PHOTO_SITES: &[&str] = &["google photos", "icloud photos", "flickr", "instagram", "pinterest", "unsplash", "500px"];
+const PHOTO_SITES: &[&str] = &["google photos", "icloud photos", "flickr", "pinterest", "unsplash", "500px"];
 // "noon" alone would match every afternoon
 const SHOP_SITES: &[&str] =
     &["amazon.", "ebay", "aliexpress", "etsy", "shein", "temu", "noon.com", "jumia", "walmart", "best buy", "ikea", "zalando"];
@@ -225,6 +281,11 @@ const MUSIC_APPS: &[&str] = &[
     "anghami",
     "winamp",
     "music",
+    "youtube music",
+    "ytmdesktop",
+    "cider",
+    "plexamp",
+    "qobuz",
     "rhythmbox",
     "lollypop",
     "elisa",
@@ -247,6 +308,10 @@ const VIDEO_APPS: &[&str] = &[
     "video.ui",
     "microsoft.media.player",
     "stremio",
+    "plex",
+    "kodi",
+    "jellyfinmediaplayer",
+    "netflix",
     "tv",
     "quicktime player",
     "iina",
@@ -271,6 +336,11 @@ const CHAT_APPS: &[&str] = &[
     "element",
     "skype",
     "viber",
+    "wechat",
+    "line",
+    "beeper",
+    "zulip",
+    "mattermost",
     "messenger",
     "zoom.us",
     "microsoft teams",
@@ -284,6 +354,13 @@ const CODE_APPS: &[&str] = &[
     "windsurf",
     "antigravity",
     "zed",
+    "fleet",
+    "vscodium",
+    "codium",
+    "emacs",
+    "neovide",
+    "phpstorm64",
+    "datagrip64",
     "devenv",
     "idea64",
     "pycharm64",
@@ -488,6 +565,58 @@ const WEATHER_APPS: &[&str] = &["weather"];
 const SPORTS_APPS: &[&str] = &["fotmob", "onefootball", "sofascore", "espn"];
 const NEWS_APPS: &[&str] = &["netnewswire", "reeder", "feedly", "newsflash", "akregator", "liferea", "quiterss", "fluent reader"];
 const NEWS_APPS_EXACT: &[&str] = &["news"];
+// "threads" and "x" are too common as program names to go by
+const SOCIAL_APPS: &[&str] = &["instagram", "tiktok", "facebook", "reddit", "linkedin", "bluesky", "tweeten"];
+const FILE_APPS_EXACT: &[&str] = &[
+    "explorer",
+    "files",
+    "finder",
+    "nautilus",
+    "org.gnome.nautilus",
+    "dolphin",
+    "thunar",
+    "nemo",
+    "caja",
+    "pcmanfm",
+    "pcmanfm-qt",
+    "doublecmd",
+    "totalcmd",
+    "totalcmd64",
+    "onecommander",
+    "forklift",
+    "7zfm",
+    "winrar",
+    "peazip",
+    "file-roller",
+    "ark",
+    "treesize",
+    "windirstat",
+];
+const SYSTEM_APPS_EXACT: &[&str] = &[
+    "taskmgr",
+    "systemsettings",
+    "mmc",
+    "regedit",
+    "control",
+    "msconfig",
+    "perfmon",
+    "resmon",
+    "procexp",
+    "procexp64",
+    "hwinfo64",
+    "cpuz",
+    "gpu-z",
+    "msiafterburner",
+    "system settings",
+    "system preferences",
+    "activity monitor",
+    "disk utility",
+    "gnome-control-center",
+    "gnome-system-monitor",
+    "plasma-systemmonitor",
+    "ksysguard",
+    "gparted",
+];
 const GAME_APPS: &[&str] =
     &["robloxplayerbeta", "minecraft.windows", "minecraftlauncher", "javaw", "osu!", "terraria", "minecraft", "steam_osx"];
 // Games installed by a store live in one of these folders.
@@ -533,6 +662,8 @@ pub fn classify(path: &str, title: &str) -> Scene {
             Scene::Music
         } else if any_in(&title, FILM_SITES) {
             Scene::Film
+        } else if any_in(&title, ANIME_SITES) {
+            Scene::Anime
         } else if any_in(&title, VIDEO_SITES) {
             Scene::Video
         } else if any_in(&title, MEETING_SITES) {
@@ -551,6 +682,8 @@ pub fn classify(path: &str, title: &str) -> Scene {
             } else {
                 Scene::Chat
             }
+        } else if any_in(&title, SOCIAL_SITES) {
+            Scene::Social
         } else if any_in(&title, GAME_SITES) {
             Scene::Game
         } else if any_in(&title, DRAW_SITES) {
@@ -655,6 +788,22 @@ pub fn classify(path: &str, title: &str) -> Scene {
     }
     if app_in(&exe, SPORTS_APPS, &[]) {
         return Scene::Sports;
+    }
+    if app_in(&exe, SOCIAL_APPS, &[]) {
+        return Scene::Social;
+    }
+    if FILE_APPS_EXACT.contains(&exe.as_str()) {
+        // Dolphin is KDE's file manager, and also plays GameCube discs
+        if exe == "dolphin" && title.starts_with("dolphin") {
+            return Scene::Game;
+        }
+        // Explorer also draws the desktop and the taskbar, which have no title
+        // of their own
+        let desktop = title.is_empty() || title == "program manager";
+        return if exe == "explorer" && desktop { Scene::None } else { Scene::Files };
+    }
+    if SYSTEM_APPS_EXACT.contains(&exe.as_str()) || (exe == "applicationframehost" && title == "settings") {
+        return Scene::System;
     }
     // the Weather app on Windows runs inside a host program, so its title
     // is all there is to go on
@@ -791,12 +940,36 @@ mod tests {
         assert_eq!(classify("C:\\x\\Lightroom.exe", "Lightroom Classic"), Scene::Photo);
         assert_eq!(classify("/System/Applications/Photos.app/Contents/MacOS/Photos", "Library"), Scene::Photo);
         assert_eq!(classify("/usr/bin/darktable", "darktable"), Scene::Photo);
-        assert_eq!(classify("C:\\x\\chrome.exe", "Instagram - Google Chrome"), Scene::Photo);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Your Pinterest boards - Google Chrome"), Scene::Photo);
         assert_eq!(classify("C:\\x\\chrome.exe", "Amazon.eg : headphones - Google Chrome"), Scene::Shop);
         assert_eq!(classify("C:\\x\\firefox.exe", "noon.com: Online Shopping \u{2014} Mozilla Firefox"), Scene::Shop);
         // Photoshop is still drawing, and an afternoon isn't a shop
         assert_eq!(classify("C:\\x\\Photoshop.exe", "photo.psd"), Scene::Draw);
         assert_eq!(classify("C:\\x\\chrome.exe", "Plans for the afternoon - Google Chrome"), Scene::None);
+    }
+
+    #[test]
+    fn anime_and_feeds() {
+        assert_eq!(classify("C:\\x\\chrome.exe", "Watch Frieren - Crunchyroll - Google Chrome"), Scene::Anime);
+        assert_eq!(classify("C:\\x\\msedge.exe", "Best anime openings - YouTube - Microsoft Edge"), Scene::Anime);
+        assert_eq!(classify("C:\\x\\chrome.exe", "How animation works - YouTube - Google Chrome"), Scene::Video);
+        assert_eq!(classify("C:\\x\\chrome.exe", "r/aww - Reddit - Google Chrome"), Scene::Social);
+        assert_eq!(classify("C:\\x\\firefox.exe", "(3) Home / X \u{2014} Mozilla Firefox"), Scene::Social);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Instagram - Google Chrome"), Scene::Social);
+        assert_eq!(classify("C:\\x\\chrome.exe", "Messenger | Facebook - Google Chrome"), Scene::Chat);
+    }
+
+    #[test]
+    fn tidying_up_and_looking_after_the_computer() {
+        assert_eq!(classify("C:\\Windows\\explorer.exe", "Downloads - File Explorer"), Scene::Files);
+        assert_eq!(classify("C:\\Windows\\explorer.exe", ""), Scene::None);
+        assert_eq!(classify("C:\\Windows\\explorer.exe", "Program Manager"), Scene::None);
+        assert_eq!(classify("/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder", "Documents"), Scene::Files);
+        assert_eq!(classify("/usr/bin/dolphin", "Home \u{2014} Dolphin"), Scene::Files);
+        assert_eq!(classify("C:\\x\\Dolphin.exe", "Dolphin 5.0"), Scene::Game);
+        assert_eq!(classify("C:\\Windows\\System32\\Taskmgr.exe", "Task Manager"), Scene::System);
+        assert_eq!(classify("C:\\Windows\\System32\\ApplicationFrameHost.exe", "Settings"), Scene::System);
+        assert_eq!(classify("C:\\Windows\\System32\\ApplicationFrameHost.exe", "Calculator"), Scene::None);
     }
 
     #[test]
@@ -855,7 +1028,7 @@ mod tests {
 
     #[test]
     fn everything_else_is_nothing() {
-        assert_eq!(classify("C:\\Windows\\explorer.exe", "Downloads"), Scene::None);
+        assert_eq!(classify("C:\\Windows\\System32\\calc.exe", "Calculator"), Scene::None);
         assert_eq!(classify("", ""), Scene::None);
     }
 }

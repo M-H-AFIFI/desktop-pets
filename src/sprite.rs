@@ -14,6 +14,10 @@
 //! blank line between frames.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::pet::hands::Snack;
+use crate::pet::own::{Act, Cue};
 
 #[derive(Clone, Debug)]
 pub struct Frame {
@@ -21,7 +25,14 @@ pub struct Frame {
     pub h: usize,
     /// Palette indices, row by row. 0 is transparent.
     pub px: Vec<u8>,
+    /// What it takes off for this frame: `NO_HAT`, `NO_KIT`, both or neither.
+    pub off: u8,
 }
+
+/// Its hat is off: it's upside down, or there's something on its head already.
+pub const NO_HAT: u8 = 1;
+/// No clothes, glasses or anything in its paw: it's inside its shell, say.
+pub const NO_KIT: u8 = 2;
 
 #[derive(Clone, Debug)]
 pub struct Anim {
@@ -49,6 +60,17 @@ pub struct Traits {
     pub float: bool,
     /// Flies about on little wings, well off the ground, and only lands to sleep.
     pub flies: bool,
+    /// Flies, but the way a butterfly does: up, down, and not quite where it
+    /// was going. Comes down to sit on things. Goes with `flies`.
+    pub flutters: bool,
+    /// Flies slowly and smoothly, as if the air were water.
+    pub swims: bool,
+    /// Falls as if it were on the moon.
+    pub floaty: bool,
+    /// Lands with a thud that others can feel.
+    pub heavy: bool,
+    /// Always lands on its feet.
+    pub nimble: bool,
     /// 0..1, how often it rolls along instead of walking. Round pets only.
     pub roll: f32,
     /// 0..1, how soft it is: landings squash it flatter and it wobbles longer.
@@ -59,12 +81,16 @@ pub struct Traits {
     pub howls: bool,
     /// Curls into a ball and dashes off across the taskbar now and then.
     pub dash: bool,
-    /// Holds up a little lantern after dark. Needs a `@lantern` animation.
-    pub lantern: bool,
     /// Runs itself a warm bath now and then. Needs a `@bath` animation.
     pub bath: bool,
     /// Has a go at a big roar, which comes out small. Needs a `@roar` animation.
     pub roars: bool,
+    /// What goes with its `@own` drawings, the move that's only its own.
+    pub own: Option<Act>,
+    /// The one thing on the PC it can't resist, and what goes with `@love`.
+    pub love: Option<(Cue, Act)>,
+    /// Its favourite snack.
+    pub snack: Option<Snack>,
 }
 
 impl Default for Traits {
@@ -78,14 +104,21 @@ impl Default for Traits {
             hops: 0.1,
             float: false,
             flies: false,
+            flutters: false,
+            swims: false,
+            floaty: false,
+            heavy: false,
+            nimble: false,
             roll: 0.0,
             squish: 0.0,
             voice: crate::sound::Voice::Plain,
             howls: false,
             dash: false,
-            lantern: false,
             bath: false,
             roars: false,
+            own: None,
+            love: None,
+            snack: None,
         }
     }
 }
@@ -105,9 +138,65 @@ pub struct Sheet {
     /// Coats drawn for this pet in particular, such as a white wolf: a name
     /// and the colours it swaps in.
     pub coats: Vec<Coat>,
-    /// The colour of its eyes, if it has a key `e`, for glasses to go round.
+    /// The colour of its eyes: the key `e`, unless the file names another.
     pub eye: Option<u8>,
-    anims: HashMap<String, Anim>,
+    /// The soft light in the bottom corner of its eyes.
+    pub glimmer: Option<u8>,
+    /// The outline where the light falls on it. Everywhere else it's the
+    /// first colour in the file.
+    pub rim: Option<u8>,
+    /// In the first frame of `@idle`: the row its eyes rest on, and the
+    /// first row below its chin.
+    pub face: Option<(i32, i32)>,
+    /// The colours of its tummy and its cheeks.
+    pub tummy: Vec<u8>,
+    pub cheeks: Vec<u8>,
+    /// Things of its own that can be recoloured: a collar, a hat, a wing.
+    pub things: Vec<Thing>,
+    /// What it carries about until you choose something, as `carry.<pet>`
+    /// in the settings would say it.
+    pub carries: String,
+    pub fit: Fit,
+    /// Empty columns added on each side, to make room for what it carries.
+    pub pad: usize,
+    /// Empty rows added above, for a hat or an umbrella.
+    pub lift: usize,
+    /// The colour a lantern lights up in, when it's holding one.
+    pub glow: Option<u8>,
+    /// Shared between copies of a sheet until one of them gets dressed.
+    anims: HashMap<String, Arc<Anim>>,
+    /// Only the few drawings it needs at home have been read in.
+    pub resting: bool,
+    /// Colours of things that are drawn with it but aren't part of it, like a
+    /// rainbow behind a cloud. Hats don't go on top of those.
+    pub aside: Vec<u8>,
+    /// The same animations with whatever only comes out after dark.
+    pub dark: HashMap<String, Arc<Anim>>,
+}
+
+/// Something that belongs to one pet in particular.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thing {
+    pub key: String,
+    pub title: String,
+    /// Palette slots it's drawn in, the main one first.
+    pub colours: Vec<u8>,
+    /// What shows instead with it taken off, slot for slot. Empty for things
+    /// that don't come off.
+    pub bare: Vec<u8>,
+}
+
+/// Where clothes go on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Fit {
+    /// Below the chin, on everyone who stands up straight.
+    #[default]
+    Upright,
+    /// The same, but there's hardly anything there. A butterfly's waist.
+    Slim,
+    /// On its back, for the ones on all fours: left, top, right and bottom
+    /// of what a dog's coat would cover when it's standing still.
+    Long(i32, i32, i32, i32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -118,8 +207,44 @@ pub struct Coat {
 }
 
 impl Sheet {
+    /// The same pet with only its first standing frame, for a small picture.
+    pub fn still(&self) -> Sheet {
+        let mut s = self.clone();
+        s.dark.clear();
+        s.anims.retain(|name, _| name == "idle");
+        if let Some(idle) = s.anims.get_mut("idle").map(Arc::make_mut) {
+            idle.frames.truncate(1);
+        }
+        s
+    }
+
     pub fn anim(&self, name: &str) -> &Anim {
         self.anims.get(name).or_else(|| self.anims.get("idle")).expect("every sheet has an idle animation")
+    }
+
+    fn keep(&mut self, name: String, mut anim: Anim) {
+        if !anim.frames.is_empty() {
+            anim.frames.shrink_to_fit();
+            self.anims.insert(name, Arc::new(anim));
+        }
+    }
+
+    /// It's coming out: read in everything it can do.
+    pub fn wake(&mut self) {
+        if let (true, Some((id, src))) = (self.resting, BUILT_IN.iter().find(|(id, _)| *id == self.id)) {
+            if let Ok(all) = parse(id, src) {
+                *self = all;
+            }
+        }
+    }
+
+    /// It's gone home. There's no need to keep hundreds of drawings in
+    /// memory for somebody who's asleep.
+    pub fn rest(&mut self) {
+        self.dark = HashMap::new();
+        self.anims.retain(|name, _| at_home(name));
+        self.anims.shrink_to_fit();
+        self.resting = true;
     }
 
     pub fn has(&self, name: &str) -> bool {
@@ -132,7 +257,43 @@ impl Sheet {
     }
 
     pub fn frames_mut(&mut self) -> impl Iterator<Item = &mut Frame> {
-        self.anims.values_mut().flat_map(|a| a.frames.iter_mut())
+        self.reels_mut().flat_map(|frames| frames.iter_mut())
+    }
+
+    /// The frames, an animation at a time.
+    pub fn reels_mut(&mut self) -> impl Iterator<Item = &mut Vec<Frame>> {
+        self.anims.values_mut().chain(self.dark.values_mut()).map(|a| &mut Arc::make_mut(a).frames)
+    }
+
+    /// Every animation with its name.
+    pub fn anims(&self) -> impl Iterator<Item = (&String, &Arc<Anim>)> {
+        self.anims.iter()
+    }
+
+    /// Starts the after-dark versions of these off as copies of the everyday ones.
+    pub fn copy_for_dark<'a>(&mut self, names: impl Iterator<Item = &'a String>) {
+        self.dark = names.filter_map(|n| Some((n.clone(), self.anims.get(n)?.clone()))).collect();
+    }
+
+    /// The frames of one animation, to draw on: the ones for after dark, or
+    /// the everyday ones.
+    pub fn frames_of(&mut self, name: &str, night: bool) -> Option<&mut Vec<Frame>> {
+        let from = if night { &mut self.dark } else { &mut self.anims };
+        from.get_mut(name).map(|a| &mut Arc::make_mut(a).frames)
+    }
+
+    /// How big the pet itself is, without room for what it's carrying.
+    pub fn body_size(&self) -> (usize, usize) {
+        let (w, h) = self.size();
+        (w - self.pad * 2, h)
+    }
+
+    /// The animation as it looks after dark.
+    pub fn anim_at(&self, name: &str, night: bool) -> &Anim {
+        match self.dark.get(name) {
+            Some(a) if night => a,
+            _ => self.anim(name),
+        }
     }
 
     pub fn size(&self) -> (usize, usize) {
@@ -158,7 +319,13 @@ impl std::fmt::Display for ParseError {
 }
 
 pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
+    parse_some(id, src, |_| true)
+}
+
+/// Reads a pet file, but only the drawings of the animations that are `wanted`.
+fn parse_some(id: &str, src: &str, wanted: fn(&str) -> bool) -> Result<Sheet, ParseError> {
     let mut sheet = Sheet {
+        resting: false,
         id: id.to_string(),
         name: id.to_string(),
         bio: String::new(),
@@ -167,11 +334,30 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
         body: Vec::new(),
         coats: Vec::new(),
         eye: None,
+        glimmer: None,
+        rim: None,
+        face: None,
+        tummy: Vec::new(),
+        cheeks: Vec::new(),
+        things: Vec::new(),
+        carries: String::new(),
+        fit: Fit::Upright,
+        pad: 0,
+        lift: 0,
+        glow: None,
         anims: HashMap::new(),
+        aside: Vec::new(),
+        dark: HashMap::new(),
     };
     // read after the colours they name, at the end
     let mut body_keys = String::new();
     let mut coat_lines: Vec<(usize, String)> = Vec::new();
+    let mut thing_lines: Vec<(usize, String)> = Vec::new();
+    let (mut tummy_keys, mut cheek_keys, mut eye_key) = (String::new(), String::new(), String::from("e"));
+    let (mut glimmer_key, mut rim_key, mut glow_key) = (String::new(), String::new(), String::new());
+    let mut aside_keys = String::new();
+    // `off = own hat 0-6`: which animation, what comes off, and when
+    let mut off_lines: Vec<(usize, String)> = Vec::new();
     let mut keys: HashMap<char, u8> = HashMap::new();
     let mut current: Option<(String, Anim)> = None;
     let mut rows: Vec<&str> = Vec::new();
@@ -203,7 +389,7 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
                     }
                 }
             }
-            anim.frames.push(Frame { w, h: rows.len(), px });
+            anim.frames.push(Frame { w, h: rows.len(), px, off: 0 });
             rows.clear();
             Ok(())
         };
@@ -215,13 +401,13 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
             flush(&mut rows, &mut current, &keys, row_line)?;
             continue;
         }
-        if t.starts_with('#') && current.is_none() {
+        if t.starts_with('#') && (current.is_none() || (rows.is_empty() && t.starts_with("# "))) {
             continue;
         }
         if let Some(rest) = t.strip_prefix('@') {
             flush(&mut rows, &mut current, &keys, row_line)?;
             if let Some((name, anim)) = current.take() {
-                sheet.anims.insert(name, anim);
+                sheet.keep(name, anim);
             }
             let mut parts = rest.split_whitespace();
             let name = parts.next().unwrap_or_default().to_string();
@@ -229,11 +415,13 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
             current = Some((name, Anim { ms, frames: Vec::new() }));
             continue;
         }
-        if current.is_some() {
+        if let Some((name, _)) = &current {
             if rows.is_empty() {
                 row_line = line;
             }
-            rows.push(t);
+            if wanted(name) {
+                rows.push(t);
+            }
             continue;
         }
         if let Some(rest) = t.strip_prefix("color ") {
@@ -246,9 +434,6 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
                         return Err(ParseError { line, msg: "too many colours".into() });
                     }
                     keys.insert(k, sheet.palette.len() as u8);
-                    if k == 'e' {
-                        sheet.eye = Some(sheet.palette.len() as u8);
-                    }
                     sheet.palette.push(0xff00_0000 | rgb);
                 }
                 _ => return Err(ParseError { line, msg: "expected `color <key> <rrggbb>`".into() }),
@@ -257,6 +442,10 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
         }
         if let Some(rest) = t.strip_prefix("coat ") {
             coat_lines.push((line, rest.to_string()));
+            continue;
+        }
+        if let Some(rest) = t.strip_prefix("thing ") {
+            thing_lines.push((line, rest.to_string()));
             continue;
         }
         if let Some((k, v)) = t.split_once('=') {
@@ -273,12 +462,55 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
                 "hops" => sheet.traits.hops = num()?,
                 "float" => sheet.traits.float = v == "true",
                 "flies" => sheet.traits.flies = v == "true",
+                "flutters" => (sheet.traits.flutters, sheet.traits.flies) = (v == "true", v == "true"),
+                "swims" => (sheet.traits.swims, sheet.traits.flies) = (v == "true", v == "true"),
+                "floaty" => sheet.traits.floaty = v == "true",
+                "heavy" => sheet.traits.heavy = v == "true",
+                "nimble" => sheet.traits.nimble = v == "true",
+                "glow" => glow_key = v.to_string(),
                 "howls" => sheet.traits.howls = v == "true",
                 "dash" => sheet.traits.dash = v == "true",
-                "lantern" => sheet.traits.lantern = v == "true",
                 "bath" => sheet.traits.bath = v == "true",
                 "roars" => sheet.traits.roars = v == "true",
+                "own" => {
+                    let words: Vec<&str> = v.split_whitespace().collect();
+                    let bad = || ParseError { line, msg: "own wants seconds, then a move, a sound and an effect".into() };
+                    sheet.traits.own = Some(Act::parse(&words).ok_or_else(bad)?);
+                }
+                "love" => {
+                    let words: Vec<&str> = v.split_whitespace().collect();
+                    let bad = || ParseError { line, msg: "love wants what it loves, seconds, then a move, a sound and an effect".into() };
+                    let cue = words.first().and_then(|k| Cue::from_key(k)).ok_or_else(bad)?;
+                    sheet.traits.love = Some((cue, Act::parse(&words[1..]).ok_or_else(bad)?));
+                }
+                "snack" => {
+                    let bad = || ParseError { line, msg: format!("nobody has drawn `{v}` yet") };
+                    sheet.traits.snack = Some(Snack::from_key(v).ok_or_else(bad)?);
+                }
+                "aside" => aside_keys = v.to_string(),
+                "off" => off_lines.push((line, v.to_string())),
                 "body" => body_keys = v.to_string(),
+                "tummy" => tummy_keys = v.to_string(),
+                "cheeks" => cheek_keys = v.to_string(),
+                "eye" => eye_key = v.to_string(),
+                "glimmer" => glimmer_key = v.to_string(),
+                "rim" => rim_key = v.to_string(),
+                "carries" => sheet.carries = v.to_string(),
+                "fit" => {
+                    let n: Vec<i32> = v.split_whitespace().skip(1).filter_map(|n| n.parse().ok()).collect();
+                    sheet.fit = match (v.split_whitespace().next(), n.as_slice()) {
+                        (Some("slim"), []) => Fit::Slim,
+                        (Some("long"), &[l, t, r, b]) => Fit::Long(l, t, r, b),
+                        _ => return Err(ParseError { line, msg: "`fit` is `slim`, or `long` and a box".into() }),
+                    }
+                }
+                "face" => {
+                    let mut rows = v.split_whitespace().map(|n| n.parse::<i32>());
+                    match (rows.next(), rows.next()) {
+                        (Some(Ok(eyes)), Some(Ok(chest))) => sheet.face = Some((eyes, chest)),
+                        _ => return Err(ParseError { line, msg: "`face` needs two rows: the eyes and the chest".into() }),
+                    }
+                }
                 "roll" => sheet.traits.roll = num()?,
                 "squish" => sheet.traits.squish = num()?,
                 "voice" => sheet.traits.voice = crate::sound::Voice::from_key(v).unwrap_or_default(),
@@ -290,16 +522,55 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
     }
     flush(&mut rows, &mut current, &keys, row_line)?;
     if let Some((name, anim)) = current.take() {
-        sheet.anims.insert(name, anim);
+        sheet.keep(name, anim);
     }
     if sheet.anims.is_empty() {
         return Err(ParseError { line: 0, msg: "no animations".into() });
     }
-    for k in body_keys.split_whitespace().filter_map(|k| k.chars().next()) {
-        match keys.get(&k) {
-            Some(&i) => sheet.body.push(i),
-            None => return Err(ParseError { line: 0, msg: format!("body colour '{k}' isn't one of the colours") }),
+    let slots = |list: &str, line: usize| -> Result<Vec<u8>, ParseError> {
+        let find = |k: &str| keys.get(&k.chars().next()?).copied();
+        list.split_whitespace().map(|k| find(k).ok_or(ParseError { line, msg: format!("'{k}' isn't one of the colours") })).collect()
+    };
+    sheet.body = slots(&body_keys, 0)?;
+    sheet.tummy = slots(&tummy_keys, 0)?;
+    sheet.cheeks = slots(&cheek_keys, 0)?;
+    sheet.eye = slots(&eye_key, 0).ok().and_then(|s| s.first().copied());
+    sheet.glimmer = slots(&glimmer_key, 0)?.first().copied();
+    sheet.rim = slots(&rim_key, 0)?.first().copied();
+    sheet.glow = slots(&glow_key, 0)?.first().copied();
+    sheet.aside = slots(&aside_keys, 0)?;
+    for (line, rest) in off_lines {
+        let bad = || ParseError { line, msg: "off wants an animation, `hat`, `kit` or `all`, and frames like 2-5".into() };
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let &[anim, what, when] = words.as_slice() else { return Err(bad()) };
+        if !wanted(anim) {
+            continue;
         }
+        let what = match what {
+            "hat" => NO_HAT,
+            "kit" => NO_KIT,
+            "all" => NO_HAT | NO_KIT,
+            _ => return Err(bad()),
+        };
+        let (from, to) = when.split_once('-').unwrap_or((when, when));
+        let (from, to) = (from.parse::<usize>().map_err(|_| bad())?, to.parse::<usize>().map_err(|_| bad())?);
+        let frames = sheet.anims.get_mut(anim).and_then(|a| Arc::make_mut(a).frames.get_mut(from..=to)).ok_or_else(bad)?;
+        for f in frames {
+            f.off |= what;
+        }
+    }
+    // `thing scarf Scarf r q / y y`: a key, a name, the colours it's drawn
+    // in, and what shows in their place when it's off
+    for (line, rest) in thing_lines {
+        let mut parts = rest.splitn(3, ' ');
+        let (key, title) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        let spec = parts.next().unwrap_or_default();
+        let (on, off) = spec.split_once('/').unwrap_or((spec, ""));
+        let (colours, bare) = (slots(on, line)?, slots(off, line)?);
+        if colours.is_empty() || (!bare.is_empty() && bare.len() != colours.len()) {
+            return Err(ParseError { line, msg: format!("`{key}` needs its colours, and as many after the slash") });
+        }
+        sheet.things.push(Thing { key: key.to_string(), title: title.replace('_', " "), colours, bare });
     }
     // `coat Snow y=f4f6fb s=c9cfdc`: a name, then the colours it changes
     for (line, rest) in coat_lines {
@@ -323,7 +594,7 @@ pub fn parse(id: &str, src: &str) -> Result<Sheet, ParseError> {
 }
 
 /// The pets that ship inside the executable, in the order the menus show them.
-pub const BUILT_IN: [(&str, &str); 35] = [
+pub const BUILT_IN: [(&str, &str); 42] = [
     ("mochi", include_str!("../pets/mochi.pet")),
     ("ember", include_str!("../pets/ember.pet")),
     ("bolt", include_str!("../pets/bolt.pet")),
@@ -359,18 +630,44 @@ pub const BUILT_IN: [(&str, &str); 35] = [
     ("pickle", include_str!("../pets/pickle.pet")),
     ("fudge", include_str!("../pets/fudge.pet")),
     ("sunny", include_str!("../pets/sunny.pet")),
+    ("winkle", include_str!("../pets/winkle.pet")),
+    ("saffron", include_str!("../pets/saffron.pet")),
+    ("glim", include_str!("../pets/glim.pet")),
+    ("pesto", include_str!("../pets/pesto.pet")),
+    ("juno", include_str!("../pets/juno.pet")),
+    ("cobble", include_str!("../pets/cobble.pet")),
+    ("puck", include_str!("../pets/puck.pet")),
 ];
 
-/// The things a pet can wear, in `outfits.pet`.
+/// The hats, in `outfits.pet`, and the things to carry, in `carry.pet`.
 pub const OUTFITS: &str = include_str!("../pets/outfits.pet");
+pub const CARRY: &str = include_str!("../pets/carry.pet");
 
 pub const EFFECTS: &str = include_str!("../pets/fx.pet");
 
+/// What a pet that isn't out can do: stand there, or sleep.
+fn at_home(anim: &str) -> bool {
+    matches!(anim, "idle" | "sleep")
+}
+
+/// Every pet with everything it can do.
+#[cfg(test)]
 pub fn load_built_in() -> Vec<Sheet> {
+    load(|_| true)
+}
+
+/// Every pet, resting. `Sheet::wake` reads in the rest.
+pub fn load_resting() -> Vec<Sheet> {
+    let mut all = load(at_home);
+    all.iter_mut().for_each(|s| s.resting = true);
+    all
+}
+
+fn load(wanted: fn(&str) -> bool) -> Vec<Sheet> {
     BUILT_IN
         .iter()
         .map(|(id, src)| {
-            let sheet = parse(id, src).unwrap_or_else(|e| panic!("{id}.pet is broken: {e}"));
+            let sheet = parse_some(id, src, wanted).unwrap_or_else(|e| panic!("{id}.pet is broken: {e}"));
             assert!(sheet.has("idle"), "{id}.pet has no @idle animation");
             sheet
         })
@@ -399,6 +696,19 @@ mod tests {
             assert_ne!(v, crate::sound::Voice::Plain, "{id} has no voice");
             assert!(!seen.contains(&v), "{id} sounds like another pet");
             seen.push(v);
+        }
+    }
+
+    #[test]
+    fn a_resting_pet_is_the_same_pet_once_its_awake() {
+        for (mut rested, full) in load_resting().into_iter().zip(load_built_in()) {
+            assert_eq!((rested.anims.len(), rested.size()), (2, full.size()), "{}", full.id);
+            assert_eq!(rested.palette, full.palette);
+            rested.wake();
+            assert!(!rested.resting && rested.anims.len() == full.anims.len());
+            assert_eq!(rested.anim("own").frames[0].px, full.anim("own").frames[0].px);
+            rested.rest();
+            assert!(rested.resting && rested.has("idle") && !rested.has("own"));
         }
     }
 

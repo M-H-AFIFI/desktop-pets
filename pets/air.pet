@@ -1,0 +1,257 @@
+# What's in the air and on the ground when the app dresses up for a season.
+# Everything here is drawn at the same size as the pets.
+name = air
+
+color w ffffff
+color i d9e8f7
+color I a9c4e2
+color p ffc4d8
+color P f492b4
+color q e0688f
+color o f08a3c
+color O c95f2a
+color r d8483e
+color R a8323a
+color y f6c445
+color Y d99a2b
+color b 9a6238
+color B 6f4429
+color g 7dbb5a
+color G 4f8f45
+color d 3a6e3c
+color c fff6d8
+color l c9f26b
+color v a98be8
+color V 7f62c9
+
+# winter
+@flake-1 200
+w
+
+@flake-2 200
+.i.
+iwi
+.i.
+
+@flake-3 200
+w.i.w
+.wiw.
+iiwii
+.wiw.
+w.i.w
+
+@flake-4 200
+wi
+iI
+
+# spring
+@petal-1 260
+.pp
+pPp
+pp.
+
+ppp
+.PP
+...
+
+.p.
+pPp
+.pp
+
+@petal-2 260
+pp
+Pp
+
+.p
+pP
+
+@tulip 200
+P.P.P
+PPqPP
+PPqPP
+.PPP.
+..g..
+..g.G
+.gg.G
+..gG.
+..g..
+
+@bluebell 200
+.vv..
+vVVg.
+.V.g.
+..vgv
+.vVVV
+..Vg.
+G..g.
+.G.g.
+..Gg.
+
+@daisy 200
+.w.w.
+wwyww
+.yYy.
+wwyww
+.w.w.
+..g..
+.Gg..
+..gG.
+..g..
+
+@sprout 200
+g.g
+.g.
+.g.
+
+@bud 200
+.p.
+pPp
+.g.
+Gg.
+.g.
+.gG
+.g.
+
+@tuft-1 200
+..g..g.
+g.gG.g.
+gGgGgG.
+GgGgGgG
+
+@tuft-2 200
+.g...
+.gG.g
+GgGgG
+
+@tuft-3 200
+...g.
+.g.Gg
+GgGGg
+
+# summer
+@fluff 300
+i.w.i
+.wiw.
+..I..
+..I..
+
+i.w..
+.wiw.
+..I..
+.I...
+
+@fly 200
+l
+
+@poppy 200
+.rrr.
+rrRrr
+rRBRr
+.rrr.
+..g..
+..g.G
+.Gg.G
+..gG.
+..g..
+
+@sunflower 200
+..y.y..
+.yyyyy.
+yyBbByy
+.ybBby.
+yyBbByy
+.yyyyy.
+..yGy..
+...G...
+.G.G...
+.GGG.G.
+...GGG.
+...G...
+
+# autumn
+@leaf-1 220
+..oo.
+.ooOo
+ooOo.
+oOo..
+B....
+
+.ooo.
+oOOOo
+.ooo.
+..B..
+.....
+
+.oo..
+oOoo.
+.oOoo
+..oOo
+....B
+
+.....
+oooo.
+OOOOB
+oooo.
+.....
+
+@leaf-2 220
+r.r.r
+rrRrr
+.rRr.
+rrRrr
+..B..
+
+..r.r
+rrrR.
+.rRrr
+rRr..
+B.r..
+
+r.r..
+.Rrrr
+rrRr.
+..rRr
+..r.B
+
+r.r.r
+.rrr.
+rRRRB
+.rrr.
+r.r.r
+
+@leaf-3 220
+.yy.
+yYyy
+yyYy
+.yYb
+
+yyy.
+yYYy
+.yyb
+....
+
+.yy.
+yyYy
+yYyy
+bYy.
+
+....
+yyy.
+yYYb
+yyy.
+
+@leaf-4 220
+bb.
+bBb
+.bB
+
+.bb
+bBb
+Bb.
+
+@acorn 200
+.bBb.
+bBBBb
+.yYy.
+.yYy.
+..y..
