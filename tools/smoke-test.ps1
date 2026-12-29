@@ -91,13 +91,13 @@ Start-Sleep -Seconds 3
 $rows += Sample "Settings window open"
 Shot "settings"
 
-# Tab walks through the other pages, one picture each
+# Ctrl+Tab goes to the next page, one picture each
 if ($Screenshots) {
     $sh = New-Object -ComObject WScript.Shell
-    foreach ($page in "coding", "activities", "general", "about") {
+    foreach ($page in "dress-up", "diary", "habits", "sound", "around", "coding", "seasons", "general", "news", "about") {
         $null = $sh.AppActivate("Taskbar Companions")
         Start-Sleep -Milliseconds 400
-        $sh.SendKeys("{TAB}")
+        $sh.SendKeys("^{TAB}")
         Start-Sleep -Seconds 2
         Shot "settings-$page"
     }

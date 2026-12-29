@@ -7,6 +7,7 @@ and the Microsoft Store logos in installer/msix/Assets.
 The app itself never runs this; it's only for keeping the pictures in step
 with the sprites.
 """
+import math
 import os
 import re
 import sys
@@ -14,7 +15,7 @@ import sys
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PETS = ["mochi", "pip", "nori", "biscuit", "ember", "moss", "bolt", "clover", "bao", "fig", "pebble", "bramble", "sesame", "olive", "lumi", "kai", "rio", "gummy", "toast", "nimbus", "blip", "pom", "onyx", "bizzy", "puddle", "lazlo", "praline", "comet", "squiggle", "mallow", "yuzu", "taro", "pickle", "fudge", "sunny"]
+PETS = ["mochi", "pip", "nori", "biscuit", "ember", "moss", "bolt", "clover", "bao", "fig", "pebble", "bramble", "sesame", "olive", "lumi", "kai", "rio", "gummy", "toast", "nimbus", "blip", "pom", "onyx", "bizzy", "puddle", "lazlo", "praline", "comet", "squiggle", "mallow", "yuzu", "taro", "pickle", "fudge", "sunny", "winkle", "saffron", "glim", "pesto", "juno", "cobble", "puck"]
 
 BG = (246, 244, 241, 255)
 BAR = (43, 37, 48, 255)
@@ -40,7 +41,7 @@ def load(name):
             flush()
             parts = s[1:].split()
             cur = parts[0]
-            anims[cur] = (int(parts[1]), [])
+            anims[cur] = (int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0, [])
             continue
         m = re.match(r"^color\s+(\S)\s+([0-9a-fA-F]{6})", s)
         if m:
@@ -74,13 +75,14 @@ def stage(w, h):
 
 
 def shadow(im, cx, floor, width):
-    d = ImageDraw.Draw(im, "RGBA")
-    d.ellipse([cx - width // 2, floor - 5, cx + width // 2, floor + 3], fill=(0, 0, 0, 40))
+    dark = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    ImageDraw.Draw(dark).ellipse([cx - width // 2, floor - 5, cx + width // 2, floor + 3], fill=(0, 0, 0, 40))
+    im.alpha_composite(dark)
 
 
 def pet_gif(name, scale=5):
     meta, pal, anims = load(name)
-    flies = meta.get("flies") == "true"
+    flies = any(meta.get(k) == "true" for k in ("flies", "flutters", "swims"))
     fw, fh = len(anims["idle"][1][0][0]), len(anims["idle"][1][0])
     W, H = 64 * scale, (fh + 6 + (6 if flies else 0)) * scale + 14
     floor = H - 14
@@ -114,7 +116,10 @@ def pet_gif(name, scale=5):
     for i in range(steps):
         add(walk[i % len(walk)], left + (right - left) * i / (steps - 1), ms, True, lift("walk", i))
     play("happy", right, 2)
-    play("work", right, 2)
+    # its party piece, for as long as the pet file says
+    ms, own = anims["own"]
+    for i in range(min(len(own) * 2, max(len(own), 3000 // ms))):
+        add(own[i % len(own)], right, ms, False, lift("own", i))
     ms, walk = anims["walk"]
     for i in range(steps):
         add(walk[i % len(walk)], right - (right - W / 2) * i / (steps - 1), ms, False, lift("walk", i))
@@ -126,20 +131,48 @@ def pet_gif(name, scale=5):
     return out
 
 
-def banner(scale=5):
+# morning, afternoon and evening: the sky from the top down, then the hills
+SKIES = [
+    ["8fc1ea", "a9d2ef", "c6e2f2", "e2eff0", "a8cfa4", "7fb98a"],
+    ["6f8fd0", "8fa3d8", "b5b2d9", "dcc0cf", "7fa58c", "57866f"],
+    ["2b2d55", "383a6b", "4a4a80", "665b90", "3b4a63", "2d3a50"],
+]
+
+
+def sky(im, box, colours, scale, seed):
+    """Bands of sky with two rows of hills in front, in fat pixels."""
+    x0, y0, x1, y1 = box
+    rgb = [tuple(int(c[i : i + 2], 16) for i in (0, 2, 4)) for c in colours]
+    d, cell = ImageDraw.Draw(im), scale * 2
+    rows = -(-(y1 - y0) // cell)
+    for n in range((x1 - x0) // cell + 1):
+        far = 0.62 + 0.10 * math.sin(n / 13 + seed) + 0.05 * math.sin(n / 5 + seed * 2)
+        near = 0.80 + 0.07 * math.sin(n / 9 + seed * 3) + 0.03 * math.sin(n / 4)
+        for m in range(rows):
+            h = m / rows
+            c = rgb[5] if h > near else rgb[4] if h > far else rgb[min(3, int(h * 5.5 + 0.35 * ((n + m) % 2)))]
+            d.rectangle([x0 + n * cell, y0 + m * cell, x0 + n * cell + cell - 1, min(y0 + m * cell + cell, y1) - 1], fill=c + (255,))
+
+
+def banner(scale=3, across=14):
+    """Everybody, on as many taskbars as it takes."""
     loaded = [load(n) for n in PETS]
-    fw = len(loaded[0][2]["idle"][1][0][0])
-    fh = len(loaded[0][2]["idle"][1][0])
-    gap = 8 * scale
-    W = len(PETS) * (fw * scale + gap) + gap
-    H = (fh + 8) * scale + 14
-    im = stage(W, H)
-    floor = H - 14
-    for i, (_, pal, anims) in enumerate(loaded):
-        x = gap + i * (fw * scale + gap) + fw * scale // 2
-        spr = sprite(anims["idle"][1][0], pal, scale)
-        shadow(im, x, floor, fw * scale * 2 // 3)
-        im.alpha_composite(spr, (x - spr.width // 2, floor - spr.height))
+    cw, ch = 30 * scale, 36 * scale
+    bar = 5 * scale
+    rows = [loaded[i : i + across] for i in range(0, len(loaded), across)]
+    W, H = cw * across + 4 * scale, (ch + bar) * len(rows)
+    im = Image.new("RGBA", (W, H), BG)
+    d = ImageDraw.Draw(im)
+    for r, row in enumerate(rows):
+        floor = (ch + bar) * r + ch
+        sky(im, (0, floor - ch, W, floor), SKIES[r % len(SKIES)], scale, r + 1)
+        d.rectangle([0, floor, W, floor + bar - 1], fill=BAR)
+        for i, (meta, pal, anims) in enumerate(row):
+            x = 2 * scale + cw * i + cw // 2
+            up = 6 if any(meta.get(k) == "true" for k in ("flies", "flutters", "swims")) else 0
+            spr = sprite(anims["idle"][1][0], pal, scale, flip=x < W // 2)
+            shadow(im, x, floor, 18 * scale - up * scale)
+            im.alpha_composite(spr, (x - spr.width // 2, floor - spr.height - up * scale))
     out = os.path.join(ROOT, "docs", "banner.png")
     im.convert("RGB").save(out, optimize=True)
     return out
