@@ -1,0 +1,528 @@
+# The little pictures in the app's own windows. Three colours only, and the
+# window picks them: k for the drawing, m for the bit that stands out and l
+# for whatever is behind it.
+
+name = Icons
+bio = Not a pet.
+color k 2b2538
+color m ee6a47
+color l ffffff
+
+@paw 100
+...kk.kk...
+...kk.kk...
+kk.kk.kk.kk
+kk.......kk
+kk..mmm..kk
+...mmmmm...
+..mmmmmmm..
+..mmmmmmm..
+..mmm.mmm..
+
+@shirt 100
+..kk...kk..
+.kkkk.kkkk.
+kkkkkkkkkkk
+kk.kkkkk.kk
+...mmmmm...
+...kkkkk...
+...mmmmm...
+...kkkkk...
+...kkkkk...
+
+@diary 100
+.kkkkkkkkk.
+.kkllllllk.
+.kklmmmmlk.
+.kkllllllk.
+.kklmmmllk.
+.kkllllllk.
+.kklmmmmlk.
+.kkllllllk.
+.kkkkkkkkk.
+.klllllllk.
+.kkkkkkkkk.
+
+@note 100
+...kkkkkkk.
+...kkkkkkk.
+...k.....k.
+...k.....k.
+...k.....k.
+...k.....k.
+.mmk...mmk.
+mmmk..mmmk.
+mmm...mmm..
+
+@monitor 100
+kkkkkkkkkkk
+k.........k
+k.mmm.....k
+k.mmm.mmm.k
+k.mmm.mmm.k
+k.........k
+kkkkkkkkkkk
+....kkk....
+..kkkkkkk..
+
+@laptop 100
+.kkkkkkkkk.
+.k.......k.
+.k.m...m.k.
+.km..m..mk.
+.k.m...m.k.
+.k.......k.
+.kkkkkkkkk.
+...........
+kkkkkkkkkkk
+
+@ball 100
+...kkkkk...
+..kmmkllk..
+.kmmmmklllk
+kmmmmmmkllk
+kkmmmmmmkkk
+kllkmmmmmmk
+klllkmmmmmk
+.klllkmmmk.
+..kllkmmk..
+...kkkkk...
+
+@sliders 100
+...mmm.....
+kkkmmmkkkkk
+...mmm.....
+...........
+.......mmm.
+kkkkkkkmmmk
+.......mmm.
+...........
+.mmm.......
+kmmmkkkkkkk
+.mmm.......
+
+@heart 100
+.kkk...kkk.
+kkkkk.kkkkk
+kkmkkkkkkkk
+kmkkkkkkkkk
+kkkkkkkkkkk
+.kkkkkkkkk.
+..kkkkkkk..
+...kkkkk...
+....kkk....
+.....k.....
+
+@sparkle 100
+....k......
+....k......
+...kkk.....
+.kkkkkkk...
+...kkk.....
+....k...m..
+....k..mmm.
+........m..
+.m.........
+mmm........
+.m.........
+
+@flake 100
+.....k.....
+..k.kkk.k..
+.kk..k..kk.
+...k.k.k...
+.k..kkk..k.
+kkkkkmkkkkk
+.k..kkk..k.
+...k.k.k...
+.kk..k..kk.
+..k.kkk.k..
+.....k.....
+
+@leaf 100
+.......kkk.
+....kkkkkk.
+...kkkkkmk.
+..kkkkkmkk.
+..kkkkmkkk.
+.kkkkmkkkk.
+.kkkmkkkk..
+.kkmkkkk...
+..mkkk.....
+.m.........
+m..........
+
+@sun 100
+.....m.....
+.m...m...m.
+..m.....m..
+....kkk....
+...kkkkk...
+mm.kkkkk.mm
+...kkkkk...
+....kkk....
+..m.....m..
+.m...m...m.
+.....m.....
+
+@blossom 100
+....kkk....
+...kkkkk...
+.kk.kkk.kk.
+kkkk.k.kkkk
+kkkkkmkkkkk
+.kkkmmmkkk.
+..kk.m.kk..
+..kkk.kkk..
+.kkkk.kkkk.
+..kk...kk..
+
+@cookie 100
+...kkkkk...
+..kmmmmmk..
+.kmmkmmmmk.
+kmmmmmmkmmk
+kmmmmmmmmmk
+kmkmmmmmmmk
+kmmmmkmmkmk
+kmmmmmmmmmk
+.kmmkmmmmk.
+..kmmmmmk..
+...kkkkk...
+
+@bell 100
+.....k.....
+....kkk....
+...kkkkk...
+..kkkkkkk..
+..kkkkkkk..
+..kkkkkkk..
+.kkkkkkkkk.
+kkkkkkkkkkk
+...........
+....mmm....
+
+@dice 100
+.kkkkkkkkk.
+kkkkkkkkkkk
+kkllkkkllkk
+kkllkkkllkk
+kkkkkkkkkkk
+kkkklllkkkk
+kkkkkkkkkkk
+kkllkkkllkk
+kkllkkkllkk
+kkkkkkkkkkk
+.kkkkkkkkk.
+
+@undo 100
+...k.......
+..kk.......
+.kkkkkkk...
+kkkkkkkkk..
+.kk....kkk.
+..k.....kk.
+........kk.
+.......kkk.
+...kkkkkk..
+...kkkkk...
+
+@sound 100
+....k......
+...kk...m..
+..kkk....m.
+kkkkk.m..m.
+kkkkk.m..m.
+kkkkk.m..m.
+..kkk....m.
+...kk...m..
+....k......
+
+@mute 100
+....k......
+...kk......
+..kkk......
+kkkkk.m..m.
+kkkkk..mm..
+kkkkk..mm..
+..kkk.m..m.
+...kk......
+....k......
+
+@clock 100
+...kkkkk...
+..k.....k..
+.k...m...k.
+k....m....k
+k....m....k
+k....mmm..k
+k.........k
+k.........k
+.k.......k.
+..k.....k..
+...kkkkk...
+
+@pause 100
+.kkk..kkk.
+.kkk..kkk.
+.kkk..kkk.
+.kkk..kkk.
+.kkk..kkk.
+.kkk..kkk.
+.kkk..kkk.
+.kkk..kkk.
+
+@play 100
+.kk........
+.kkkk......
+.kkkkkk....
+.kkkkkkkk..
+.kkkkkkkkk.
+.kkkkkkkk..
+.kkkkkk....
+.kkkk......
+.kk........
+
+@gear 100
+....kkk....
+.kk.kkk.kk.
+.kkkkkkkkk.
+..kkkkkkk..
+kkkk...kkkk
+kkkk.m.kkkk
+kkkk...kkkk
+..kkkkkkk..
+.kkkkkkkkk.
+.kk.kkk.kk.
+....kkk....
+
+@home 100
+.....k.....
+....kkk....
+...kkkkk...
+..kkkkkkk..
+.kkkkkkkkk.
+kk.kkkkk.kk
+...kkkkk...
+...kkmmk...
+...kkmmk...
+...kkmmk...
+
+@power 100
+.....k.....
+..k..k..k..
+.kk..k..kk.
+.k...k...k.
+kk...k...kk
+k.........k
+kk.......kk
+.k.......k.
+.kkk...kkk.
+...kkkkk...
+
+@check 100
+.........k.
+........kk.
+.......kkk.
+.k....kkk..
+.kk..kkk...
+.kkkkkk....
+..kkkk.....
+...kk......
+
+@back 100
+....kk
+...kkk
+..kkk.
+.kkk..
+kkk...
+.kkk..
+..kkk.
+...kkk
+....kk
+
+@pencil 100
+.......kk..
+......kkkk.
+.....m.kkk.
+....kkm.k..
+...kkkkm...
+..kkkkk....
+.kkkkk.....
+.kkkk......
+.kkk.......
+kk.........
+
+@battery 100
+.kkkkkkkkk.
+.k.......kk
+.k.mm....kk
+.k.mm....kk
+.k.mm....kk
+.k.......kk
+.kkkkkkkkk.
+
+@plug 100
+...kkkkk...
+...k.k.k...
+...k.k.k...
+..mmmmmmm..
+..mmmmmmm..
+..mmmmmmm..
+..mmmmmmm..
+..mmmmmmm..
+..mmmmmmm..
+...mmmmm...
+
+@parcel 100
+....kkk....
+....kkk....
+....kkk....
+.kkkkkkkkk.
+..kkkkkkk..
+...kkkkk...
+....kkk....
+mm...k...mm
+mm.......mm
+mmmmmmmmmmm
+
+@bin 100
+....mmm....
+.kkkkkkkkk.
+...........
+.kkkkkkkkk.
+.kk.k.k.kk.
+.kk.k.k.kk.
+.kk.k.k.kk.
+.kk.k.k.kk.
+..kkkkkkk..
+..kkkkkkk..
+
+@wifi 100
+...kkkkk...
+.kkk...kkk.
+kk.......kk
+....kkk....
+..kkk.kkk..
+...........
+....mmm....
+....mmm....
+
+@window 100
+kkkkkkkkkkk
+kmkmkkkkkkk
+kkkkkkkkkkk
+k.........k
+k.........k
+k.........k
+k.........k
+kkkkkkkkkkk
+
+@brush 100
+.........kk
+........kkk
+.......kkk.
+......kkk..
+.....kkk...
+...m.kk....
+..mmm......
+.mmmmm.....
+.mmmm......
+mmm........
+
+@eye 100
+...kkkkk...
+.kk.....kk.
+k...mmm...k
+k..mmkkm..k
+k..mkkkm..k
+k..mmkmm..k
+k...mmm...k
+.kk.....kk.
+...kkkkk...
+
+@hat 100
+..kkkkkkk..
+..kkkkkkk..
+..kkkkkkk..
+..kkkkkkk..
+..mmmmmmm..
+..kkkkkkk..
+kkkkkkkkkkk
+.kkkkkkkkk.
+
+@glasses 100
+.kkkk.kkkk.
+kk..kkk..kk
+k.m..k.m..k
+k....k....k
+kk..k.k..kk
+.kkkk.kkkk.
+
+@lantern 100
+....kkk....
+...k...k...
+..kkkkkkk..
+.kmmmmmmmk.
+.kmmmmmmmk.
+.kmmmmmmmk.
+.kmmmmmmmk.
+.kmmmmmmmk.
+..kkkkkkk..
+....kkk....
+....m.m....
+
+@star 100
+.....k.....
+....kkk....
+....kkk....
+kkkkkkkkkkk
+.kkkkkkkkk.
+..kkkkkkk..
+..kkkkkkk..
+.kkkk.kkkk.
+.kk.....kk.
+
+@screen 100
+kkkkkkk....
+k.....k....
+k.....kkkkk
+k.....k...k
+kkkkkkk.m.k
+..kkk.k...k
+......kkkkk
+.......kkk.
+
+@cup 100
+..m..m.....
+.m..m......
+...........
+kkkkkkkk...
+kkkkkkkkkk.
+kkkkkkkk.kk
+kkkkkkkk..k
+kkkkkkkk.kk
+kkkkkkkkkk.
+.kkkkkk....
+
+@cloud 100
+....kkkk...
+...kkkkkk..
+.kkkkkkkkk.
+kkkkkkkkkkk
+kkkkkkkkkkk
+.kkkkkkkkk.
+...........
+..m..m..m..
+.m..m..m...
+
+@lock 100
+...kkkkk...
+..kk...kk..
+..k.....k..
+..k.....k..
+.kkkkkkkkk.
+.kkkkmkkkk.
+.kkkkmkkkk.
+.kkkkkkkkk.
+.kkkkkkkkk.
