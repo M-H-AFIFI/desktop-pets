@@ -50,13 +50,24 @@ function Sample($label) {
     }
 }
 
-# a clean config, so the numbers are for the default two pets
 $data = Join-Path $env:APPDATA "desktop-pets"
 if (Test-Path $data) { Remove-Item -Recurse -Force $data }
 
 $version = (& cmd /c "`"$Exe`" --version 2>&1 | more")
 Write-Host "Version: $version"
 
+# the very first start, with nothing on the PC yet
+$script:proc = Start-Process -FilePath $Exe -PassThru
+Start-Sleep -Seconds 8
+$null = Sample "The first start"
+Shot "first-run"
+Stop-Process -Id $script:proc.Id
+Start-Sleep -Seconds 1
+
+# and any start after that, with the usual two pets. This is what gets measured
+New-Item -ItemType Directory -Force -Path $data | Out-Null
+"pets = mochi, bolt" | Set-Content (Join-Path $data "config.ini")
+"seen_version = $(($version -split ' ')[-1].Trim())" | Set-Content (Join-Path $data "state.ini")
 $script:proc = Start-Process -FilePath $Exe -PassThru
 Start-Sleep -Seconds 20
 $rows = @()
