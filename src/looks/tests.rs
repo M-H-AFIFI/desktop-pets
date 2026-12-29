@@ -332,3 +332,34 @@ fn contact_sheets() {
         grid(season.key(), (0..n).map(|n| base().in_season(season, n, &pet("mochi"))).collect(), &["idle"], false);
     }
 }
+
+/// Draws single pets on nothing, dressed the way a settings file says, for
+/// posters and the like. `CAST` is `pet:animation:frame` or
+/// `pet:animation:frame:season:number`, with commas in between:
+/// `CAST=mochi:happy:0,rio:idle:1:winter:0 LOOKS=config.ini OUT=/tmp/cast
+/// cargo test portraits -- --ignored`
+#[test]
+#[ignore = "writes pictures, for posters"]
+fn portraits() {
+    let out = std::path::PathBuf::from(std::env::var("OUT").expect("set OUT to a folder"));
+    std::fs::create_dir_all(&out).unwrap();
+    let ini = std::env::var("LOOKS").map(|f| std::fs::read_to_string(f).unwrap()).unwrap_or_default();
+    let sheets = load_built_in();
+    let ids: Vec<&str> = sheets.iter().map(|s| s.id.as_str()).collect();
+    let (config, w) = (crate::config::Config::parse(&ini, &ids), wardrobe());
+    for (i, line) in std::env::var("CAST").expect("set CAST to who's in it").split(',').enumerate() {
+        let p: Vec<&str> = line.trim().split(':').collect();
+        let sheet = sheets.iter().find(|s| s.id == p[0]).expect(p[0]);
+        let mut look = config.look(p[0]);
+        if let [_, _, _, season, n] = p[..] {
+            let season = Season::ALL.into_iter().find(|s| s.key() == season).expect(season);
+            look = look.in_season(season, n.parse().unwrap(), sheet);
+        }
+        let d = dress(sheet, &look, &w);
+        let a = d.anim_at(p[1], p.get(3) == Some(&"winter"));
+        let f = &a.frames[p[2].parse::<usize>().unwrap() % a.frames.len()];
+        let mut c = Canvas::new(f.w as i32, f.h as i32);
+        c.sprite(f, &d.palette, 0.0, f.h as f32, 1.0, 1.0, 1.0, false, 1.0);
+        c.save(&out.join(format!("{i:02}-{}.pam", p[0])));
+    }
+}
