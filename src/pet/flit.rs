@@ -392,6 +392,21 @@ mod tests {
     }
 
     #[test]
+    fn nobody_nods_off_on_top_of_somebody() {
+        let nap = |crush| {
+            let sleepy = Traits { sleepiness: 1.0, flies: true, ..Traits::default() };
+            let mut p = Pet::new("mochi", sleepy, (20, 18), 2.0, 700.0, 4);
+            let w = World { wander: false, play_alone: false, crush, ..World::quiet() };
+            (0..30 * 120).any(|_| {
+                p.tick(&w);
+                p.asleep()
+            })
+        };
+        assert!(nap(None));
+        assert!(!nap(Some((705.0, 60.0))));
+    }
+
+    #[test]
     fn a_new_arrival_finds_some_room() {
         let mut rng = Rng::new(11);
         let taken = [300.0, 420.0, 900.0];

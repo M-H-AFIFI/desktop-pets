@@ -1801,6 +1801,10 @@ impl Pet {
         if self.mood == Mood::Sleepy {
             sleepy = (sleepy * 1.6).max(0.12);
         }
+        if w.crush.is_some() {
+            // not on top of somebody else
+            sleepy = 0.0;
+        }
         let shy_near = self.traits.shyness > 0.5 && self.cursor_near(w, 40.0 * s);
         let energy = self.energy();
         let r = &mut self.rng;
