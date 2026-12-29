@@ -35,7 +35,7 @@ The big one. Pets that dance on the beat, seven new ones, a whole wardrobe, four
 - **Settings, the menu and the notices are new.** One design in light and dark, with your pets walking about in it. Everything you could set before is still there and most of it is easier to find.
 - **Every pet has its own voice**, much closer to the animal: Rio squawks, Biscuit barks, Moss ribbits. All of them are softer than before.
 - **Livelier faces.** Shinier eyes, warmer cheeks, slow blinks. They look around before they turn, their mouths move when they talk and their eyes follow your cursor.
-- The app only keeps the drawings of the pets that are out, so it uses less of your processor than 1.8.0 did, and about the same memory.
+- The app only keeps the drawings of the pets that are out, so it uses less of your processor than 1.8.0 did, and about the same memory while Settings is closed.
 - Dress up on Linux and macOS has everything the Windows page has, in the tray menu.
 
 ## [1.8.0] - 2026-12-28

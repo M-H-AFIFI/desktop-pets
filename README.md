@@ -85,14 +85,14 @@ Each pet keeps one: how long it has been out, how much of that it slept, what go
 
 ## Memory use
 
-Measured by CI on a GitHub `windows-latest` runner (Windows Server 2025) with the 1.0.0 release build:
+Measured by CI on a GitHub `windows-latest` runner (Windows Server 2025) with the 1.9.0 release build:
 
 <!-- ram:start -->
 | | Working set | Private memory |
 | --- | ---: | ---: |
-| Idle, two pets out | 16.2 MB | 3.0 MB |
-| Claude Code working | 16.2 MB | 3.0 MB |
-| Settings window open | 25.5 MB | 6.8 MB |
+| Idle, two pets out | 25.5 MB | 5.0 MB |
+| Claude Code working | 25.5 MB | 5.0 MB |
+| Settings window open | 38.2 MB | 11.4 MB |
 
 Working set counts the shared Windows libraries every app loads; private memory is roughly what Taskbar Companions holds on its own.
 <!-- ram:end -->
