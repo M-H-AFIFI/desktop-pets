@@ -10,17 +10,23 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use crate::activity::{json_field, Activity, Tool, ToolState};
+use crate::around::Lookout;
 use crate::config::{Behavior, Config, Display, Saved, Screen, BREAK_CHOICES, FOCUS_MINUTES, SIZE_MAX, SIZE_MIN, VOLUMES};
 use crate::draw::Look;
-use crate::looks::{self, Outfit, Pattern};
+use crate::looks::{self, Face, Gaze, Item as Thing, Outfit, Pattern, Pick, Side, Wardrobe, Wear};
+use crate::music::Beat;
 use crate::pace::{self, Need, Pacer};
-use crate::pet::{Ledge, Pet, State, World};
+use crate::pet::{free_spot, Crowd, Ledge, Pet, State, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
 use crate::scene::{self, Scene};
-use crate::sound::Sound;
+use crate::season::{Dressing, Season};
+use crate::sound::{Manners, Sound};
 use crate::sprite::{self, Sheet};
+use crate::stats::{day_number, how_long, Stats};
 
+mod around;
+mod outdoors;
 mod sys;
 mod update;
 
@@ -30,6 +36,8 @@ mod mac;
 mod sni;
 #[cfg(target_os = "linux")]
 mod x11;
+
+use outdoors::Outdoors;
 
 /// Pets that only came out because a coding tool started working go back in
 /// after this long with nothing to do.
@@ -92,19 +100,13 @@ pub enum Cmd {
     Folder,
     Quit,
     /// Dressing up the pet with this sheet index.
-    Dress(usize, Dress),
-}
-
-/// One choice in a pet's Dress up menu.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Dress {
-    /// a coat by its place in `looks::coats`
-    Coat(usize),
-    Pattern(Pattern),
-    Outfit(Outfit),
-    /// a colour from `looks::SWATCHES` for what it's wearing
-    Colour(usize),
-    Reset,
+    Dress(usize, Pick),
+    Season(Dressing),
+    SeasonAir,
+    SeasonClothes,
+    South,
+    KeepDiary,
+    StartOver,
 }
 
 /// One line of the tray menu.
@@ -207,10 +209,19 @@ struct App<B: Backend> {
     /// each pet as you've dressed it up, and as it was drawn
     sheets: Vec<Sheet>,
     plain: Vec<Sheet>,
-    outfits: Sheet,
+    wardrobe: Wardrobe,
     fx: Sheet,
     cfg: Config,
     saved: Saved,
+    /// What everyone has been up to, for the diary.
+    stats: Stats,
+    diary_t: f32,
+    lookout: Lookout,
+    crowd: Crowd,
+    /// What everyone is dressed for, and today: year, month, day.
+    season: Option<Season>,
+    date: (u16, u16, u16),
+    outdoors: Outdoors,
     pets: Vec<DeskPet>,
     activity: Activity,
     update: UpdateState,
@@ -244,6 +255,7 @@ struct App<B: Backend> {
     update_asked: bool,
     rng: Rng,
     sfx: sys::Player,
+    manners: Manners,
     quiet_t: f32,
     away: bool,
     active_t: f32,
@@ -345,26 +357,35 @@ pub fn print_hooks() {
 
 impl<B: Backend> App<B> {
     fn new(sys: B, inbox: Receiver<String>) -> App<B> {
-        let plain = sprite::load_built_in();
+        let plain = sprite::load_resting();
         let known: Vec<&str> = plain.iter().map(|s| s.id.as_str()).collect();
         let cfg_text = std::fs::read_to_string(sys::config_path()).unwrap_or_default();
         let cfg = Config::parse(&cfg_text, &known);
-        let outfits = sprite::parse("outfits", sprite::OUTFITS).expect("outfits.pet is broken");
-        let sheets = plain.iter().map(|s| looks::dress(s, &cfg.look(&s.id), &outfits)).collect();
+        let wardrobe = Wardrobe::load();
         if cfg_text.is_empty() {
             sys::write_file(&sys::config_path(), &cfg.to_text());
         }
         let saved_text = std::fs::read_to_string(sys::saved_path()).unwrap_or_default();
         let saved = Saved::parse(&saved_text);
+        let stats = Stats::parse(&std::fs::read_to_string(sys::stats_path()).unwrap_or_default());
+        let date = sys::today();
+        let season = cfg.season.season(date.1, cfg.south);
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         App {
             sys,
-            sheets,
+            sheets: plain.clone(),
             plain,
-            outfits,
+            wardrobe,
             fx: sprite::load_effects(),
             cfg,
             saved,
+            stats,
+            diary_t: 0.0,
+            lookout: Lookout::default(),
+            crowd: Crowd::default(),
+            season,
+            date,
+            outdoors: Outdoors::default(),
             pets: Vec::new(),
             activity: Activity::default(),
             update: UpdateState::Idle,
@@ -391,6 +412,7 @@ impl<B: Backend> App<B> {
             popup_shown: false,
             rng: Rng::new(seed),
             sfx: sys::Player::new(),
+            manners: Manners::default(),
             quiet_t: 0.0,
             away: false,
             active_t: 0.0,
@@ -416,12 +438,14 @@ impl<B: Backend> App<B> {
         if fresh || news {
             self.save_state();
         }
+        self.redress_all();
         self.sync_pets();
+        self.set_outdoors();
         if fresh || news {
             let what = if fresh { "Your pets are on the way" } else { "Taskbar Companions has been updated" };
             sys::notify(
                 what,
-                "Their menu is in the tray. Joining in with apps starts switched off: turn it on under Activities if you'd like the pets to react to videos, chats and games.",
+                "Their menu is in the tray. Joining in with apps starts switched off: turn it on under Habits if you'd like the pets to react to videos, chats and games.",
             );
         }
         self.check_screen();
@@ -450,6 +474,7 @@ impl<B: Backend> App<B> {
         }
         self.save_state();
         self.sfx.stop();
+        self.outdoors.close(&mut self.sys);
         for p in std::mem::take(&mut self.pets) {
             self.sys.close(p.win);
         }
@@ -473,6 +498,79 @@ impl<B: Backend> App<B> {
             self.saved.happiness.insert(p.pet.id.clone(), p.pet.happiness);
         }
         sys::write_file(&sys::saved_path(), &self.saved.to_text());
+        if self.stats.unsaved {
+            sys::write_file(&sys::stats_path(), &self.stats.to_text());
+            self.stats.unsaved = false;
+        }
+    }
+
+    /// Puts a pet's clothes on again. The ones you have out also get
+    /// something for the season, if you've asked for that.
+    fn redress(&mut self, i: usize) {
+        let plain = &self.plain[i];
+        let look = self.cfg.look(&plain.id);
+        let place = self.cfg.pets.iter().position(|p| *p == plain.id);
+        let look = match (self.season, place) {
+            (Some(season), Some(n)) if self.cfg.season_clothes => look.in_season(season, n, plain),
+            _ => look,
+        };
+        self.sheets[i] = looks::dress(plain, &look, &self.wardrobe);
+        let size = self.sheets[i].body_size();
+        for p in self.pets.iter_mut().filter(|p| p.sheet == i) {
+            p.pet.set_size(size);
+            p.key = 0;
+        }
+        self.tray_key = None;
+        self.tray_bounds = None;
+    }
+
+    /// Reads in everything a pet can do, if it was at home until now.
+    fn wake(&mut self, i: usize) {
+        if self.plain[i].resting {
+            self.plain[i].wake();
+            self.redress(i);
+        }
+    }
+
+    /// Whoever isn't out gets by with a drawing or two.
+    fn rest_the_others(&mut self) {
+        for i in 0..self.sheets.len() {
+            if !self.plain[i].resting && !self.pets.iter().any(|p| p.sheet == i) {
+                self.plain[i].rest();
+                self.redress(i);
+            }
+        }
+    }
+
+    fn redress_all(&mut self) {
+        for i in 0..self.sheets.len() {
+            self.redress(i);
+        }
+    }
+
+    /// The season was switched on or off, or changed with the calendar.
+    fn season_changed(&mut self) {
+        self.save_config();
+        self.season = self.cfg.season.season(self.date.1, self.cfg.south);
+        self.redress_all();
+        self.set_outdoors();
+    }
+
+    /// Weather over every screen the pets live on.
+    fn set_outdoors(&mut self) {
+        let season = self.season.filter(|_| self.cfg.season_air);
+        let mut over: Vec<Floor> = Vec::new();
+        if season.is_some() {
+            for nth in 0..self.sys.displays().len() {
+                let f = self.home_floor(nth);
+                if !over.contains(&f) {
+                    over.push(f);
+                }
+            }
+        }
+        let seed = self.rng.next_u64();
+        self.outdoors.over(&mut self.sys, season, &over, seed);
+        self.outdoors.hide(&mut self.sys, self.hidden || self.paused);
     }
 
     fn tip(&self) -> String {
@@ -507,13 +605,15 @@ impl<B: Backend> App<B> {
     }
 
     fn spawn_pet(&mut self, idx: usize, from_tool: bool) {
+        self.wake(idx);
         let floor = self.home_floor(self.pets.len());
         let sheet = &self.sheets[idx];
         let span = floor.right - floor.left;
-        let x = floor.left + span * self.rng.range(0.3, 0.85);
+        let taken: Vec<f32> = self.pets.iter().filter(|p| p.floor.y == floor.y).map(|p| p.pet.x).collect();
+        let x = free_spot(&taken, floor.left + span * 0.2, floor.left + span * 0.85, &mut self.rng);
         let fidget = sheet.anim("fidget");
         let fidget_secs = fidget.ms as f32 * fidget.frames.len() as f32 / 1000.0;
-        let mut pet = Pet::new(&sheet.id, sheet.traits.clone(), sheet.size(), fidget_secs, x, self.rng.next_u64());
+        let mut pet = Pet::new(&sheet.id, sheet.traits.clone(), sheet.body_size(), fidget_secs, x, self.rng.next_u64());
         if let Some(&h) = self.saved.happiness.get(&sheet.id) {
             pet.happiness = h;
         }
@@ -561,6 +661,7 @@ impl<B: Backend> App<B> {
             p.pet.x = f.left + (f.right - f.left) * self.rng.range(0.2, 0.8);
             p.floor = f;
         }
+        self.set_outdoors();
     }
 
     fn remove_pet(&mut self, i: usize) {
@@ -594,6 +695,7 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        self.rest_the_others();
         self.refresh_floors();
         self.menu_dirty = true;
     }
@@ -633,10 +735,12 @@ impl<B: Backend> App<B> {
                 self.sys.set_visible(p.win, !hidden);
             }
         }
+        self.outdoors.hide(&mut self.sys, hidden || self.paused);
     }
 
     fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
+        self.outdoors.hide(&mut self.sys, paused || self.hidden);
         self.menu_dirty = true;
     }
 
@@ -671,13 +775,23 @@ impl<B: Backend> App<B> {
 
     /// How much is going on, for picking the frame rate.
     fn need(&self) -> Need {
-        if self.paused || self.hidden || self.pets.is_empty() {
+        if self.paused || self.hidden {
             Need::Rest
         } else if self.pets.iter().any(|p| p.dragging || p.pet.lively()) {
             Need::Lively
+        } else if self.pets.is_empty() && !self.outdoors.any() {
+            Need::Rest
+        } else if self.pets.iter().all(|p| p.pet.still() && !self.near(p)) {
+            Need::Still
         } else {
             Need::Calm
         }
+    }
+
+    /// The pointer is close enough for the pet to be watching it.
+    fn near(&self, p: &DeskPet) -> bool {
+        let far = 90.0 * p.floor.scale;
+        (self.cursor.x as f32 - p.pet.x).abs() < far && (p.floor.y - self.cursor.y as f32).abs() < far
     }
 
     fn pick_frame_rate(&mut self) {
@@ -718,7 +832,7 @@ impl<B: Backend> App<B> {
 
         let clicked = self.mouse(was, cursor);
         let night = self.cfg.does(Behavior::NightNaps) && matches!(sys::local_time().0, 23 | 0..=5);
-        let winter = matches!(sys::local_month(), 12 | 1 | 2);
+        let season = self.season.unwrap_or_else(|| Season::of_month(self.date.1, self.cfg.south));
         // no speaker meter here, so the pets don't dance to music
         self.quiet_t += dt;
         let wander = self.cfg.does(Behavior::Wander);
@@ -731,6 +845,7 @@ impl<B: Backend> App<B> {
         if self.pets.iter().any(|p| p.pet.state == State::Climb) {
             self.look_at_front_window();
         }
+        self.crowd.gather(self.pets.iter_mut().map(|p| (&mut p.pet, p.floor.y)), dt, &mut self.rng);
         for i in 0..self.pets.len() {
             let tool = self.tool_state_for(&self.pets[i].pet.id.clone(), now);
             if self.pets[i].dragging {
@@ -741,6 +856,9 @@ impl<B: Backend> App<B> {
                 p.pet.drag_to(at, dt);
             }
             let p = &mut self.pets[i];
+            if p.press.is_some() && !p.dragging {
+                p.pet.hold(dt);
+            }
             let hovered = p.canvas.alpha_at(cursor.x - p.pos.0, cursor.y - p.pos.1) > 0;
             let ledge = self.front.and_then(|(l, t, r)| {
                 let f = &p.floor;
@@ -756,8 +874,8 @@ impl<B: Backend> App<B> {
                 hovered,
                 night,
                 tool,
-                music: 0.0,
-                beat: false,
+                music: Beat::default(),
+                row: (0, 1),
                 wander,
                 playful,
                 play_alone,
@@ -765,8 +883,12 @@ impl<B: Backend> App<B> {
                 taskbar,
                 click: clicked.then_some((cursor.x as f32, p.floor.y - cursor.y as f32)),
                 scene: self.scene,
-                winter,
+                season,
                 ledge,
+                friend: self.crowd.friend(i, p.pet.x, p.floor.y, p.floor.scale),
+                crush: self.crowd.crush(i),
+                thud: self.crowd.thud(p.floor.y),
+                news: self.crowd.news(i),
             };
             p.pet.tick(&world);
             let keep = hovered || p.press.is_some() || p.dragging;
@@ -779,6 +901,29 @@ impl<B: Backend> App<B> {
         self.play_tag(dt);
         self.break_reminder(dt);
         self.speak(now);
+        self.write_diary(dt);
+        if self.outdoors.any() {
+            let feet: Vec<_> =
+                self.pets.iter().enumerate().filter(|(_, p)| p.pet.y <= 0.0 && !p.dragging).map(|(i, p)| (i, p.pet.x, p.floor)).collect();
+            let dark_out = !(6..19).contains(&sys::local_time().0);
+            self.outdoors.tick(&mut self.sys, dt, dark_out, &feet);
+        }
+    }
+
+    /// Once a second, notes down what everyone is up to.
+    fn write_diary(&mut self, dt: f32) {
+        self.diary_t += dt;
+        if self.diary_t < 1.0 {
+            return;
+        }
+        let secs = std::mem::take(&mut self.diary_t) as f64;
+        let today = day_number(self.date.0, self.date.1, self.date.2);
+        for p in &mut self.pets {
+            let tally = std::mem::take(&mut p.pet.tally);
+            if self.cfg.stats {
+                self.stats.count(&p.pet.id, secs, p.pet.joined(), p.pet.asleep(), tally, today);
+            }
+        }
     }
 
     /// Presses, drags and clicks on the pets, found by polling the mouse.
@@ -815,7 +960,7 @@ impl<B: Backend> App<B> {
                     p.dragging = false;
                     p.floor = f;
                     p.pet.end_drag();
-                } else {
+                } else if !p.pet.let_go() {
                     let s = p.floor.scale;
                     p.pet.click(s);
                 }
@@ -957,7 +1102,7 @@ impl<B: Backend> App<B> {
         let i = (self.rng.next_u64() % self.pets.len() as u64) as usize;
         let p = &mut self.pets[i];
         let s = p.floor.scale;
-        let half = self.sheets[p.sheet].size().0 as f32 * s / 2.0;
+        let half = self.sheets[p.sheet].body_size().0 as f32 * s / 2.0;
         p.pet.chime(p.floor.right - half - 10.0 * s);
     }
 
@@ -1004,9 +1149,10 @@ impl<B: Backend> App<B> {
             let voice = self.pets[i].pet.voice();
             let kind = self.pets[i].pet.voice_kind();
             for s in said {
+                let Some(soft) = self.manners.allow(now, s, self.pets.len()) else { continue };
                 let pitch = voice * self.rng.range(0.97, 1.03);
                 let seed = self.rng.next_u64();
-                self.sfx.play(now, s, kind, pitch, volume, seed);
+                self.sfx.play(now, s, kind, pitch, volume * soft, seed);
             }
         }
     }
@@ -1084,6 +1230,18 @@ impl<B: Backend> App<B> {
         let busy = self.cfg.hide_in_fullscreen && self.sys.fullscreen();
         self.set_hidden(busy);
         self.look_at_apps();
+        for news in self.lookout.look(around::look(&self.cfg)) {
+            if self.cfg.does(news.behavior()) {
+                self.crowd.hear(news);
+            }
+        }
+        let today = sys::today();
+        if today != self.date {
+            self.date = today;
+            if self.season != self.cfg.season.season(today.1, self.cfg.south) {
+                self.season_changed();
+            }
+        }
         self.companion();
         self.ring_the_hour();
         if self.sys.attention() {
@@ -1119,7 +1277,12 @@ impl<B: Backend> App<B> {
             i += 1;
         }
         self.refresh_floors();
+        if self.season.is_some() {
+            // the panel may have moved
+            self.set_outdoors();
+        }
         if !self.hidden {
+            self.outdoors.raise(&mut self.sys);
             for p in &self.pets {
                 self.sys.raise(p.win);
             }
@@ -1350,6 +1513,10 @@ impl<B: Backend> App<B> {
                         self.cfg.pets.push(id);
                     }
                     self.save_config();
+                    if self.season.is_some() {
+                        // who wears what goes by their place in the list
+                        self.redress_all();
+                    }
                     self.sync_pets();
                 }
             }
@@ -1454,72 +1621,143 @@ impl<B: Backend> App<B> {
                 _ => sys::open(&format!("{RELEASES}/latest")),
             },
             Cmd::Folder => sys::open_folder(&sys::data_dir()),
-            Cmd::Dress(i, d) => self.dress(i, d),
+            Cmd::Dress(i, pick) => self.dress(i, pick),
+            Cmd::Season(d) => {
+                self.cfg.season = d;
+                self.season_changed();
+            }
+            Cmd::SeasonAir => {
+                self.cfg.season_air = !self.cfg.season_air;
+                self.season_changed();
+            }
+            Cmd::SeasonClothes => {
+                self.cfg.season_clothes = !self.cfg.season_clothes;
+                self.season_changed();
+            }
+            Cmd::South => {
+                self.cfg.south = !self.cfg.south;
+                self.season_changed();
+            }
+            Cmd::KeepDiary => {
+                self.cfg.stats = !self.cfg.stats;
+                self.save_config();
+            }
+            Cmd::StartOver => {
+                self.stats.forget_all();
+                self.save_state();
+            }
             Cmd::Quit => self.quit = true,
         }
         self.menu_dirty = true;
     }
 
-    fn dress(&mut self, i: usize, d: Dress) {
+    fn dress(&mut self, i: usize, pick: Pick) {
         let Some(id) = self.sheets.get(i).map(|s| s.id.clone()) else { return };
         let mut look = self.cfg.look(&id);
-        match d {
-            Dress::Coat(n) => look.coat = looks::coats(&self.plain[i]).get(n).cloned().unwrap_or_default(),
-            Dress::Pattern(p) => look.pattern = p,
-            Dress::Outfit(o) => look.outfit = o,
-            Dress::Colour(c) => {
-                look.outfit_colour = c;
-                if look.outfit == Outfit::None {
-                    look.outfit = Outfit::Beanie;
-                }
-            }
-            Dress::Reset => look = looks::Look { name: look.name.clone(), dances: look.dances, ..looks::Look::default() },
-        }
+        pick.apply(&mut look, &self.plain[i], &mut self.rng);
         self.cfg.set_look(&id, look);
         self.save_config();
-        self.sheets[i] = looks::dress(&self.plain[i], &self.cfg.look(&id), &self.outfits);
-        let size = self.sheets[i].size();
-        for p in self.pets.iter_mut().filter(|p| p.sheet == i) {
-            p.pet.set_size(size);
-        }
-        self.tray_key = None;
-        self.tray_bounds = None;
+        self.redress(i);
     }
 
     /// The Dress up menu: one entry for each pet that's out.
     fn dress_menu(&self) -> Vec<Item> {
-        let check = |label: &str, on: bool, cmd: Cmd| Item::Check(label.to_string(), on, cmd);
-        let mut out = Vec::new();
-        for (i, s) in self.sheets.iter().enumerate().filter(|(_, s)| self.cfg.pets.contains(&s.id)) {
-            let look = self.cfg.look(&s.id);
-            let coats = looks::coats(&self.plain[i]).into_iter().enumerate().map(|(n, c)| {
-                let label = if c.is_empty() { "Its own colours".to_string() } else { c.clone() };
-                check(&label, look.coat.eq_ignore_ascii_case(&c), Cmd::Dress(i, Dress::Coat(n)))
-            });
-            let patterns = Pattern::ALL.map(|p| check(p.title(), look.pattern == p, Cmd::Dress(i, Dress::Pattern(p))));
-            let outfits = Outfit::ALL.map(|o| check(o.title(), look.outfit == o, Cmd::Dress(i, Dress::Outfit(o))));
-            let colours = looks::SWATCHES
-                .iter()
-                .enumerate()
-                .map(|(n, (name, _))| check(name, look.outfit_colour == n, Cmd::Dress(i, Dress::Colour(n))));
-            out.push(Item::Sub(
-                s.name.clone(),
-                vec![
-                    Item::Sub("Coat".into(), coats.collect()),
-                    Item::Sub("Pattern".into(), patterns.into_iter().collect()),
-                    Item::Sub("Wearing".into(), outfits.into_iter().collect()),
-                    Item::Sub("Colour of what it wears".into(), colours.collect()),
-                    Item::Sep,
-                    Item::Action("Back to how it was drawn".into(), Some(Cmd::Dress(i, Dress::Reset))),
-                ],
-            ));
-        }
+        let mut out: Vec<Item> = (self.sheets.iter().enumerate())
+            .filter(|(_, s)| self.cfg.pets.contains(&s.id))
+            .map(|(i, s)| Item::Sub(s.name.clone(), self.wardrobe_of(i)))
+            .collect();
         if out.is_empty() {
             out.push(Item::Action("Bring a pet out first".into(), None));
         }
         out.push(Item::Sep);
         out.push(Item::Action("Names go in the settings file".into(), None));
         out
+    }
+
+    /// Everything one pet can wear.
+    fn wardrobe_of(&self, i: usize) -> Vec<Item> {
+        let plain = &self.plain[i];
+        let look = self.cfg.look(&plain.id);
+        let check = |label: &str, on: bool, pick: Pick| Item::Check(label.to_string(), on, Cmd::Dress(i, pick));
+        // a list of colours, with the one it was drawn in on top
+        let maybe = |now: Option<usize>, pick: &dyn Fn(Option<usize>) -> Pick| -> Vec<Item> {
+            let mut all = vec![check("As drawn", now.is_none(), pick(None))];
+            all.extend(looks::SWATCHES.iter().enumerate().map(|(n, (name, _))| check(name, now == Some(n), pick(Some(n)))));
+            all
+        };
+        let colours = |now: usize, pick: &dyn Fn(usize) -> Pick| -> Vec<Item> {
+            looks::SWATCHES.iter().enumerate().map(|(n, (name, _))| check(name, now == n, pick(n))).collect()
+        };
+        let with_colour = |mut all: Vec<Item>, label: &str, colours: Vec<Item>| {
+            all.push(Item::Sep);
+            all.push(Item::Sub(label.into(), colours));
+            all
+        };
+
+        let coats = looks::coats(plain).into_iter().enumerate().map(|(n, c)| {
+            let label = if c.is_empty() { "As drawn" } else { &c };
+            check(label, look.coat.eq_ignore_ascii_case(&c), Pick::Coat(n))
+        });
+        let markings = Pattern::ALL.iter().map(|&p| check(p.title(), look.pattern == p, Pick::Pattern(p))).collect();
+        let gaze = Gaze::ALL.iter().map(|&g| check(g.title(), look.gaze == g, Pick::Gaze(g))).collect();
+        let hats = Outfit::ALL.iter().map(|&o| check(o.title(), look.outfit == o, Pick::Hat(o))).collect();
+        let faces = Face::ALL.iter().map(|&f| check(f.title(), look.face == f, Pick::Face(f))).collect();
+        let clothes = Wear::ALL.iter().map(|&w| check(w.title(), look.wear == w, Pick::Wear(w))).collect();
+        let held = look.carrying(plain);
+        let mut carry = vec![check("Whatever it likes", look.carry.is_none(), Pick::Carry(None))];
+        carry.extend(Thing::ALL.iter().map(|&t| check(t.title(), look.carry.is_some() && held.item == t, Pick::Carry(Some(t)))));
+        let mut all = vec![
+            Item::Sub("Coat".into(), coats.collect()),
+            Item::Sub("Markings".into(), with_colour(markings, "Colour", maybe(look.pattern_colour, &Pick::PatternColour))),
+            Item::Sub("Eyes".into(), with_colour(gaze, "Colour", maybe(look.eyes[0], &|c| Pick::Eyes(Side::Both, c)))),
+            Item::Sub("Hats".into(), with_colour(hats, "Colour", colours(look.outfit_colour, &Pick::HatColour))),
+            Item::Sub("Face".into(), with_colour(faces, "Colour", colours(look.face_colour, &Pick::FaceColour))),
+            Item::Sub("Clothes".into(), with_colour(clothes, "Colour", colours(look.wear_colour, &Pick::WearColour))),
+            Item::Sub("Carry".into(), with_colour(carry, "Colour", colours(held.colour, &Pick::CarryColour))),
+        ];
+        for (n, t) in plain.things.iter().enumerate() {
+            let now = look.things.get(&t.key).copied();
+            let mut list = maybe(now.flatten(), &|c| Pick::ThingColour(n, c));
+            if !t.bare.is_empty() {
+                list.push(Item::Sep);
+                list.push(check("Leave it at home", now == Some(None), Pick::ThingOff(n)));
+            }
+            all.push(Item::Sub(t.title.clone(), list));
+        }
+        all.push(Item::Sep);
+        all.push(Item::Action("Surprise me".into(), Some(Cmd::Dress(i, Pick::Surprise))));
+        all.push(Item::Action("Back to how it was drawn".into(), Some(Cmd::Dress(i, Pick::Reset))));
+        all
+    }
+
+    fn season_menu(&self) -> Vec<Item> {
+        let mut all: Vec<Item> =
+            Dressing::ALL.iter().map(|&d| Item::Check(d.title().into(), self.cfg.season == d, Cmd::Season(d))).collect();
+        all.push(Item::Sep);
+        all.push(Item::Check("Snow, petals, fireflies and leaves".into(), self.cfg.season_air, Cmd::SeasonAir));
+        all.push(Item::Check("Dress the pets for it".into(), self.cfg.season_clothes, Cmd::SeasonClothes));
+        all.push(Item::Check("I live south of the equator".into(), self.cfg.south, Cmd::South));
+        all
+    }
+
+    /// What everyone who's out has been up to, a line each.
+    fn diary_menu(&self) -> Vec<Item> {
+        let mut all = Vec::new();
+        for s in self.cfg.pets.iter().filter_map(|id| self.sheet_index(id)).map(|i| &self.sheets[i]) {
+            let Some(page) = self.stats.pets.get(&s.id) else { continue };
+            let mut line = format!("{}: out for {}", s.name, how_long(page.out));
+            if let Some((what, share)) = page.ranked().first() {
+                line.push_str(&format!(", {share}% of the fun was {}", what.title().to_lowercase()));
+            }
+            all.push(Item::Action(line, None));
+        }
+        if all.is_empty() {
+            all.push(Item::Action("Nothing in it yet".into(), None));
+        }
+        all.push(Item::Sep);
+        all.push(Item::Check("Keep a diary".into(), self.cfg.stats, Cmd::KeepDiary));
+        all.push(Item::Action("Start over".into(), Some(Cmd::StartOver)));
+        all
     }
 
     fn menu(&self) -> Vec<Item> {
@@ -1532,6 +1770,8 @@ impl<B: Backend> App<B> {
         });
         items.push(Item::Sub("Pets".into(), pets.collect()));
         items.push(Item::Sub("Dress up".into(), self.dress_menu()));
+        items.push(Item::Sub("Diary".into(), self.diary_menu()));
+        items.push(Item::Sub("Seasons".into(), self.season_menu()));
 
         let buddies = Tool::ALL.iter().enumerate().map(|(t, &tool)| {
             let current = self.cfg.tool_pet(tool);
@@ -1541,11 +1781,11 @@ impl<B: Backend> App<B> {
         });
         items.push(Item::Sub("Coding buddies".into(), buddies.collect()));
 
-        let does = Behavior::ALL.iter().enumerate().map(|(i, &b)| check(b.title(), self.cfg.does(b), Cmd::Does(i)));
-        let mut does: Vec<Item> = does.collect();
+        let here = Behavior::ALL.iter().enumerate().filter(|(_, b)| around::can_notice(**b));
+        let mut does: Vec<Item> = here.map(|(i, &b)| check(b.title(), self.cfg.does(b), Cmd::Does(i))).collect();
         does.push(Item::Sep);
         does.push(Item::Action("Dancing to music is on Windows only for now.".into(), None));
-        items.push(Item::Sub("Activities".into(), does));
+        items.push(Item::Sub("Habits".into(), does));
 
         let sizes = (SIZE_MIN..=SIZE_MAX).map(|n| check(&format!("{n}x"), self.cfg.size == n, Cmd::Size(n)));
         items.push(Item::Sub("Size".into(), sizes.collect()));

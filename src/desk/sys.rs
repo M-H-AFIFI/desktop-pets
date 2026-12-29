@@ -39,6 +39,10 @@ pub fn saved_path() -> PathBuf {
     data_dir().join("state.ini")
 }
 
+pub fn stats_path() -> PathBuf {
+    data_dir().join("stats.ini")
+}
+
 /// A folder only this user can read, for the socket and the sound files.
 fn runtime_dir() -> PathBuf {
     #[cfg(not(target_os = "macos"))]
@@ -104,9 +108,9 @@ pub fn local_time() -> (u16, u16) {
     local_tm().map_or((12, 30), |t| (t.hour as u16, t.min as u16))
 }
 
-/// 1 for January.
-pub fn local_month() -> u32 {
-    local_tm().map_or(6, |t| t.mon as u32 + 1)
+/// Today's year, month (1 for January) and day.
+pub fn today() -> (u16, u16, u16) {
+    local_tm().map_or((2026, 6, 1), |t| (t.year as u16 + 1900, t.mon as u16 + 1, t.mday as u16))
 }
 
 // ---- programs -----------------------------------------------------------------
@@ -486,7 +490,8 @@ mod tests {
     fn the_clock_reads() {
         let (h, m) = local_time();
         assert!(h < 24 && m < 60);
-        assert!((1..=12).contains(&local_month()));
+        let (y, m, d) = today();
+        assert!(y >= 2026 && (1..=12).contains(&m) && (1..=31).contains(&d));
     }
 
     #[test]

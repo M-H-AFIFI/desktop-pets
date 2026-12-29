@@ -8,6 +8,8 @@
 #![allow(clippy::too_many_arguments)]
 
 mod activity;
+mod air;
+mod around;
 mod config;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod desk;
@@ -21,9 +23,13 @@ mod pet;
 mod raster;
 mod rng;
 mod scene;
+mod season;
 mod sha256;
 mod sound;
 mod sprite;
+mod stats;
+#[cfg(any(windows, test))]
+mod ui;
 mod version;
 #[cfg(windows)]
 mod win;

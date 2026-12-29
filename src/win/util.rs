@@ -19,6 +19,12 @@ pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
+/// Text that Windows hands over as a pointer, up to its closing zero.
+pub unsafe fn from_wide_ptr(p: *const u16) -> String {
+    let len = (0..32768).take_while(|&i| *p.add(i) != 0).count();
+    String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+}
+
 pub fn from_wide(buf: &[u16]) -> String {
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     String::from_utf16_lossy(&buf[..end])
@@ -264,11 +270,20 @@ pub fn get_y(l: LPARAM) -> i32 {
     ((l >> 16) & 0xffff) as i16 as i32
 }
 
-/// The month, 1 to 12.
-pub fn local_month() -> u16 {
+/// Today's year, month (1 to 12) and day.
+pub fn today() -> (u16, u16, u16) {
     let mut t = SYSTEMTIME { wYear: 0, wMonth: 0, wDayOfWeek: 0, wDay: 0, wHour: 0, wMinute: 0, wSecond: 0, wMilliseconds: 0 };
     unsafe { GetLocalTime(&mut t) };
-    t.wMonth
+    (t.wYear, t.wMonth, t.wDay)
+}
+
+/// Whether "Animation effects" is switched off in Windows. The app's windows
+/// keep still then.
+pub fn prefers_still() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION};
+    let mut on = 1i32;
+    let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&mut on as *mut i32).cast(), 0) };
+    ok != 0 && on == 0
 }
 
 /// The program and window title of the window you're using, so the pets

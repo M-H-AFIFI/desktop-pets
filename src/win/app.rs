@@ -17,23 +17,30 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use super::audio::Meter;
+use super::around;
+use super::audio;
 use super::clock::{self, Clock};
 use super::dib::Dib;
+use super::listen::{Deaf, Listener};
+use super::outdoors::{self, Outdoors, Stretch};
 use super::util::{self, wide};
-use super::{popup, settings, sfx, store, theme, tray, trayicon, update};
+use super::window::{self, Kind, Window};
+use super::{sfx, store, theme, tray, trayicon, update};
 use crate::activity::{Activity, Tool, ToolState};
 use crate::config::{Behavior, Config, DanceTo, Display, Saved, Screen, FOCUS_MINUTES};
 use crate::draw::Look;
-use crate::looks;
-use crate::music::Groove;
+use crate::looks::{self, Wardrobe};
+use crate::music::{Beat, Meter, Tempo};
 use crate::pace::{self, Need, Pacer};
-use crate::pet::{Ledge, Pet, State, World};
+use crate::pet::{free_spot, Crowd, Ledge, Pet, State, World};
 use crate::raster::Canvas;
 use crate::rng::Rng;
 use crate::scene::{self, Scene};
-use crate::sound::Sound;
+use crate::season::Season;
+use crate::sound::{Manners, Sound};
 use crate::sprite::{self, Sheet};
+use crate::stats::{day_number, Stats};
+use crate::ui::{Facts, Hearing, Out, Tab, UpdateState};
 use crate::version;
 
 pub const HOST_CLASS: &str = "DesktopPetsHost";
@@ -45,7 +52,7 @@ pub const COPY_OPEN: usize = 0x5045_5402;
 
 const TIMER_FRAME: usize = 1;
 const TIMER_UPDATE: usize = 2;
-const TIMER_NEWS: usize = 3;
+const TIMER_HELLO: usize = 3;
 
 /// Pets that only came out because a coding tool started working go back in
 /// after this long with nothing to do.
@@ -62,51 +69,8 @@ const NOTICE_EVERY: f32 = 20.0;
 const TAG_SWAPS: u32 = 4;
 const TAG_SECS: f32 = 14.0;
 
-// menu command ids
-const CMD_PET: usize = 1000;
-/// Each coding tool gets a block of 100 ids: the base is "Nobody", then one per pet.
-const CMD_TOOL: usize = 1100;
-const CMD_TOOL_STEP: usize = 100;
-const CMD_TREAT: usize = 2000;
-const CMD_PAUSE: usize = 2001;
-const CMD_SETTINGS: usize = 2002;
-const CMD_UPDATE: usize = 2003;
-const CMD_QUIT: usize = 2004;
-const CMD_CALL: usize = 2005;
-const CMD_PLAY: usize = 2006;
-const CMD_MUTE: usize = 2007;
-const CMD_FOCUS: usize = 2008;
-/// Main screen, every screen, then each screen from the left.
-const CMD_SCREEN: usize = 2100;
 /// After a focus session the pets celebrate for this long, in seconds.
 const FOCUS_CHEER: f64 = 5.0;
-
-#[derive(Clone, PartialEq)]
-pub enum UpdateState {
-    Idle,
-    Checking,
-    UpToDate,
-    Available {
-        tag: String,
-        url: String,
-    },
-    Failed,
-    /// Getting the setup; `pct` of it has arrived.
-    Downloading {
-        tag: String,
-        url: String,
-        pct: u8,
-    },
-    /// The setup is running and the app is about to close.
-    Installing {
-        tag: String,
-    },
-    /// The setup couldn't be fetched or didn't match its checksum.
-    DownloadFailed {
-        tag: String,
-        url: String,
-    },
-}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Balloon {
@@ -114,6 +78,11 @@ pub enum Balloon {
     Update,
     Break,
 }
+
+/// Below this the speakers count as quiet.
+const SILENCE: f32 = 0.002;
+/// How often to look whether something has started playing, in seconds.
+const EAR_OPEN: f32 = 0.2;
 
 /// The floor a pet walks on: the work area of its monitor.
 #[derive(Clone, Copy, PartialEq)]
@@ -151,22 +120,29 @@ pub struct App {
     pub sheets: Vec<Sheet>,
     /// The same pets as they were drawn, to dress up again from.
     plain: Vec<Sheet>,
-    outfits: Sheet,
-    pub fx: Sheet,
+    wardrobe: Wardrobe,
+    fx: Sheet,
     pub cfg: Config,
-    pub saved: Saved,
+    saved: Saved,
+    /// What everyone has been up to, for the diary.
+    pub stats: Stats,
     pub pets: Vec<PetWin>,
     pub activity: Activity,
     pub update: UpdateState,
     pub dark: bool,
     pub paused: bool,
-    pub settings: Option<settings::Settings>,
+    pub settings: Option<Window>,
+    pub menu: Option<Window>,
     /// the "new version" card above the clock
-    pub popup: Option<popup::Popup>,
+    pub card: Option<Window>,
     /// a release to tell you about once you're not in a game or a slideshow
-    popup_due: Option<String>,
+    card_due: Option<String>,
     /// the card has been shown since the app started
-    popup_shown: bool,
+    card_shown: bool,
+    /// the app starts along with Windows
+    pub autostart: bool,
+    /// animations are switched off in Windows
+    pub still: bool,
     hidden: bool,
     start: Instant,
     /// when to draw the next frame
@@ -185,9 +161,31 @@ pub struct App {
     balloon: Balloon,
     taskbar_created: u32,
     rng: Rng,
-    meter: Meter,
-    groove: Groove,
+    /// how loud the speakers are
+    meter: audio::Meter,
+    /// the last look at that, and how long ago it was
+    peak: f32,
+    peak_t: f32,
+    /// the sound itself, only while there's something to dance to
+    listener: Listener,
+    loudness: Meter,
+    tempo: Tempo,
+    beat: Beat,
+    hearing: Hearing,
     sfx: sfx::Player,
+    manners: Manners,
+    /// the weather above the taskbar
+    outdoors: Outdoors,
+    /// what everyone is dressed for
+    season: Option<Season>,
+    /// today: year, month, day
+    date: (u16, u16, u16),
+    diary_t: f32,
+    /// keeps an eye on the battery, the drives and so on
+    around: around::Watch,
+    crowd: Crowd,
+    /// came out for a coding tool and was sent home before it was done
+    sent_home: Vec<String>,
     /// seconds since the speakers last played something
     quiet_t: f32,
     /// you've stepped away from the computer
@@ -246,6 +244,10 @@ fn saved_path() -> std::path::PathBuf {
     util::data_dir().join("state.ini")
 }
 
+fn stats_path() -> std::path::PathBuf {
+    util::data_dir().join("stats.ini")
+}
+
 pub fn run() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -256,10 +258,10 @@ pub fn run() {
         let icon = LoadImageW(instance, 1 as _, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED) as HICON;
         register(instance, HOST_CLASS, Some(host_proc), icon);
         register(instance, PET_CLASS, Some(pet_proc), icon);
-        settings::register(instance, icon);
-        popup::register(instance);
+        register(instance, outdoors::CLASS, Some(DefWindowProcW), null_mut());
+        window::register(instance, icon);
 
-        let sheets = sprite::load_built_in();
+        let sheets = sprite::load_resting();
         let known: Vec<&str> = sheets.iter().map(|s| s.id.as_str()).collect();
         let cfg_text = std::fs::read_to_string(config_path()).unwrap_or_default();
         let cfg = Config::parse(&cfg_text, &known);
@@ -268,9 +270,13 @@ pub fn run() {
         }
         let saved_text = std::fs::read_to_string(saved_path()).unwrap_or_default();
         let mut saved = Saved::parse(&saved_text);
-        // after an update, show what's new once; a fresh install just starts
-        let show_news = !saved_text.is_empty() && saved.seen_version != env!("CARGO_PKG_VERSION");
-        saved.seen_version = env!("CARGO_PKG_VERSION").to_string();
+        // after an update the app shows what's new, once
+        let first_run = cfg_text.is_empty() && saved_text.is_empty();
+        if first_run {
+            saved.seen_version = env!("CARGO_PKG_VERSION").to_string();
+        }
+        let say_hello = first_run || saved.seen_version != env!("CARGO_PKG_VERSION");
+        let stats = Stats::parse(&std::fs::read_to_string(stats_path()).unwrap_or_default());
 
         let name = wide(HOST_CLASS);
         let title = wide("Taskbar Companions");
@@ -292,18 +298,20 @@ pub fn run() {
         let msg = wide("TaskbarCreated");
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let dark = theme::resolve(cfg.theme);
-        let outfits = sprite::parse("outfits", sprite::OUTFITS).expect("outfits.pet is broken");
-        let dressed = sheets.iter().map(|s| looks::dress(s, &cfg.look(&s.id), &outfits)).collect();
+        let wardrobe = Wardrobe::load();
+        let date = util::today();
+        let season = cfg.season.season(date.1, cfg.south);
         let boxed = Box::new(App {
             host,
             instance,
             icon,
-            sheets: dressed,
+            sheets: sheets.clone(),
             plain: sheets,
-            outfits,
+            wardrobe,
             fx: sprite::load_effects(),
             cfg,
             saved,
+            stats,
             pets: Vec::new(),
             activity: Activity::default(),
             update: UpdateState::Idle,
@@ -323,9 +331,23 @@ pub fn run() {
             balloon: Balloon::None,
             taskbar_created: RegisterWindowMessageW(msg.as_ptr()),
             rng: Rng::new(seed),
-            meter: Meter::default(),
-            groove: Groove::default(),
+            meter: audio::Meter::default(),
+            peak: 0.0,
+            peak_t: 0.0,
+            listener: Listener::default(),
+            loudness: Meter::default(),
+            tempo: Tempo::default(),
+            beat: Beat::default(),
+            hearing: Hearing::Nothing,
             sfx: sfx::Player::new(),
+            manners: Manners::default(),
+            outdoors: Outdoors::default(),
+            season,
+            date,
+            diary_t: 0.0,
+            around: around::Watch::default(),
+            crowd: Crowd::default(),
+            sent_home: Vec::new(),
             quiet_t: 0.0,
             away: false,
             active_t: 0.0,
@@ -341,9 +363,12 @@ pub fn run() {
             tip_shown: String::new(),
             focus_end: None,
             focus_cheer: 0.0,
-            popup: None,
-            popup_due: None,
-            popup_shown: false,
+            menu: None,
+            card: None,
+            card_due: None,
+            card_shown: false,
+            autostart: false,
+            still: util::prefers_still(),
         });
         APP = Box::into_raw(boxed);
 
@@ -354,7 +379,9 @@ pub fn run() {
         }
         theme::set_menu_mode(a.dark);
         tray::add(host, icon, &a.tip());
+        a.redress_all();
         a.sync_pets();
+        a.set_outdoors();
         clock::keep_timers_precise();
         a.check_screen();
         // the Microsoft Store keeps its copy up to date by itself
@@ -365,9 +392,9 @@ pub fn run() {
             // a setup left from an earlier update has finished by now
             std::thread::spawn(update::clear_downloads);
         }
-        if show_news {
-            a.save_state();
-            SetTimer(host, TIMER_NEWS, 3_000, None);
+        if say_hello {
+            // once the pets have settled in
+            SetTimer(host, TIMER_HELLO, if first_run { 700 } else { 3_000 }, None);
         }
 
         // Our own loop rather than GetMessage, so a frame can be drawn at
@@ -454,8 +481,36 @@ impl App {
         &self.plain[i]
     }
 
-    pub fn outfits(&self) -> &Sheet {
-        &self.outfits
+    /// What's going on, for the app's windows to show.
+    pub fn facts(&self) -> Facts<'_> {
+        let (hour, minute) = util::local_time();
+        Facts {
+            sheets: &self.sheets,
+            plain: &self.plain,
+            fx: &self.fx,
+            wardrobe: &self.wardrobe,
+            cfg: &self.cfg,
+            saved: &self.saved,
+            stats: &self.stats,
+            out: self.pets.iter().map(|p| Out { sheet: p.sheet, happiness: p.pet.happiness, mood: p.pet.mood }).collect(),
+            beat: self.beat,
+            hearing: self.hearing,
+            update: &self.update,
+            store: store::packaged(),
+            autostart: self.autostart,
+            screens: unsafe { GetSystemMetrics(SM_CMONITORS) }.max(1) as usize,
+            focus_left: self.focus_minutes_left(),
+            paused: self.paused,
+            hour: hour as f32 + minute as f32 / 60.0,
+            month: self.date.1,
+            today: day_number(self.date.0, self.date.1, self.date.2),
+            dark: self.dark,
+            still: self.still,
+        }
+    }
+
+    pub fn seed(&mut self) -> u64 {
+        self.rng.next_u64()
     }
 
     /// Apps that have played sound since they started, to pick which ones
@@ -523,13 +578,23 @@ impl App {
 
     /// How much is going on, for picking the frame rate.
     fn need(&self) -> Need {
-        if self.paused || self.hidden || self.pets.is_empty() {
+        if self.paused || self.hidden {
             Need::Rest
         } else if self.pets.iter().any(|p| p.dragging || p.pet.lively()) {
             Need::Lively
+        } else if self.pets.is_empty() && !self.outdoors.any() {
+            Need::Rest
+        } else if self.beat.level == 0.0 && self.pets.iter().all(|p| p.pet.still() && !self.near(p)) {
+            Need::Still
         } else {
             Need::Calm
         }
+    }
+
+    /// The cursor is close enough for the pet to be watching it.
+    fn near(&self, p: &PetWin) -> bool {
+        let far = 90.0 * p.floor.scale;
+        (self.cursor.x as f32 - p.pet.x).abs() < far && (p.floor.y - self.cursor.y as f32).abs() < far
     }
 
     pub fn save_config(&self) {
@@ -544,15 +609,100 @@ impl App {
         self.cfg.set_look(id, look);
         self.save_config();
         if redraw || renamed {
-            self.sheets[idx] = looks::dress(&self.plain[idx], &self.cfg.look(id), &self.outfits);
-            let size = self.sheets[idx].size();
-            let name = wide(&self.sheets[idx].name);
-            for p in self.pets.iter_mut().filter(|p| p.sheet == idx) {
-                p.pet.set_size(size);
-                p.key = 0;
-                unsafe { SetWindowTextW(p.hwnd, name.as_ptr()) };
+            self.redress(idx);
+        }
+    }
+
+    /// Puts a pet's clothes on again. The ones you have out also get
+    /// something for the season, if you've asked for that.
+    fn redress(&mut self, idx: usize) {
+        let plain = &self.plain[idx];
+        let look = self.cfg.look(&plain.id);
+        let place = self.cfg.pets.iter().position(|p| *p == plain.id);
+        let look = match (self.season, place) {
+            (Some(season), Some(n)) if self.cfg.season_clothes => look.in_season(season, n, plain),
+            _ => look,
+        };
+        self.sheets[idx] = looks::dress(plain, &look, &self.wardrobe);
+        let size = self.sheets[idx].body_size();
+        let name = wide(&self.sheets[idx].name);
+        for p in self.pets.iter_mut().filter(|p| p.sheet == idx) {
+            p.pet.set_size(size);
+            p.key = 0;
+            unsafe { SetWindowTextW(p.hwnd, name.as_ptr()) };
+        }
+        self.tray_icon.forget();
+    }
+
+    /// Reads in everything a pet can do, if it was at home until now.
+    fn wake(&mut self, i: usize) {
+        if self.plain[i].resting {
+            self.plain[i].wake();
+            self.redress(i);
+        }
+    }
+
+    /// Settings shows all of them, so all of them need to be awake.
+    pub fn wake_everyone(&mut self) {
+        for i in 0..self.sheets.len() {
+            self.wake(i);
+        }
+    }
+
+    /// Whoever isn't out gets by with a drawing or two.
+    pub fn rest_the_others(&mut self) {
+        for i in 0..self.sheets.len() {
+            if !self.plain[i].resting && !self.pets.iter().any(|p| p.sheet == i) {
+                self.plain[i].rest();
+                self.redress(i);
             }
-            self.tray_icon.forget();
+        }
+    }
+
+    fn redress_all(&mut self) {
+        for i in 0..self.sheets.len() {
+            self.redress(i);
+        }
+    }
+
+    /// The season was switched on or off, or changed with the calendar.
+    pub fn season_changed(&mut self) {
+        self.save_config();
+        self.season = self.cfg.season.season(self.date.1, self.cfg.south);
+        self.redress_all();
+        self.set_outdoors();
+    }
+
+    /// Weather over every screen the pets live on.
+    fn set_outdoors(&mut self) {
+        let season = self.season.filter(|_| self.cfg.season_air);
+        let mut over: Vec<Stretch> = Vec::new();
+        if season.is_some() {
+            for nth in 0..displays().len() {
+                let f = self.home_floor(nth);
+                let at = Stretch { left: f.left as i32, right: f.right as i32, floor: f.y as i32, scale: f.scale as i32 };
+                if !over.contains(&at) {
+                    over.push(at);
+                }
+            }
+        }
+        let seed = self.rng.next_u64();
+        self.outdoors.over(season, &over, self.instance, seed);
+        self.outdoors.hide(self.hidden || self.paused);
+        self.stack();
+    }
+
+    /// Everything of ours goes back on top: the weather, the pets in front
+    /// of it, and the windows you're using in front of them.
+    fn stack(&self) {
+        self.outdoors.raise();
+        let ours = self
+            .pets
+            .iter()
+            .map(|p| p.hwnd)
+            .chain(self.settings.iter().chain(&self.card).chain(&self.menu).filter(|w| w.on_top()).map(|w| w.hwnd));
+        for hwnd in ours {
+            unsafe { SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
         }
     }
 
@@ -561,6 +711,18 @@ impl App {
             self.saved.happiness.insert(p.pet.id.clone(), p.pet.happiness);
         }
         util::write_file(&saved_path(), &self.saved.to_text());
+        if self.stats.unsaved {
+            util::write_file(&stats_path(), &self.stats.to_text());
+            self.stats.unsaved = false;
+        }
+    }
+
+    /// You've seen the What's new page.
+    pub fn saw_news(&mut self) {
+        if self.saved.seen_version != env!("CARGO_PKG_VERSION") {
+            self.saved.seen_version = env!("CARGO_PKG_VERSION").to_string();
+            self.save_state();
+        }
     }
 
     /// Which pet each coding tool is paired with.
@@ -580,13 +742,15 @@ impl App {
     }
 
     fn spawn_pet(&mut self, idx: usize, from_tool: bool) {
+        self.wake(idx);
         let floor = self.home_floor(self.pets.len());
         let sheet = &self.sheets[idx];
         let span = floor.right - floor.left;
-        let x = floor.left + span * self.rng.range(0.3, 0.85);
+        let taken: Vec<f32> = self.pets.iter().filter(|p| p.floor.y == floor.y).map(|p| p.pet.x).collect();
+        let x = free_spot(&taken, floor.left + span * 0.2, floor.left + span * 0.85, &mut self.rng);
         let fidget = sheet.anim("fidget");
         let fidget_secs = fidget.ms as f32 * fidget.frames.len() as f32 / 1000.0;
-        let mut pet = Pet::new(&sheet.id, sheet.traits.clone(), sheet.size(), fidget_secs, x, self.rng.next_u64());
+        let mut pet = Pet::new(&sheet.id, sheet.traits.clone(), sheet.body_size(), fidget_secs, x, self.rng.next_u64());
         if let Some(&h) = self.saved.happiness.get(&sheet.id) {
             pet.happiness = h;
         }
@@ -640,6 +804,7 @@ impl App {
             p.pet.x = f.left + (f.right - f.left) * self.rng.range(0.2, 0.8);
             p.floor = f;
         }
+        self.set_outdoors();
     }
 
     fn remove_pet(&mut self, i: usize) {
@@ -684,6 +849,9 @@ impl App {
                 }
             }
         }
+        if self.settings.is_none() {
+            self.rest_the_others();
+        }
         self.refresh_floors();
     }
 
@@ -711,7 +879,7 @@ impl App {
         }
         if let Some(s) = &self.settings {
             theme::set_title_bar(s.hwnd, dark);
-            unsafe { InvalidateRect(s.hwnd, null(), 0) };
+            s.touch();
         }
     }
 
@@ -723,6 +891,8 @@ impl App {
         for p in &self.pets {
             unsafe { ShowWindow(p.hwnd, if hidden { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
         }
+        self.outdoors.hide(hidden || self.paused);
+        self.stack();
     }
 
     // ---- the frame -----------------------------------------------------------
@@ -774,13 +944,15 @@ impl App {
             for p in &mut self.pets {
                 p.pet.sounds.clear();
             }
+            self.stop_listening();
             self.pick_frame_rate();
             return;
         }
 
         let night = self.cfg.does(Behavior::NightNaps) && matches!(util::local_hour(), 23 | 0..=5);
-        let winter = matches!(util::local_month(), 12 | 1 | 2);
-        let (music, beat) = self.listen(dt);
+        let season = self.season.unwrap_or_else(|| Season::of_month(self.date.1, self.cfg.south));
+        let music = self.listen(dt);
+        let rows = self.rows();
         let wander = self.cfg.does(Behavior::Wander);
         let playful = self.cfg.does(Behavior::Play);
         let play_alone = self.cfg.does(Behavior::PlayAlone);
@@ -792,6 +964,13 @@ impl App {
         if self.pets.iter().any(|p| p.pet.state == State::Climb) {
             self.look_at_front_window();
         }
+        while let Some(news) = self.around.news() {
+            // it may have been switched off a moment ago
+            if self.cfg.does(news.behavior()) {
+                self.crowd.hear(news);
+            }
+        }
+        self.crowd.gather(self.pets.iter_mut().map(|p| (&mut p.pet, p.floor.y)), dt, &mut self.rng);
         for i in 0..self.pets.len() {
             let tool = self.tool_state_for(&self.pets[i].pet.id.clone(), now);
             let size = self.cfg.size;
@@ -800,6 +979,8 @@ impl App {
                 p.floor = floor_at(cursor, size);
                 let at = (cursor.x as f32, p.floor.y - cursor.y as f32);
                 p.pet.drag_to(at, dt);
+            } else if p.press.is_some() {
+                p.pet.hold(dt);
             }
             let hovered = p.canvas.alpha_at(cursor.x - p.pos.0, cursor.y - p.pos.1) > 0;
             let ledge = self.front.and_then(|(l, t, r)| {
@@ -808,7 +989,7 @@ impl App {
             });
             // a pet you've kept out of the dancing doesn't hear the music
             let dances = self.cfg.looks.get(&p.pet.id).map_or(true, |l| l.dances);
-            let (music, beat) = if dances { (music, beat) } else { (0.0, false) };
+            let music = if dances { music } else { Beat::default() };
             let world = World {
                 dt,
                 scale: p.floor.scale,
@@ -820,7 +1001,7 @@ impl App {
                 night,
                 tool,
                 music,
-                beat,
+                row: rows.get(i).copied().unwrap_or((0, 1)),
                 wander,
                 playful,
                 play_alone,
@@ -828,8 +1009,12 @@ impl App {
                 taskbar,
                 click: clicked.then_some((cursor.x as f32, p.floor.y - cursor.y as f32)),
                 scene: self.scene,
-                winter,
+                season,
                 ledge,
+                friend: self.crowd.friend(i, p.pet.x, p.floor.y, p.floor.scale),
+                crush: self.crowd.crush(i),
+                thud: self.crowd.thud(p.floor.y),
+                news: self.crowd.news(i),
             };
             p.pet.tick(&world);
             self.render(i);
@@ -840,7 +1025,42 @@ impl App {
         self.play_tag(dt);
         self.break_reminder(dt);
         self.speak(now);
+        self.write_diary(dt);
+        let feet = self.pets.iter().enumerate().filter(|(_, p)| p.pet.y <= 0.0 && !p.dragging).map(|(i, p)| (i, p.pet.x, p.floor.y));
+        let dark_out = !(6..19).contains(&util::local_hour());
+        self.outdoors.tick(dt, dark_out, feet);
         self.pick_frame_rate();
+    }
+
+    /// Where each pet stands in the row while they dance, from the left.
+    fn rows(&self) -> Vec<(usize, usize)> {
+        if self.beat.level <= 0.0 || self.pets.len() < 2 {
+            return Vec::new();
+        }
+        let ahead = |a: &PetWin, b: &PetWin| a.floor == b.floor && a.pet.x < b.pet.x;
+        (self.pets.iter())
+            .map(|p| {
+                let before = self.pets.iter().filter(|q| ahead(q, p)).count();
+                let all = self.pets.iter().filter(|q| q.floor == p.floor).count();
+                (before, all)
+            })
+            .collect()
+    }
+
+    /// Once a second, notes down what everyone is up to.
+    fn write_diary(&mut self, dt: f32) {
+        self.diary_t += dt;
+        if self.diary_t < 1.0 {
+            return;
+        }
+        let secs = std::mem::take(&mut self.diary_t) as f64;
+        let today = day_number(self.date.0, self.date.1, self.date.2);
+        for p in &mut self.pets {
+            let tally = std::mem::take(&mut p.pet.tally);
+            if self.cfg.stats {
+                self.stats.count(&p.pet.id, secs, p.pet.joined(), p.pet.asleep(), tally, today);
+            }
+        }
     }
 
     fn pick_frame_rate(&mut self) {
@@ -957,24 +1177,30 @@ impl App {
         let i = (self.rng.next_u64() % self.pets.len() as u64) as usize;
         let p = &mut self.pets[i];
         let s = p.floor.scale;
-        let half = self.sheets[p.sheet].size().0 as f32 * s / 2.0;
+        let half = self.sheets[p.sheet].body_size().0 as f32 * s / 2.0;
         p.pet.chime(p.floor.right - half - 10.0 * s);
     }
 
-    /// Everyone runs over to where the cursor is.
-    pub fn call_over(&mut self) {
+    /// Everyone, or just the one, runs over to where the cursor is.
+    pub fn call_over(&mut self, about: Option<usize>) {
         let cx = self.cursor.x as f32;
         self.end_tag();
-        for p in &mut self.pets {
+        for p in self.pets.iter_mut().filter(|p| about.map_or(true, |i| p.sheet == i)) {
             p.pet.come(cx);
         }
     }
 
     /// Two pets that share a floor play tag; otherwise everyone plays a game
-    /// of their own.
-    pub fn play_time(&mut self) {
+    /// of their own. So does a pet that's asked by itself.
+    pub fn play_time(&mut self, about: Option<usize>) {
         self.end_tag();
         self.tag_soon = None;
+        if let Some(i) = about {
+            for p in self.pets.iter_mut().filter(|p| p.sheet == i) {
+                p.pet.play_now();
+            }
+            return;
+        }
         if self.cfg.does(Behavior::PlayTogether) {
             for i in 0..self.pets.len() {
                 for j in i + 1..self.pets.len() {
@@ -1008,9 +1234,10 @@ impl App {
             let voice = self.pets[i].pet.voice();
             let kind = self.pets[i].pet.voice_kind();
             for s in said {
+                let Some(soft) = self.manners.allow(now, s, self.pets.len()) else { continue };
                 let pitch = voice * self.rng.range(0.97, 1.03);
                 let seed = self.rng.next_u64();
-                self.sfx.play(now, s, kind, pitch, volume, seed);
+                self.sfx.play(now, s, kind, pitch, volume * soft, seed);
             }
         }
     }
@@ -1025,28 +1252,64 @@ impl App {
         self.sfx.play(now, Sound::Hello, kind, pitch.max(0.85), volume, 7);
     }
 
-    /// How loud the speakers are and whether this frame is on a beat, when
-    /// the pets are allowed to dance.
-    fn listen(&mut self, dt: f32) -> (f32, bool) {
-        if !self.cfg.does(Behavior::Dance) {
-            self.meter.close();
-            self.groove.reset();
+    /// Finds the beat of whatever is playing, for the pets that dance.
+    fn listen(&mut self, dt: f32) -> Beat {
+        let dancers = self.pets.iter().any(|p| self.cfg.looks.get(&p.pet.id).map_or(true, |l| l.dances));
+        if !dancers || !self.cfg.does(Behavior::Dance) {
+            self.stop_listening();
             self.quiet_t += dt;
-            return (0.0, false);
+            return self.beat;
         }
         let only = (self.cfg.dance_to == DanceTo::Picked).then_some(self.cfg.dance_apps.as_slice());
-        let mut peak = self.meter.peak(dt, only);
-        if only.is_none() && self.sfx.busy(self.now()) {
-            // that's the pets themselves, not music
-            peak = 0.0;
+        // while it's quiet a look now and then is enough
+        self.peak_t += dt;
+        if self.peak > SILENCE || self.hearing != Hearing::Nothing || self.peak_t >= EAR_OPEN {
+            self.peak = self.meter.peak(std::mem::take(&mut self.peak_t), only);
         }
-        let (level, beat) = self.groove.feed(peak, dt);
-        if level > 0.0 {
+        // our own voices come out of the speakers too
+        let ours = self.sfx.busy(self.now());
+        let peak = if ours && only.is_none() { 0.0 } else { self.peak };
+        if self.cfg.keep_time {
+            if peak > SILENCE {
+                self.listener.open();
+            }
+        } else {
+            self.listener.close();
+        }
+        if self.listener.is_open() {
+            let deaf = match (only.is_some() && self.peak <= SILENCE, ours) {
+                (true, _) => Deaf::Entirely,
+                (_, true) => Deaf::ToStrikes,
+                _ => Deaf::No,
+            };
+            self.listener.follow(&mut self.tempo, dt, deaf);
+        } else {
+            self.loudness.feed(&mut self.tempo, peak, dt);
+        }
+        self.beat = self.tempo.beat();
+        self.hearing = match (self.beat.level > 0.0, self.listener.is_open()) {
+            (false, _) => Hearing::Nothing,
+            (_, true) => Hearing::Listening,
+            _ => Hearing::Loudness,
+        };
+        if self.beat.level > 0.0 {
             self.quiet_t = 0.0;
         } else {
             self.quiet_t += dt;
         }
-        (level, beat)
+        self.beat
+    }
+
+    /// Lets go of the speakers altogether.
+    fn stop_listening(&mut self) {
+        if self.hearing != Hearing::Nothing || self.listener.is_open() {
+            self.tempo.reset();
+        }
+        self.listener.close();
+        self.meter.close();
+        self.peak = 0.0;
+        self.beat = Beat::default();
+        self.hearing = Hearing::Nothing;
     }
 
     /// Notices when you step away from the computer and when you come back,
@@ -1139,9 +1402,17 @@ impl App {
         }
         self.set_hidden(busy);
         if !busy {
-            self.show_update_popup();
+            self.show_card();
+        }
+        let today = util::today();
+        if today != self.date {
+            self.date = today;
+            if self.season != self.cfg.season.season(today.1, self.cfg.south) {
+                self.season_changed();
+            }
         }
         self.look_at_apps();
+        self.around.follow(around::Wants::of(&self.cfg));
         self.companion();
         self.ring_the_hour();
 
@@ -1151,6 +1422,10 @@ impl App {
         for tool in Tool::ALL {
             let id = self.tool_pet(tool).to_string();
             if id.is_empty() || self.activity.state(tool, now) == ToolState::Idle {
+                self.sent_home.retain(|p| *p != id);
+                continue;
+            }
+            if self.sent_home.contains(&id) {
                 continue;
             }
             if !self.pets.iter().any(|p| p.pet.id == id) {
@@ -1177,8 +1452,11 @@ impl App {
         }
 
         self.refresh_floors();
-        for p in &self.pets {
-            unsafe { SetWindowPos(p.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+        if self.season.is_some() {
+            // the taskbar may have moved
+            self.set_outdoors();
+        } else {
+            self.stack();
         }
     }
 
@@ -1264,8 +1542,8 @@ impl App {
 
     // ---- things you do --------------------------------------------------------
 
-    pub fn give_treats(&mut self) {
-        for p in &mut self.pets {
+    pub fn give_treats(&mut self, about: Option<usize>) {
+        for p in self.pets.iter_mut().filter(|p| about.map_or(true, |i| p.sheet == i)) {
             let s = p.floor.scale;
             p.pet.treat(s);
         }
@@ -1278,7 +1556,31 @@ impl App {
             self.cfg.pets.push(id.to_string());
         }
         self.save_config();
+        if self.season.is_some() {
+            // who wears what goes by their place in the list
+            self.redress_all();
+        }
         self.sync_pets();
+    }
+
+    /// Sends a pet home, whether you picked it or a coding tool did.
+    pub fn send_home(&mut self, id: &str) {
+        if self.cfg.pets.iter().any(|p| p == id) {
+            self.toggle_pet(id);
+        }
+        if let Some(i) = self.pets.iter().position(|p| p.pet.id == id) {
+            self.sent_home.push(id.to_string());
+            self.remove_pet(i);
+        }
+    }
+
+    /// Brings out somebody you haven't got out.
+    pub fn surprise_pet(&mut self) {
+        let home: Vec<String> = self.sheets.iter().map(|s| s.id.clone()).filter(|id| !self.cfg.pets.contains(id)).collect();
+        if !home.is_empty() {
+            let n = self.rng.next_u64() as usize % home.len();
+            self.toggle_pet(&home[n]);
+        }
     }
 
     pub fn set_tool_pet(&mut self, tool: Tool, id: &str) {
@@ -1289,6 +1591,7 @@ impl App {
 
     pub fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
+        self.outdoors.hide(paused || self.hidden);
         tray::set_tip(self.host, &self.tip());
     }
 
@@ -1303,12 +1606,20 @@ impl App {
     }
 
     /// Whole minutes left in the focus session, rounded up.
-    pub fn focus_minutes_left(&self) -> Option<u32> {
+    fn focus_minutes_left(&self) -> Option<u32> {
         let left = self.focus_end? - self.now();
         Some((left / 60.0).ceil().max(1.0) as u32)
     }
 
-    pub fn start_focus(&mut self) {
+    pub fn toggle_focus(&mut self) {
+        if self.focus_end.is_some() {
+            self.end_focus(false);
+        } else {
+            self.start_focus();
+        }
+    }
+
+    fn start_focus(&mut self) {
         self.focus_end = Some(self.now() + FOCUS_MINUTES * 60.0);
         self.focus_cheer = 0.0;
         self.sfx.stop();
@@ -1316,7 +1627,7 @@ impl App {
     }
 
     /// Ends the session early, or `finished` when the time is up.
-    pub fn end_focus(&mut self, finished: bool) {
+    fn end_focus(&mut self, finished: bool) {
         if self.focus_end.take().is_none() {
             return;
         }
@@ -1339,14 +1650,14 @@ impl App {
         update::check(self.host);
     }
 
-    fn show_update_popup(&mut self) {
-        let Some(tag) = self.popup_due.take() else { return };
+    fn show_card(&mut self) {
+        let Some(tag) = self.card_due.take() else { return };
         // it may have started downloading from Settings in the meantime
         if !matches!(self.update, UpdateState::Available { .. }) {
             return;
         }
-        self.popup_shown = true;
-        if !popup::open(self, &tag) {
+        self.card_shown = true;
+        if !window::open_card(self, &tag) {
             tray::balloon(
                 self.host,
                 &format!("Taskbar Companions {tag} is out"),
@@ -1361,7 +1672,7 @@ impl App {
     pub fn start_update(&mut self) {
         let (UpdateState::Available { tag, url } | UpdateState::DownloadFailed { tag, url }) = &self.update else { return };
         let (tag, url) = (tag.clone(), url.clone());
-        popup::close(self);
+        window::close(self, Kind::Card);
         update::download(self.host, &tag);
         self.update = UpdateState::Downloading { tag, url, pct: 0 };
         self.update_changed();
@@ -1380,7 +1691,7 @@ impl App {
     fn update_changed(&self) {
         tray::set_tip(self.host, &self.tip());
         if let Some(s) = &self.settings {
-            unsafe { InvalidateRect(s.hwnd, null(), 0) };
+            s.touch();
         }
     }
 
@@ -1397,8 +1708,8 @@ impl App {
                     self.save_state();
                 }
                 // once each time the app starts, so a "Later" doesn't mean never
-                if !self.popup_shown {
-                    self.popup_due = Some(tag.clone());
+                if !self.card_shown {
+                    self.card_due = Some(tag.clone());
                 }
                 self.update = UpdateState::Available { tag, url };
             }
@@ -1422,7 +1733,7 @@ impl App {
         self.update_changed();
     }
 
-    fn quit(&mut self) {
+    pub fn quit(&mut self) {
         self.sfx.stop();
         if self.shell_msg != 0 {
             unsafe { DeregisterShellHookWindow(self.host) };
@@ -1430,168 +1741,11 @@ impl App {
         self.save_state();
         tray::remove(self.host);
         self.tray_icon.free();
-        if let Some(s) = &self.settings {
-            unsafe { DestroyWindow(s.hwnd) };
+        self.stop_listening();
+        for kind in [Kind::Settings, Kind::Menu, Kind::Card] {
+            window::close(self, kind);
         }
         unsafe { PostQuitMessage(0) };
-    }
-}
-
-// ---- the tray menu ----------------------------------------------------------
-
-fn first_sentence(bio: &str) -> &str {
-    match bio.find(". ") {
-        Some(i) => &bio[..=i],
-        None => bio,
-    }
-}
-
-unsafe fn append(menu: HMENU, flags: u32, id: usize, text: &str) {
-    let t = wide(text);
-    AppendMenuW(menu, flags, id, t.as_ptr());
-}
-
-/// Shows the menu at the cursor and acts on the choice. The App reference is
-/// dropped while the menu is open, since the frame timer keeps running.
-pub fn show_menu() {
-    let menu;
-    let host;
-    unsafe {
-        let Some(a) = app() else { return };
-        host = a.host;
-        menu = CreatePopupMenu();
-        append(menu, MF_STRING | MF_DISABLED, 0, "Taskbar Companions");
-        append(menu, MF_SEPARATOR, 0, "");
-
-        let pets = CreatePopupMenu();
-        for (i, s) in a.sheets.iter().enumerate() {
-            let on = a.cfg.pets.contains(&s.id);
-            append(pets, MF_STRING | if on { MF_CHECKED } else { 0 }, CMD_PET + i, &format!("{}\t{}", s.name, first_sentence(&s.bio)));
-        }
-        AppendMenuW(menu, MF_POPUP, pets as usize, wide("Pets").as_ptr());
-
-        let buddies = CreatePopupMenu();
-        for tool in Tool::ALL {
-            let base = CMD_TOOL + tool.index() * CMD_TOOL_STEP;
-            let sub = CreatePopupMenu();
-            let current = a.tool_pet(tool).to_string();
-            append(sub, MF_STRING | if current.is_empty() { MF_CHECKED } else { 0 }, base, "Nobody");
-            for (i, s) in a.sheets.iter().enumerate().take(CMD_TOOL_STEP - 1) {
-                append(sub, MF_STRING | if current == s.id { MF_CHECKED } else { 0 }, base + 1 + i, &s.name);
-            }
-            AppendMenuW(buddies, MF_POPUP, sub as usize, wide(tool.label()).as_ptr());
-        }
-        AppendMenuW(menu, MF_POPUP, buddies as usize, wide("Coding buddies").as_ptr());
-
-        // only worth asking with more than one screen plugged in
-        let screens = displays().len();
-        if screens > 1 {
-            let sub = CreatePopupMenu();
-            let tick = |s: Screen| if a.cfg.screen == s { MF_CHECKED } else { 0 };
-            append(sub, MF_STRING | tick(Screen::Main), CMD_SCREEN, "Main screen");
-            append(sub, MF_STRING | tick(Screen::Every), CMD_SCREEN + 1, "Spread them out");
-            append(sub, MF_SEPARATOR, 0, "");
-            for n in 0..screens {
-                let name = match n {
-                    0 => "Screen 1, on the left".to_string(),
-                    n if n + 1 == screens => format!("Screen {}, on the right", n + 1),
-                    n => format!("Screen {}", n + 1),
-                };
-                append(sub, MF_STRING | tick(Screen::Number(n)), CMD_SCREEN + 2 + n, &name);
-            }
-            AppendMenuW(menu, MF_POPUP, sub as usize, wide("Which screen").as_ptr());
-        }
-
-        append(menu, MF_SEPARATOR, 0, "");
-        append(menu, MF_STRING, CMD_TREAT, "Give everyone a treat");
-        let none = if a.pets.is_empty() || a.paused { MF_GRAYED } else { 0 };
-        append(menu, MF_STRING | none, CMD_CALL, "Call them over");
-        append(menu, MF_STRING | none, CMD_PLAY, "Play time");
-
-        append(menu, MF_SEPARATOR, 0, "");
-        match a.focus_minutes_left() {
-            Some(min) => append(menu, MF_STRING, CMD_FOCUS, &format!("Stop focusing ({min} min left)")),
-            None => append(menu, MF_STRING, CMD_FOCUS, "Focus for 25 minutes"),
-        }
-        append(menu, MF_STRING | if a.cfg.sounds { 0 } else { MF_CHECKED }, CMD_MUTE, "Mute sounds");
-        append(menu, MF_STRING | if a.paused { MF_CHECKED } else { 0 }, CMD_PAUSE, "Pause");
-
-        append(menu, MF_SEPARATOR, 0, "");
-        append(menu, MF_STRING, CMD_SETTINGS, "Settings…");
-        match &a.update {
-            UpdateState::Available { tag, .. } | UpdateState::DownloadFailed { tag, .. } => {
-                append(menu, MF_STRING, CMD_UPDATE, &format!("Update to {tag}"));
-            }
-            UpdateState::Downloading { tag, pct, .. } => {
-                append(menu, MF_STRING | MF_GRAYED, CMD_UPDATE, &format!("Downloading {tag}… {pct}%"));
-            }
-            _ => {}
-        }
-        append(menu, MF_SEPARATOR, 0, "");
-        append(menu, MF_STRING, CMD_QUIT, "Quit");
-    }
-
-    let cmd = unsafe {
-        let mut pt = POINT { x: 0, y: 0 };
-        GetCursorPos(&mut pt);
-        SetForegroundWindow(host);
-        if let Some(a) = app() {
-            a.modal(true);
-        }
-        let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, host, null());
-        if let Some(a) = app() {
-            a.modal(false);
-        }
-        PostMessageW(host, WM_NULL, 0, 0);
-        DestroyMenu(menu);
-        cmd as usize
-    };
-
-    let Some(a) = app() else { return };
-    match cmd {
-        CMD_TREAT => a.give_treats(),
-        CMD_CALL => a.call_over(),
-        CMD_PLAY => a.play_time(),
-        CMD_PAUSE => {
-            let p = !a.paused;
-            a.set_paused(p);
-        }
-        CMD_MUTE => {
-            let muted = a.cfg.sounds;
-            a.set_muted(muted);
-        }
-        CMD_FOCUS => {
-            if a.focus_end.is_some() {
-                a.end_focus(false);
-            } else {
-                a.start_focus();
-            }
-        }
-        CMD_SETTINGS => settings::open(a),
-        CMD_SCREEN => a.set_screen(Screen::Main),
-        c if c == CMD_SCREEN + 1 => a.set_screen(Screen::Every),
-        c if (CMD_SCREEN + 2..CMD_SCREEN + 2 + 16).contains(&c) => a.set_screen(Screen::Number(c - CMD_SCREEN - 2)),
-        CMD_UPDATE => {
-            settings::open_about(a);
-            a.start_update();
-        }
-        CMD_QUIT => a.quit(),
-        c if (CMD_PET..CMD_PET + a.sheets.len()).contains(&c) => {
-            let id = a.sheets[c - CMD_PET].id.clone();
-            a.toggle_pet(&id);
-        }
-        c if (CMD_TOOL..CMD_TOOL + Tool::ALL.len() * CMD_TOOL_STEP).contains(&c) => {
-            let tool = Tool::ALL[(c - CMD_TOOL) / CMD_TOOL_STEP];
-            let slot = (c - CMD_TOOL) % CMD_TOOL_STEP;
-            let id = if slot == 0 { Some(String::new()) } else { a.sheets.get(slot - 1).map(|s| s.id.clone()) };
-            if let Some(id) = id {
-                a.set_tool_pet(tool, &id);
-            }
-        }
-        _ => {}
-    }
-    if let Some(s) = &a.settings {
-        unsafe { InvalidateRect(s.hwnd, null(), 0) };
     }
 }
 
@@ -1623,9 +1777,14 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             a.frame_if_due();
             0
         }
-        WM_TIMER if wp == TIMER_NEWS => {
-            KillTimer(hwnd, TIMER_NEWS);
-            settings::open_whats_new(a);
+        WM_TIMER if wp == TIMER_HELLO => {
+            KillTimer(hwnd, TIMER_HELLO);
+            if a.saved.seen_version == env!("CARGO_PKG_VERSION") {
+                window::open(a, Some(Tab::Welcome));
+            } else {
+                window::open(a, Some(Tab::News));
+                a.saw_news();
+            }
             0
         }
         WM_TIMER if wp == TIMER_UPDATE => {
@@ -1639,12 +1798,12 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         tray::MSG => {
             match util::loword(lp as usize) {
                 // NIN_SELECT, NIN_KEYSELECT
-                0x400 | 0x401 => settings::open(a),
-                WM_CONTEXTMENU => show_menu(),
+                0x400 | 0x401 => window::open(a, None),
+                WM_CONTEXTMENU => window::open_menu(a, None),
                 // NIN_BALLOONUSERCLICK
                 0x405 => {
                     if a.balloon == Balloon::Update {
-                        settings::open_about(a);
+                        window::open(a, Some(Tab::About));
                         a.start_update();
                     }
                     a.balloon = Balloon::None;
@@ -1661,7 +1820,7 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_COPYDATA => {
             let cds = &*(lp as *const COPYDATASTRUCT);
             if cds.dwData == COPY_OPEN {
-                settings::open(a);
+                window::open(a, None);
             } else if cds.dwData == COPY_HOOK && !cds.lpData.is_null() && cds.cbData < 4096 {
                 let bytes = std::slice::from_raw_parts(cds.lpData as *const u8, cds.cbData as usize);
                 let text = String::from_utf8_lossy(bytes);
@@ -1678,7 +1837,9 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         }
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
             a.set_dark();
+            a.still = util::prefers_still();
             a.refresh_floors();
+            a.set_outdoors();
             DefWindowProcW(hwnd, msg, wp, lp)
         }
         // the setup asks a running copy to close before it replaces it
@@ -1741,7 +1902,7 @@ unsafe extern "system" fn pet_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             if dragged {
                 p.floor = floor_at(cur, size);
                 p.pet.end_drag();
-            } else if pressed {
+            } else if pressed && !p.pet.let_go() {
                 let s = p.floor.scale;
                 p.pet.click(s);
             }
@@ -1751,6 +1912,7 @@ unsafe extern "system" fn pet_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
         WM_CAPTURECHANGED => {
             let p = &mut a.pets[i];
             p.press = None;
+            p.pet.let_go();
             if p.dragging {
                 p.dragging = false;
                 p.pet.end_drag();
@@ -1758,7 +1920,8 @@ unsafe extern "system" fn pet_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             0
         }
         WM_RBUTTONUP => {
-            show_menu();
+            let about = a.pets[i].sheet;
+            window::open_menu(a, Some(about));
             0
         }
         _ => DefWindowProcW(hwnd, msg, wp, lp),

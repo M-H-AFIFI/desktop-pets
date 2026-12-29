@@ -1,5 +1,6 @@
-//! A memory DC with a 32-bit top-down DIB selected into it. Pet windows hand
-//! it to UpdateLayeredWindow, the Settings window blits it to the screen.
+//! A memory DC with a 32-bit top-down DIB selected into it. Pets and the
+//! weather hand it to UpdateLayeredWindow, the other windows blit it to the
+//! screen.
 
 use std::ptr::null_mut;
 
@@ -42,6 +43,18 @@ impl Dib {
     pub fn fit(&mut self, w: i32, h: i32) {
         if self.w != w.max(1) || self.h != h.max(1) {
             *self = Dib::new(w, h);
+        }
+    }
+
+    /// The picture itself, to draw straight into.
+    pub fn pixels(&mut self) -> &mut [u32] {
+        if self.bits.is_null() {
+            return &mut [];
+        }
+        // GDI may still be busy with the last thing it was asked for
+        unsafe {
+            GdiFlush();
+            std::slice::from_raw_parts_mut(self.bits, (self.w * self.h) as usize)
         }
     }
 

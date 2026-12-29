@@ -1,11 +1,13 @@
 //! Everything that talks to Windows lives under here.
 
 mod app;
+mod around;
 mod audio;
 mod clock;
 mod dib;
-mod popup;
-mod settings;
+mod letters;
+mod listen;
+mod outdoors;
 mod sfx;
 mod store;
 mod theme;
@@ -13,6 +15,7 @@ mod tray;
 mod trayicon;
 mod update;
 mod util;
+mod window;
 
 use std::ptr::null;
 
