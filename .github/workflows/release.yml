@@ -143,7 +143,7 @@ jobs:
         shell: pwsh
         run: ./tools/install-test.ps1 -Setup "dist/desktop-pets-$env:TAG-setup.exe"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -313,7 +313,7 @@ jobs:
     if: needs.release.outputs.uploaded == '1'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: macos
           path: dist
