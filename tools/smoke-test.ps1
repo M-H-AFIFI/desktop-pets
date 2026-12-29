@@ -67,7 +67,8 @@ Start-Sleep -Seconds 1
 # and any start after that, with the usual two pets. This is what gets measured
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 "pets = mochi, bolt" | Set-Content (Join-Path $data "config.ini")
-"seen_version = $(($version -split ' ')[-1].Trim())" | Set-Content (Join-Path $data "state.ini")
+$seen = [regex]::Match("$version", "\d+\.\d+\.\d+").Value
+"seen_version = $seen" | Set-Content (Join-Path $data "state.ini")
 $script:proc = Start-Process -FilePath $Exe -PassThru
 Start-Sleep -Seconds 20
 $rows = @()
