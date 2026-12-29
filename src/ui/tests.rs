@@ -288,7 +288,7 @@ fn speed() {
 
 /// Draws the pages to look at: `OUT=/tmp/ui SCALE=1.5 cargo test ui::tests::pictures -- --ignored`.
 /// Each comes as a picture and a list of its text, which `tools/ui-preview.py`
-/// puts together.
+/// puts together. Lines for the config file go in `CFG`.
 #[test]
 #[ignore]
 fn pictures() {
@@ -306,6 +306,11 @@ fn pictures() {
     };
     let only = std::env::var("ONLY").unwrap_or_default();
     let mut home = Home::new();
+    if let Ok(cfg) = std::env::var("CFG") {
+        let known: Vec<&str> = home.plain.iter().map(|p| p.id.as_str()).collect();
+        home.cfg = Config::parse(&cfg, &known);
+        home.dress();
+    }
     for dark in [false, true] {
         home.dark = dark;
         let mut shots: Vec<(String, State)> = Vec::new();

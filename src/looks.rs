@@ -401,11 +401,12 @@ impl Look {
 }
 
 /// Every coat on offer for `sheet`: its own colours first (as an empty
-/// name), then any drawn for it, then the swatches.
+/// name), then any drawn for it, then the swatches. A coat drawn for the pet
+/// takes the place of a swatch with the same name.
 pub fn coats(sheet: &Sheet) -> Vec<String> {
     let mut out = vec![String::new()];
     out.extend(sheet.coats.iter().map(|c| c.name.clone()));
-    out.extend(SWATCHES.iter().map(|(n, _)| n.to_string()));
+    out.extend(SWATCHES.iter().filter(|(n, _)| find_coat(sheet, n).is_none()).map(|(n, _)| n.to_string()));
     out
 }
 

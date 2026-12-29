@@ -721,7 +721,10 @@ fn draw_list(ui: &mut Ui, f: &Facts, s: &State, bottom: f32) {
     let colour = mix(pal.side, kit::body_colour(host), if pal.dark { 0.3 } else { 0.34 });
     ui.fill(16.0, 16.0, 48.0, 48.0, 14.0, colour);
     let anim = host.anim(if s.hover == Some(Hit::Tab(Tab::About)) { "happy" } else { "idle" });
-    let clip = ui.clip_box(16.0, 6.0, 48.0, 58.0);
+    // no room for a balloon in here, so not for the end of its string either
+    let holds = f.cfg.look(&host.id).carrying(&f.plain[f.host()]).item != crate::looks::Item::None;
+    let left = if holds { 20.0 } else { 16.0 };
+    let clip = ui.clip_box(left, 6.0, 64.0 - left, 58.0);
     ui.sprite_in(frame(anim, s.t), &host.palette, 40.0, 61.0, 2.0, (1.0, 1.0), 1.0, clip);
     ui.left(74.0, 20.0, SIDE - 80.0, 20.0, "Taskbar", Font::Name, pal.text);
     ui.left(74.0, 39.0, SIDE - 80.0, 20.0, "Companions", Font::Name, pal.text);

@@ -242,6 +242,17 @@ fn the_wardrobe_has_everything_on_the_lists() {
 }
 
 #[test]
+fn no_coat_is_offered_twice() {
+    for pet in sprite::load_built_in() {
+        let mut names: Vec<String> = coats(&pet).iter().map(|c| c.to_lowercase()).collect();
+        names.sort();
+        let all = names.len();
+        names.dedup();
+        assert_eq!(names.len(), all, "{} has two coats of the same name", pet.id);
+    }
+}
+
+#[test]
 fn keys_round_trip() {
     for &p in Pattern::ALL {
         assert_eq!(Pattern::from_key(p.key()), Some(p));

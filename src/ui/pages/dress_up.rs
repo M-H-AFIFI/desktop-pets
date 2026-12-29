@@ -102,11 +102,18 @@ fn mirror(ui: &mut Ui, f: &Facts, s: &State, i: usize, look: &Look, y: f32, bott
     let colour = mix(pal.surface, body_colour(sheet), if pal.dark { 0.3 } else { 0.32 });
     // what only comes out after dark still shows while you're picking it
     let night = f.outside().night() || s.drawer == Drawer::Carry;
-    let fr = frame(sheet.anim_at(show, night), s.t);
-    // as big as fits. A pet with a balloon gets a step back
-    let fits = |z: &f32| fr.h as f32 * z < tall * 0.82 && fr.w as f32 * z < LEFT - 24.0;
+    let anim = sheet.anim_at(show, night);
+    let fr = frame(anim, s.t);
+    // as big as fits. What it carries sticks out on one side, so it moves
+    // over instead of shrinking
+    let (first, last, rows) = inked(&anim.frames);
+    let wide = (last - first) as f32;
+    let fits = |z: &f32| rows as f32 * z < tall * 0.7 && wide * z < LEFT - 26.0;
     let scale = [8.0, 7.0, 6.0, 5.0, 4.0].into_iter().find(fits).unwrap_or(3.0);
-    room(ui, fr, &sheet.palette, (X + 8.0, y + 8.0, LEFT - 16.0, tall), colour, scale);
+    let holds = look.carrying(&f.plain[i]).item != Item::None;
+    let aside = if holds { (fr.w as f32 - (first + last) as f32) / 2.0 * scale } else { 0.0 };
+    let aside = ui.motion.spring("mirror", aside);
+    room(ui, fr, &sheet.palette, (X + 8.0, y + 8.0, LEFT - 16.0, tall), colour, (scale, aside));
 
     let mut cy = y + tall + 16.0;
     let labels = MOVES.map(|m| m.1);
@@ -150,8 +157,22 @@ fn mirror(ui: &mut Ui, f: &Facts, s: &State, i: usize, look: &Look, y: f32, bott
     ui.button(X + 20.0 + bw, cy, bw, "undo", if plain { "As drawn" } else { "Undress" }, Hit::Look(Pick::Reset), false);
 }
 
+/// The columns that get drawn in at some point in a move, first and last, and
+/// how tall it gets.
+fn inked(frames: &[Frame]) -> (usize, usize, usize) {
+    let (mut first, mut last, mut rows) = (usize::MAX, 0, 1);
+    for fr in frames {
+        for (n, _) in fr.px.iter().enumerate().filter(|(_, &p)| p != 0) {
+            first = first.min(n % fr.w);
+            last = last.max(n % fr.w + 1);
+            rows = rows.max(fr.h - n / fr.w);
+        }
+    }
+    (first.min(last), last, rows)
+}
+
 /// Where the pet gets dressed: a wall, a floor and a round rug.
-fn room(ui: &mut Ui, fr: &Frame, palette: &[u32], (x, y, w, h): (f32, f32, f32, f32), colour: u32, scale: f32) {
+fn room(ui: &mut Ui, fr: &Frame, palette: &[u32], (x, y, w, h): (f32, f32, f32, f32), colour: u32, (scale, aside): (f32, f32)) {
     let pal = ui.pal;
     let k = ui.k;
     let floor = (h * 0.27).round();
@@ -166,9 +187,9 @@ fn room(ui: &mut Ui, fr: &Frame, palette: &[u32], (x, y, w, h): (f32, f32, f32, 
     ui.c.ellipse(cx * k, feet * k, w * 0.40 * k, floor * 0.31 * k, rug);
     ui.c.ellipse(cx * k, feet * k, w * 0.32 * k, floor * 0.23 * k, mix(rug, pal.accent, 0.14));
     let shade = if pal.dark { 0x5a00_0000 } else { 0x2820_1830 };
-    ui.c.ellipse(cx * k, feet * k, 6.6 * scale * k, 0.9 * scale * k, shade);
+    ui.c.ellipse((cx + aside) * k, feet * k, 6.6 * scale * k, 0.9 * scale * k, shade);
     let clip = ui.clip_box(x, y, w, h);
-    ui.sprite_in(fr, palette, cx, feet, scale, (1.0, 1.0), 1.0, clip);
+    ui.sprite_in(fr, palette, cx + aside, feet, scale, (1.0, 1.0), 1.0, clip);
 }
 
 fn handles(ui: &mut Ui, s: &State, y: f32) {
@@ -224,7 +245,11 @@ fn tiles<T: Copy + PartialEq>(
         }
         let mut worn = look.clone();
         pick(t).apply(&mut worn, plain, &mut Rng::new(1));
+        // hands empty, unless it's what goes in them that you're picking, and
         // the little pictures are all taken by day
+        if s.drawer != Drawer::Carry {
+            worn.carry = Some(Carried::default());
+        }
         let held = worn.carrying(plain);
         if held.night && held.item != Item::None {
             worn.carry = Some(Carried { night: false, ..held });
