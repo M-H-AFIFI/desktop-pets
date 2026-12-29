@@ -65,6 +65,7 @@ impl Pet {
 
     pub(super) fn update_mood(&mut self, w: &World, dt: f32) {
         self.alone_t += dt;
+        self.with_you = (self.with_you - dt).max(0.0);
         if self.state == State::Sleep {
             self.awake_t = 0.0;
         } else {
@@ -322,33 +323,10 @@ impl Pet {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::activity::ToolState;
-    use crate::scene::Scene;
     use crate::sprite::Traits;
 
     fn world() -> World {
-        World {
-            dt: 1.0 / 30.0,
-            scale: 3.0,
-            left: 0.0,
-            right: 1920.0,
-            cursor: (5000.0, 5000.0),
-            cursor_moved: 0.0,
-            hovered: false,
-            night: false,
-            tool: ToolState::Idle,
-            music: 0.0,
-            beat: false,
-            wander: true,
-            playful: true,
-            play_alone: true,
-            peek: true,
-            taskbar: true,
-            click: None,
-            scene: Scene::None,
-            winter: false,
-            ledge: None,
-        }
+        World::quiet()
     }
 
     fn run(p: &mut Pet, w: &World, secs: f32) {

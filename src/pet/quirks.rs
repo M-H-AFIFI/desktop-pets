@@ -15,7 +15,18 @@ impl Pet {
     /// quirk does its own thing. Returns true if it started something.
     pub(super) fn quirk(&mut self, w: &World) -> bool {
         let t = &self.traits;
-        if self.y > 0.0 || !(t.dash || t.bath || t.roars) {
+        if self.y > 0.0 {
+            return false;
+        }
+        if t.own.is_some() && self.rng.chance(0.07) {
+            return self.start_own();
+        }
+        if self.tempted(w) {
+            self.start_love();
+            return true;
+        }
+        let t = &self.traits;
+        if !(t.dash || t.bath || t.roars) {
             return false;
         }
         let pick = self.rng.f();
@@ -181,28 +192,7 @@ mod tests {
     use super::*;
 
     fn world() -> World {
-        World {
-            dt: 1.0 / 30.0,
-            scale: 3.0,
-            left: 0.0,
-            right: 1200.0,
-            cursor: (-1000.0, 1000.0),
-            cursor_moved: 0.0,
-            hovered: false,
-            night: false,
-            tool: ToolState::Idle,
-            music: 0.0,
-            beat: false,
-            wander: true,
-            playful: true,
-            play_alone: true,
-            peek: true,
-            taskbar: true,
-            click: None,
-            scene: Scene::None,
-            winter: false,
-            ledge: None,
-        }
+        World { right: 1200.0, cursor: (-1000.0, 1000.0), ..World::quiet() }
     }
 
     #[test]

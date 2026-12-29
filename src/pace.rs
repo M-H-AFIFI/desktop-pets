@@ -19,7 +19,10 @@ use std::time::{Duration, Instant};
 pub enum Need {
     /// Paused, hidden or asleep: just enough to notice something changing.
     Rest,
-    /// Standing about, walking, breathing.
+    /// Everyone is standing or sitting still, or napping. Their pictures
+    /// change a few times a second at most.
+    Still,
+    /// Walking, breathing, watching the cursor.
     Calm,
     /// Flying through the air, bouncing, being dragged, dancing.
     Lively,
@@ -29,6 +32,8 @@ pub enum Need {
 fn target(need: Need, saver: bool) -> f32 {
     match (need, saver) {
         (Need::Rest, _) => 2.0,
+        (Need::Still, false) => 15.0,
+        (Need::Still, true) => 10.0,
         (Need::Calm, false) => 30.0,
         (Need::Calm, true) => 20.0,
         (Need::Lively, false) => 60.0,
@@ -166,6 +171,8 @@ mod tests {
         assert!(close(fps(interval(240.0, Need::Lively, false)), 60.0));
         assert!(close(fps(interval(60.0, Need::Calm, false)), 30.0));
         assert!(close(fps(interval(144.0, Need::Calm, false)), 28.8));
+        assert!(close(fps(interval(60.0, Need::Still, false)), 15.0));
+        assert!(close(fps(interval(144.0, Need::Still, false)), 14.4));
         assert!(close(fps(interval(60.0, Need::Lively, true)), 30.0));
         assert!(close(fps(interval(60.0, Need::Calm, true)), 20.0));
         // a screen slower than the target just gets every refresh

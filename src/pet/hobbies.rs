@@ -388,7 +388,7 @@ impl Pet {
             let h = self.height(s);
             let dir = if self.facing_right { 1.0 } else { -1.0 };
             if self.step == 3 {
-                self.spawn(FxKind::Cookie, -dir * 3.0 * s, -h * 0.35, 0.0, 2.0 * s, 0.8);
+                self.spawn(FxKind::Snack(hands::Snack::default()), -dir * 3.0 * s, -h * 0.35, 0.0, 2.0 * s, 0.8);
                 self.spawn(FxKind::Puff, -dir * 4.0 * s, -h * 0.5, -dir * 4.0 * s, -3.0 * s, 0.4);
                 self.say(Sound::Munch);
                 self.squash(-0.15);
@@ -482,9 +482,8 @@ impl Pet {
     }
 
     pub(super) fn hobby_anim(&self) -> &'static str {
-        let blink = if self.blink_t > 0.0 { "blink" } else { "idle" };
         match self.state {
-            State::Howl if self.step == 0 => blink,
+            State::Howl if self.step == 0 => "idle",
             State::Howl => "howl",
             State::Kick | State::Plane if self.y > 0.0 => "happy",
             State::Kick | State::Plane if self.moved > 0.0 => "walk",
@@ -501,7 +500,7 @@ impl Pet {
             State::Fish if self.step == 3 => "happy",
             State::Tea if self.step == 3 && self.in_step() < 0.8 => "happy",
             State::Tea if self.step > 0 && self.step != 3 && self.in_step() < 0.6 => "blink",
-            _ => blink,
+            _ => "idle",
         }
     }
 

@@ -21,6 +21,7 @@ impl Pet {
         self.react_t -= dt;
         if w.scene != self.scene {
             self.scene = w.scene;
+            self.loved = false;
             self.scene_wait = self.rng.range(JOIN_WAIT.0, JOIN_WAIT.1);
             if self.joining() {
                 // you moved on, so the pet does too
@@ -28,7 +29,7 @@ impl Pet {
                 self.set(State::Idle, 1.2);
             }
         }
-        if matches!(self.scene, Scene::Video | Scene::Meeting) && self.state == State::Dance && self.y <= 0.0 {
+        if matches!(self.scene, Scene::Video | Scene::Anime | Scene::Meeting) && self.state == State::Dance && self.y <= 0.0 {
             // the music belongs to the video, or it's people talking: sit
             // down instead
             self.set(State::Idle, 0.5);
@@ -44,16 +45,24 @@ impl Pet {
         {
             return;
         }
+        if !self.loved && self.traits.love.is_some_and(|(cue, _)| cue == own::Cue::App(self.scene)) {
+            // its favourite! That comes first, then it joins in like anyone
+            self.loved = true;
+            self.start_love();
+            self.scene_wait = self.state_len + 1.0;
+            return;
+        }
         let s = w.scale;
         self.react_t = self.rng.range(2.0, 4.0);
         match self.scene {
-            Scene::Video => {
+            Scene::Video | Scene::Anime => {
                 let len = self.rng.range(25.0, 60.0);
                 self.set(State::Watch, len);
                 self.face_screen(w);
                 let side = self.side(s);
                 let h = self.height(s);
-                self.spawn(FxKind::Popcorn, side, -h, 0.0, 0.0, len + 2.0);
+                let snack = if self.scene == Scene::Anime { FxKind::Noodles } else { FxKind::Popcorn };
+                self.spawn(snack, side, -h, 0.0, 0.0, len + 2.0);
             }
             Scene::Chat => {
                 let len = self.rng.range(8.0, 16.0);
@@ -120,7 +129,10 @@ impl Pet {
             | Scene::Build
             | Scene::Listen
             | Scene::Weather
-            | Scene::Sports => {
+            | Scene::Sports
+            | Scene::Social
+            | Scene::Files
+            | Scene::System => {
                 self.start_craft(self.scene, s);
             }
             Scene::None | Scene::Music => {}
@@ -154,6 +166,9 @@ impl Pet {
                 | State::Listen
                 | State::Weather
                 | State::Sports
+                | State::Scroll
+                | State::Tidy
+                | State::Tinker
         )
     }
 
@@ -191,6 +206,11 @@ impl Pet {
             let h = self.height(s);
             let side = self.side(s);
             match (self.rng.f() * 5.0) as u8 {
+                0 | 1 if self.scene == Scene::Anime => {
+                    // slurp
+                    self.spawn(FxKind::Steam, side, -h * 0.5, 0.0, 8.0 * s, 0.9);
+                    self.squash(-0.12);
+                }
                 0 | 1 => {
                     // a handful of popcorn
                     let back = -side.signum() * 6.0 * s;
@@ -532,26 +552,25 @@ impl Pet {
 
     /// Which animation to show while joining in or playing these games.
     pub(super) fn join_anim(&self) -> &'static str {
-        let blink = if self.blink_t > 0.0 { "blink" } else { "idle" };
         match self.state {
             State::Watch if self.step == 1 => "happy",
-            State::Watch => blink,
+            State::Watch => "idle",
             State::Chat if self.in_step() < 0.35 => "happy",
-            State::Chat => blink,
+            State::Chat => "idle",
             State::Game if self.step == 1 => "happy",
             State::Game | State::Code => "work",
             State::Bubbles if self.y > 0.0 => "happy",
-            State::Bubbles => blink,
+            State::Bubbles => "idle",
             State::Snow if self.step > 0 && self.in_step() < 0.35 => "happy",
             State::Snow if self.play_dir.abs() > 0.01 => "walk",
-            State::Snow => blink,
+            State::Snow => "idle",
             State::Stars if self.step == 2 => "blink",
             State::Stars if self.step == 3 => "happy",
-            State::Stars => blink,
+            State::Stars => "idle",
             State::Paint if self.step % 4 == 3 && self.in_step() < 0.7 => "happy",
-            State::Paint => blink,
+            State::Paint => "idle",
             State::Write => "read",
-            State::Hush => blink,
+            State::Hush => "idle",
             _ => "idle",
         }
     }
@@ -610,28 +629,7 @@ mod tests {
     use super::*;
 
     fn world(scene: Scene) -> World {
-        World {
-            dt: 1.0 / 30.0,
-            scale: 3.0,
-            left: 0.0,
-            right: 1920.0,
-            cursor: (5000.0, 5000.0),
-            cursor_moved: 0.0,
-            hovered: false,
-            night: false,
-            tool: ToolState::Idle,
-            music: 0.0,
-            beat: false,
-            wander: true,
-            playful: true,
-            play_alone: false,
-            peek: false,
-            taskbar: true,
-            click: None,
-            scene,
-            winter: false,
-            ledge: None,
-        }
+        World { scene, play_alone: false, peek: false, ..World::quiet() }
     }
 
     fn pet() -> Pet {
@@ -688,6 +686,10 @@ mod tests {
             (Scene::Travel, State::Trip),
             (Scene::Cook, State::Cook),
             (Scene::News, State::News),
+            (Scene::Anime, State::Watch),
+            (Scene::Social, State::Scroll),
+            (Scene::Files, State::Tidy),
+            (Scene::System, State::Tinker),
         ] {
             let mut p = pet();
             let w = world(scene);
@@ -707,7 +709,7 @@ mod tests {
 
     #[test]
     fn music_apps_start_the_dancing_sooner_and_videos_get_watched() {
-        let loud = |scene| World { music: 0.3, ..world(scene) };
+        let loud = |scene| World { music: Beat { level: 0.3, ..Beat::default() }, ..world(scene) };
         let mut p = pet();
         assert!(run_until(&mut p, &loud(Scene::Music), 0.7, |p| p.state == State::Dance));
         let mut p = pet();
@@ -735,7 +737,7 @@ mod tests {
     #[test]
     fn snowflakes_stay_put_while_the_pet_walks_under_them() {
         let mut p = pet();
-        let w = World { winter: true, ..world(Scene::None) };
+        let w = World { season: Season::Winter, ..world(Scene::None) };
         p.start_snow();
         assert!(run_until(&mut p, &w, 2.0, |p| p.fx.iter().any(|f| f.kind == FxKind::Flake)));
         // where the first flake is on the screen, sideways

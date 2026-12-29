@@ -67,6 +67,25 @@ impl Pet {
                 self.say(Sound::Rustle);
                 self.react_t = 2.0;
             }
+            Scene::Social => {
+                let len = self.rng.range(12.0, 20.0);
+                self.set(State::Scroll, len);
+                self.spawn(FxKind::Phone, 0.0, 0.0, 0.0, 0.0, len + 0.3);
+                self.react_t = 1.0;
+            }
+            Scene::Files => {
+                let len = self.rng.range(12.0, 20.0);
+                self.set(State::Tidy, len);
+                self.spawn(FxKind::Folder, 0.0, 0.0, 0.0, 0.0, len + 0.6);
+                self.say(Sound::Rustle);
+                self.react_t = 0.8;
+            }
+            Scene::System => {
+                let len = self.rng.range(12.0, 20.0);
+                self.set(State::Tinker, len);
+                self.spawn(FxKind::Spanner, 0.0, 0.0, 0.0, 0.0, len + 0.3);
+                self.react_t = 0.8;
+            }
             Scene::Build => {
                 let len = self.rng.range(14.0, 22.0);
                 self.set(State::Build, len);
@@ -272,6 +291,85 @@ impl Pet {
                 self.spawn(FxKind::Question, 3.0 * s, 2.0 * s, 0.0, 3.0 * s, 1.1);
             } else {
                 self.heart(s);
+            }
+        }
+        if self.state_t > self.state_len {
+            self.done_joining();
+        }
+    }
+
+    /// Flicks through its feed: mostly hearts, now and then something it has
+    /// to laugh at.
+    pub(super) fn scroll_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.react_t = self.rng.range(0.9, 2.2);
+            self.next_step();
+            let x = self.paw_x(s);
+            match (self.rng.f() * 10.0) as u8 {
+                0..=4 => {
+                    let drift = self.rng.range(-4.0, 4.0) * s;
+                    self.spawn(FxKind::Heart, x, -self.height(s) * 0.3, drift, 16.0 * s, 1.1);
+                    if self.step % 3 == 0 {
+                        self.say(Sound::Pop);
+                    }
+                }
+                5 | 6 => {
+                    self.say(Sound::Giggle);
+                    self.squash(-0.2);
+                }
+                7 => {
+                    self.spawn(FxKind::Alert, 0.0, 2.0 * s, 0.0, 3.0 * s, 1.0);
+                    self.say(Sound::Gasp);
+                    self.squash(0.25);
+                }
+                _ => {}
+            }
+        }
+        if self.state_t > self.state_len {
+            self.done_joining();
+        }
+    }
+
+    /// One sheet after another into the folder. It loses count now and then.
+    pub(super) fn tidy_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.react_t = self.rng.range(1.1, 1.8);
+            self.next_step();
+            if self.step % 6 == 5 {
+                self.spawn(FxKind::Question, 3.0 * s, 2.0 * s, 0.0, 3.0 * s, 1.1);
+            } else {
+                let (h, side) = (self.height(s), self.side(s));
+                self.spawn(FxKind::Sheet, -side * 0.6, -h * 0.35, side * 2.2, -4.0 * s, 0.7);
+                self.say(if self.step % 2 == 0 { Sound::Page } else { Sound::Rustle });
+                self.squash(-0.08);
+            }
+        }
+        if self.state_t > self.state_len {
+            self.spawn(FxKind::Tick, 0.0, 2.0 * s, 0.0, 6.0 * s, 1.0);
+            self.done_joining();
+        }
+    }
+
+    /// Tap, tap, a spark, and a long look at what it did.
+    pub(super) fn tinker_step(&mut self, w: &World) {
+        let s = w.scale;
+        if self.react_t <= 0.0 {
+            self.next_step();
+            let paw = self.paw_x(s);
+            if self.step % 4 == 0 {
+                self.react_t = 1.8;
+                let what = if self.rng.chance(0.6) { FxKind::Question } else { FxKind::Bulb };
+                self.spawn(what, 3.0 * s, 2.0 * s, 0.0, 3.0 * s, 1.2);
+                if what == FxKind::Bulb {
+                    self.say(Sound::Idea);
+                }
+            } else {
+                self.react_t = self.rng.range(0.5, 0.8);
+                self.say(Sound::Tap);
+                self.spawn(FxKind::Spark, paw * 1.3, -self.height(s) * 0.8, paw * 0.8, 10.0 * s, 0.4);
+                self.squash(0.1);
             }
         }
         if self.state_t > self.state_len {
@@ -514,14 +612,16 @@ impl Pet {
     }
 
     pub(super) fn craft_anim(&self) -> &'static str {
-        let blink = if self.blink_t > 0.0 { "blink" } else { "idle" };
         let fresh = self.step > 0 && self.in_step() < 0.45;
         match self.state {
             State::Drum if self.step % 8 == 0 && fresh => "happy",
             State::Drum if self.in_step() < 0.15 => "work",
             State::Direct if self.step > 0 && (0.5..1.4).contains(&self.in_step()) => "happy",
             State::Plan | State::Trip if fresh => "happy",
-            State::Plan | State::Trip | State::News => "read",
+            State::Scroll if self.step > 0 && fresh => "happy",
+            State::Tinker if self.step % 4 == 0 && self.step > 0 => "blink",
+            State::Tidy | State::Tinker => "work",
+            State::Plan | State::Trip | State::News | State::Scroll => "read",
             State::Cook if self.step % 4 == 0 && fresh => "happy",
             State::Cook => "work",
             State::Kite if self.y > 0.0 => "happy",
@@ -534,7 +634,7 @@ impl Pet {
             State::Weather if self.step > 0 => "happy",
             State::Sports if self.step % 5 == 0 && fresh => "happy",
             State::Sports if fresh => "dance",
-            _ => blink,
+            _ => "idle",
         }
     }
 
@@ -570,6 +670,7 @@ impl Pet {
         let gum = self.gum_spot(s);
         // the board shuts for a moment on each take
         let shut = self.state == State::Direct && self.step > 0 && self.in_step() < 0.3;
+        let tap = self.in_step() < 0.1;
         let state = self.state;
         for f in &mut self.fx {
             match (state, f.kind) {
@@ -581,6 +682,9 @@ impl Pet {
                 (State::Plan, FxKind::List) => (f.x, f.y) = (paw, -h * 0.5),
                 (State::Trip, FxKind::Map) => (f.x, f.y) = (paw, -h * 0.45),
                 (State::News, FxKind::Paper) => (f.x, f.y) = (paw * 0.9, -h * 0.45),
+                (State::Scroll, FxKind::Phone) => (f.x, f.y) = (paw * 0.9, -h * 0.4),
+                (State::Tidy, FxKind::Folder) => (f.x, f.y) = (side, -h),
+                (State::Tinker, FxKind::Spanner) => (f.x, f.y) = (paw * 1.1, -h * 0.4 + if tap { 2.0 * s } else { 0.0 }),
                 (State::Kite, FxKind::Kite) => (f.x, f.y) = kite,
                 // the string hangs from the paw, so the sprite's top is there
                 (State::Yoyo, FxKind::Yoyo) => (f.x, f.y) = (paw, -h * 0.35 - 9.0 * s),
@@ -601,28 +705,7 @@ mod tests {
     use super::*;
 
     fn world(scene: Scene) -> World {
-        World {
-            dt: 1.0 / 30.0,
-            scale: 3.0,
-            left: 0.0,
-            right: 1920.0,
-            cursor: (5000.0, 5000.0),
-            cursor_moved: 0.0,
-            hovered: false,
-            night: false,
-            tool: ToolState::Idle,
-            music: 0.0,
-            beat: false,
-            wander: true,
-            playful: true,
-            play_alone: false,
-            peek: false,
-            taskbar: true,
-            click: None,
-            scene,
-            winter: false,
-            ledge: None,
-        }
+        World { scene, play_alone: false, peek: false, ..World::quiet() }
     }
 
     fn pet() -> Pet {
@@ -661,6 +744,8 @@ mod tests {
             (Scene::Travel, State::Trip, FxKind::Map, Sound::Rustle),
             (Scene::Cook, State::Cook, FxKind::Pot, Sound::Simmer),
             (Scene::News, State::News, FxKind::Paper, Sound::Rustle),
+            (Scene::Files, State::Tidy, FxKind::Folder, Sound::Page),
+            (Scene::System, State::Tinker, FxKind::Spanner, Sound::Tap),
         ] {
             let mut p = pet();
             let w = world(scene);

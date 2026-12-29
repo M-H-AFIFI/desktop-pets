@@ -25,7 +25,7 @@ impl Pet {
     pub(super) fn start_climb(&mut self, w: &World) {
         let Some(l) = w.ledge else { return };
         let s = w.scale;
-        let g = GRAVITY * s;
+        let g = self.gravity() * s;
         let half = self.width(s) / 2.0;
         let target = self.x.clamp(l.left + half, l.right - half);
         // one big jump: up past the edge, then down onto it
@@ -45,7 +45,7 @@ impl Pet {
     pub(super) fn climb_physics(&mut self, w: &World, dt: f32) {
         let s = w.scale;
         if self.step == 0 {
-            (self.y, self.vy) = ballistic(self.y, self.vy, GRAVITY * s, dt);
+            (self.y, self.vy) = ballistic(self.y, self.vy, self.gravity() * s, dt);
             self.x += self.vx * dt;
             if self.vy < 0.0 {
                 if let Some(l) = w.ledge.filter(|l| self.y <= l.height && self.x > l.left && self.x < l.right) {
@@ -123,7 +123,6 @@ impl Pet {
     pub(super) fn climb_anim(&self) -> &'static str {
         match self.step {
             0 => "happy",
-            _ if self.blink_t > 0.0 => "blink",
             _ => "idle",
         }
     }

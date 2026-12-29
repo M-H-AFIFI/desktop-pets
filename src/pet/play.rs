@@ -117,7 +117,7 @@ impl Pet {
     pub(super) fn hop(&mut self, size: f32) {
         if self.y <= 0.0 {
             self.hop_phase = 0.0;
-            self.vy = HOP * self.scale * size;
+            self.vy = HOP * self.scale * size * if self.traits.floaty { 0.75 } else { 1.0 };
             self.y = 0.01;
             self.squash(-0.25);
         }
@@ -243,6 +243,12 @@ impl Pet {
     }
 
     pub(super) fn do_trick(&mut self, s: f32) {
+        // half the time you get the one only this pet can do
+        if self.traits.own.is_some() && self.rng.chance(0.5) {
+            self.happiness = (self.happiness + 4.0).min(100.0);
+            self.start_own();
+            return;
+        }
         self.trick = (self.rng.f() * 5.0) as u8 % 5;
         self.say(Sound::Whee);
         self.happiness = (self.happiness + 4.0).min(100.0);
@@ -306,7 +312,7 @@ impl Pet {
             4 => {
                 if self.y > 0.0 {
                     let back = if self.facing_right { -1.0 } else { 1.0 };
-                    let flight = 2.0 * HOP * 1.5 / GRAVITY;
+                    let flight = 2.0 * HOP * 1.5 * if self.traits.floaty { 0.75 } else { 1.0 } / self.gravity();
                     self.roll_angle =
                         (self.roll_angle + back * dt * std::f32::consts::TAU / flight).clamp(-std::f32::consts::TAU, std::f32::consts::TAU);
                 } else if landed {
@@ -453,7 +459,7 @@ impl Pet {
             self.start_stars();
             return;
         }
-        if w.winter && w.wander && seasonal < 0.55 {
+        if w.season == Season::Winter && w.wander && seasonal < 0.55 {
             self.start_snow();
             return;
         }
